@@ -1,0 +1,458 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { once } from "node:events";
+import { join, resolve } from "node:path";
+import { writeFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright-core";
+import { captureAudio, recordQuarters } from "./quarters-capture.mjs";
+const film = process.env.LATCHLIGHT_HOUSE_FILM;
+const profile = process.env.LATCHLIGHT_HOUSE_PROFILE;
+const language=process.env.LATCHLIGHT_HOUSE_LANG==="en" ? "en" : "zh";
+const probe=createServer();
+probe.listen(0,"127.0.0.1");await once(probe,"listening");
+const port=probe.address().port;await new Promise(r=>probe.close(r));
+const packageRoot=process.env.LATCHLIGHT_HOUSE_ROOT && resolve(process.env.LATCHLIGHT_HOUSE_ROOT);
+const node=process.execPath;
+const host=spawn(node,["tools/serve.mjs"],{cwd:packageRoot || process.cwd(),env:{...process.env,LATCHLIGHT_PORT:String(port)},stdio:"pipe"});
+const exited=once(host,"exit");
+const url="http://127.0.0.1:"+port;
+let browser, renderFilm;
+try {
+  for(let i=0;i<160;i++){
+    if(await fetch(url+"/health").then(r=>r.ok).catch(()=>false))break;
+    await delay(100);
+  }
+  browser=await chromium.launch({channel:"chrome",args:["--no-proxy-server"]});
+  const page=await browser.newPage({deviceScaleFactor:profile?2:1,viewport:profile?{width:1440,height:900}:film?{width:1920,height:1080}:
+    {width:process.env.LATCHLIGHT_HOUSE_STILL?1440:960,height:process.env.LATCHLIGHT_HOUSE_STILL?900:600}});
+  const errors=[];
+  if(process.env.LATCHLIGHT_HOUSE_COMPAT)await page.addInitScript(()=>{
+    HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new Error("drag controls"));
+  });
+  page.on("pageerror",e=>{errors.push(e.message);console.error(e.message);});
+  page.on("response",res=>{
+    if(res.status()>=400 && res.url().startsWith(url+"/")){
+      const message=res.status()+" "+res.url();
+      errors.push(message);
+      console.error(message);
+    }
+  });
+  page.on("console",m=>{
+    if(m.type()!=="error")return;
+    const message=m.text().slice(0,280);
+    if(/shader|GPUValidationError|render pipeline|too many.*texture/i.test(message))errors.push(message);
+    if(errors.length<=3)console.error(message);
+  });
+  if(process.env.LATCHLIGHT_HOUSE_CHECK_SCALE)await page.route("**/src/lens.js",async r=>{
+    const res=await r.fetch(),src=await res.text(),anchor="  return { seed, exposure, shotExposure, pipeline,";
+    assert.ok(src.includes(anchor));
+    await r.fulfill({response:res,body:src.replace(anchor,
+      "  window.attachmentScales=()=>[passNode.getResolutionScale(),front.passNode.getResolutionScale()];\n"+anchor)});
+  });
+  await page.route("**/src/game.js",async r=>{
+    const res=await r.fetch();
+    let source=await res.text();
+    if(profile) source=source.replace("    pipeline.render();\n  });",`
+      const beforeRender=performance.now();
+      pipeline.render();
+      if(mode==="play") {
+        const renderEnd=performance.now();
+        (window.quartersFrames??=[]).push([window.benchPhase || houseArea(player), delta*1000,
+          renderEnd-beforeRender, beforeRender-now, renderer.info.render.drawCalls, renderer.info.render.triangles,
+          canvas.width, canvas.height]);
+      }
+    });`);
+    await r.fulfill({response:res,body:source.replace('      elapsed += delta;', '      window.trackFrame?.(delta);\n      window.drive?.(dt);\n      elapsed += delta;')+`
+      let reports=0, flashes=0, kicks=0, contacts=0, peakDroplets=0, peakStains=0, sceneMarks=0, wallMarks=0;
+      const reactions=new Set();
+      const takeEvents=[];
+      const trackedArts=new WeakSet(), trackedLunges=new WeakSet();
+      let bodyHits=0,bodyBreaks=0,headKills=0,contactsFromLunges=0,peakFragments=0,peakMissingFaces=0;
+      const take=(event,detail={})=>takeEvents.push({t:performance.now()/1000,event,place:houseArea(player),...detail});
+      window.trackFrame=delta=>{if(delta>.14)take("frame-delay",{ms:Math.round(delta*1000)});};
+      const samples=[];
+      const report=audio.report.bind(audio), muzzleFlash=flash.fire.bind(flash);
+      const shoulderKick=shoulderSpring.impulse.bind(shoulderSpring);
+      shoulderSpring.impulse=n=>{kicks++;shoulderKick(n);};
+      const sample=audio.sample.bind(audio), bodyContact=audio.houseImpact.bind(audio);
+      const clawContact=audio.swipeContact.bind(audio);
+      audio.swipeContact=(...args)=>{clawContact(...args);contactsFromLunges++;take("pounce-contact");};
+      audio.report=(...args)=>{report(...args);reports++;
+        const axis=camera.getWorldDirection(new T.Vector3());
+        takeEvents.push({t:performance.now()/1000,event:"shot",place:houseArea(player),fire:fireModeLabel(),
+          rifle:slot===1,ahead:new T.Vector3().subVectors(args[1],camera.position).dot(axis),bore:shotDirection.dot(axis)});
+      };
+      audio.sample=(...args)=>{
+        if (/^house-(rifle|sidearm)-/.test(args[0]) && args[6]==="shot") samples.push(args[0]);
+        return sample(...args);
+      };
+      audio.houseImpact=(...args)=>{bodyContact(...args);contacts++;};
+      flash.fire=(...args)=>{muzzleFlash(...args);if(mode==="play")flashes++;};
+      window.impactSurfaces=()=>({sceneMarks,wallMarks});
+      window.stressScale=()=>{
+        const water=scene.getObjectByName("Quarters · water below return pipe");
+        const wasMirror=water.material.isMeshBasicNodeMaterial;
+        for(let i=0;i<45;i++)resolution.sample(.036);
+        return {wasMirror,sheen:water.material.isMeshStandardNodeMaterial,scales:window.attachmentScales()};
+      };
+      window.cleanQuarters=()=>combat.units.every(u=>u.hp===1 && !u.damageArt.stats.headBroken && !u.damageArt.stats.removedFaces)
+        && !scene.children.some(m=>m.name==="Infected impacts · stain" && m.visible && (m.count??1)>0);
+      window.checkHouseSolids=()=>{
+        if(!world.solidSurfaces)return;
+        const cast=new T.Raycaster(),dir=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3();
+        const seeds=[[-1.1,1.43,5.75],[1.54,1.51,-1.06],[3.81,2.56,-.53],[-3.05,4.60,4.70]];
+        for(const pt of seeds)for(let i=0;i<20;i++){
+          const angle=i*2.39996;
+          cast.set(a.fromArray(pt),dir.set(Math.sin(angle),Math.sin(i*1.7)*.56,Math.cos(angle)).normalize());
+          cast.near=.015;cast.far=i%2?3.6:30;
+          const direct=cast.intersectObjects(world.colliders,false)[0], fast=cast.intersectObjects(world.solidSurfaces(cast),false)[0];
+          if(Boolean(direct)!==Boolean(fast) || (fast && (b.copy(fast.point).distanceTo(direct.point)>.0001 ||
+            fast.object.userData.surface!==direct.object.userData.surface))) throw Error("Solid surface mismatch "+pt+" "+i);
+        }
+      };
+      window.checkCrackedWindow=()=>{
+        if(!world.ruin.addSolidPanes)return;
+        const pane=scene.children.find(m=>m.userData.surface==="glass" && m.material.isMeshBasicMaterial);
+        const w=pane.geometry.parameters.width, start=new T.Vector3(), end=new T.Vector3(), cast=new T.Raycaster();
+        const point=offset=>{start.copy(pane.position);start.x+=.4;start.z+=w*offset;
+          end.copy(start);end.x-=.8;cast.set(start,new T.Vector3(-1,0,0));cast.far=.8;};
+        const blocked=offset=>{point(offset);return world.nearbyWalls(cast).includes(pane);};
+        const shoot=offset=>{point(offset);world.ruin.trace(start,end,null);};
+        if(!blocked(0))throw Error("Intact window does not obstruct muzzle");
+        shoot(0);
+        if(blocked(0) || !blocked(.44) || !blocked(-.44))throw Error("Cracked window does not match the visible opening");
+        shoot(.44);
+        if(blocked(.44) || !blocked(-.44))throw Error("Remaining glass does not match the missing shard");
+        world.ruin.reset();
+      };
+      window.takeEvents=takeEvents;
+      window.readHouse=()=>({mode,reports,flashes,kicks,contacts,bodyHits,bodyBreaks,headKills,contactsFromLunges,peakFragments,peakMissingFaces,peakDroplets,peakStains,samples:samples.slice(),reactions:[...reactions],automatic:trigger.automatic,rounds,refill,x:player.x,z:player.z,y:player.y,height,armor,doorOpen,hits,shots,eliminated,tuning,grounded,slot,prompt:actionTarget(),loaded:audio.samples.size,soundRunning:audio.ctx?.state==="running",backend:$("#backend").textContent,stage:combat?.units.filter(u=>!u.sleeping).length});
+      window.trackActors=()=>{for(const u of combat.units){
+        const art=u.damageArt;
+        if(trackedArts.has(art))continue;
+        trackedArts.add(art);
+        const strike=art.strike.bind(art);
+        art.strike=(v,event,...args)=>{
+          const begin=performance.now();
+          strike(v,event,...args);
+          const stats=art.stats;
+          peakMissingFaces=Math.max(peakMissingFaces,stats.removedFaces);
+          peakFragments=Math.max(peakFragments,stats.debris);
+          if(event.dead)headKills++;else bodyHits++;
+          if(!event.dead && event.ruptured){
+            bodyBreaks++;
+            woundedResident??=u.i;
+          }
+          take(event.dead?"head-break":"wound",{id:u.i,region:event.region,stage:event.stage,alive:u.hp>0,
+            removed:stats.removedFaces,visibleFragments:stats.debris,artMs:Math.round(performance.now()-begin)});
+        };
+      }};
+      const { houseNext }=await import("./solo-layout.js");
+      window.DOOR_POINT=DOOR;window.RADIO_POINT=RADIO;
+      window.showDefeatForLanguageCheck=()=>hurt(armor,0);
+      // The driver steers and presses normal movement/trigger keys. No teleport or damage override.
+      const cameraCast=new T.Raycaster(), toActor=new T.Vector3();
+      const difference=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
+      const turn=(angle,dt,rate)=>yaw+=T.MathUtils.clamp(difference(yaw,angle),-dt*rate,dt*rate);
+      let fingerDown=false, nextPull=0, holdTo=0, stairStart=-1, stairDone=false;
+      let woundedResident, waitForLungeUntil=0, baitId, baitExpires=0;
+      const keyEvent=(type,code)=>dispatchEvent(new KeyboardEvent(type,{code}));
+      function finger(down) {
+        if(down===fingerDown)return;
+        fingerDown=down; keyEvent(down?"keydown":"keyup","KeyF");
+      }
+      function setAuto(on) {
+        if(trigger.automatic===on)return;
+        finger(false);keyEvent("keydown","KeyB");keyEvent("keyup","KeyB");
+      }
+      window.go=(goal,face,hold=false)=>{
+        let threatId=null, reaction=0;
+        window.drive=(dt)=>{
+          peakDroplets=Math.max(peakDroplets, scene.getObjectByName("Infected impacts · droplets")?.count ?? 0);
+          peakStains=Math.max(peakStains,scene.children.filter(m=>m.name==="Infected impacts · clothing" && m.visible && m.geometry.drawRange.count>0).length);
+          const decals=scene.children.filter(m=>m.name==="Infected impacts · stain" && m.visible);
+          sceneMarks=Math.max(sceneMarks,decals.reduce((a,m)=>a+(m.count??1),0));
+          wallMarks=Math.max(wallMarks,decals.filter(m=>m.userData.wall).reduce((a,m)=>a+m.count,0));
+          for(const k of ["KeyW","KeyA","KeyD","KeyS","ShiftLeft"]) keys.delete(k);
+          if(mode!=="play")return;
+          for(const u of combat.units){
+            if(u.lunge?.phase>.32 && !trackedLunges.has(u.lunge)){
+              trackedLunges.add(u.lunge);take("pounce",{id:u.i});
+            }
+            if(u.recovery?.load>.45 && !reactions.has(u.recovery.type)){
+              reactions.add(u.recovery.type);
+              takeEvents.push({t:performance.now()/1000,event:u.recovery.type,place:houseArea(player)});
+            }
+          }
+          let next=houseNext(player,goal,doorOpen);
+          if(!next && onHurdle(player)) next={x:player.x,z:player.z-.6};
+          const arrived=Math.hypot(goal.x-player.x,goal.z-player.z)<.22 && Math.abs(player.y-goal.y)<.16;
+          const walking=next && !arrived && !hold && Math.hypot(next.x-player.x,next.z-player.z)>.04;
+          const route=walking?Math.atan2(player.x-next.x,player.z-next.z):yaw;
+          let look=walking?route:face?Math.atan2(player.x-face.x,player.z-face.z):yaw;
+          let tiltTarget=player.y>1.1&&player.y<2.95?.12:-.055;
+          const candidates=combat.units.filter(u=>u.hp && !u.sleeping)
+            .sort((a,b)=>a.root.position.distanceTo(camera.position)-b.root.position.distanceTo(camera.position));
+          const threat=candidates.find(u=>{
+            const p=u.avatar.volumes[1].pos;
+            toActor.subVectors(p,camera.position);
+            const range=toActor.length();
+            if(range>5.6 || Math.abs(difference(yaw,Math.atan2(-toActor.x,-toActor.z)))>1.16)return false;
+            cameraCast.set(camera.position,toActor.normalize());
+            cameraCast.near=.06;cameraCast.far=Math.max(.08,range-.09);
+            return !cameraCast.intersectObjects(world.colliders,false).length;
+          });
+          if(threat?.i!==threatId){threatId=threat?.i;reaction=0;holdTo=0;}
+          let wantsFire=false;
+          if(threat) {
+            reaction+=dt;
+            if(reaction>.18){
+              const knee=threat.avatar.volumes.find(v=>v.part==="leg" && v.end?.name.endsWith("Foot"));
+              // Another actor may cross the doorway first. Follow visible
+              // contact until a living resident actually sustains the rupture.
+              const first=woundedResident===undefined || threat.i===woundedResident;
+              const showLeg=first && !threat.injuries.limp && !!knee;
+              const showBody=first && threat.injuries.zones.torso<3;
+              const head=threat.avatar.volumes.find(v=>v.part==="head");
+              const point=(showLeg?knee:showBody?threat.avatar.volumes[2]:head).pos;
+              const p=point.clone();
+              if(!showLeg && !showBody)p.y+=.055;
+              const vx=p.x-player.x, vz=p.z-player.z;
+              look=Math.atan2(-vx,-vz);
+              tiltTarget=Math.atan2(p.y-camera.position.y,Math.hypot(vx,vz));
+              if(!rounds&&!refill){finger(false);keyEvent("keydown","KeyR");keyEvent("keyup","KeyR");}
+              if(first && !showBody && !waitForLungeUntil)waitForLungeUntil=elapsed+3.7;
+              if(!first && doorOpen && !contactsFromLunges && baitId===undefined){
+                baitId=threat.i;baitExpires=elapsed+2.8;
+              }
+              const wait=!contactsFromLunges && ((first && !showBody && elapsed<waitForLungeUntil) ||
+                (threat.i===baitId && elapsed<baitExpires));
+              if(reaction>.26 && Math.abs(difference(yaw,look))<.076 &&
+                Math.abs(pitch-tiltTarget)<.075 && elapsed>=nextPull && !refill && !wait) {
+                setAuto(!first && doorOpen && (!stairDone || hits>4));
+                wantsFire=true;
+                holdTo=trigger.automatic?elapsed+.29:0;
+                nextPull=elapsed+(showLeg?.78:trigger.automatic?.56:.43);
+              }
+            }
+          }
+          turn(look,dt,threat?4.8:3.8);
+          pitch+=T.MathUtils.clamp(tiltTarget-pitch,-3.8*dt,3.8*dt);
+          let listen=false;
+          if(!stairDone && houseArea(player)==="东侧楼梯" && player.y>=.5 && player.y<=2.25) {
+            listen=true;
+            if(stairStart<0){stairStart=elapsed;setAuto(false);holdTo=0;}
+            const at=elapsed-stairStart;
+            if(at<.36){setAuto(false);wantsFire=at>.24;}
+            else if(at<.91){setAuto(false);wantsFire=false;}
+            else if(at<1.27){setAuto(true);wantsFire=true;}
+            else{wantsFire=false;holdTo=0;}
+            if(at>=1.64){stairDone=true;nextPull=elapsed+.2;}
+          }
+          finger(listen?wantsFire:wantsFire || elapsed<holdTo);
+          if(walking && !listen && (!threat || reaction<.18 || refill)) {
+            const diff=difference(yaw,route);
+            if(Math.abs(diff)<.86) keys.add("KeyW");
+            if(Math.sin(diff)>.53)keys.add("KeyA");
+            if(Math.sin(diff)<-.53)keys.add("KeyD");
+          }
+        };
+      };
+      window.stopDriver=()=>{window.drive=null;finger(false);holdTo=0;keys.clear();};
+    `+(film?captureAudio:"")});
+  });
+  await page.goto(url+"/?solo=1&quality="+(profile?1:0)+"&lang="+language+(process.env.LATCHLIGHT_HOUSE_COMPAT?"&compat=1&webgl=1":""));
+  await page.waitForFunction(()=>["ready","error"].includes(document.body.dataset.mode),{},{timeout:90000});
+  assert.equal(await page.locator("body").getAttribute("data-mode"),"ready",await page.locator("#description").innerText());
+  const opposite=language==="en"?"zh":"en";
+  assert.equal(await page.locator("html").getAttribute("lang"),language==="en"?"en":"zh-CN");
+  assert.equal(await page.locator("#title").innerText(),language==="en"?"Night Quarters":"夜班宿舍");
+  await page.locator("#start").click();
+  await page.waitForFunction(()=>window.readHouse?.().mode==="play");
+  assert.ok(await page.evaluate(()=>cleanQuarters()));
+  await page.evaluate(()=>checkHouseSolids());
+  await page.evaluate(()=>trackActors());
+  if(language==="en"){
+    await page.waitForFunction(()=>document.querySelector("#rounds").textContent.includes("SEMI"));
+    for(const selector of ["#rounds","#mission","#channels","#place"]){
+      const text=await page.locator(selector).textContent();
+      assert.ok(text && !/\p{Script=Han}/u.test(text),selector+" "+text);
+    }
+  }
+  const read=()=>page.evaluate(()=>readHouse());
+  console.log("entry",await read());
+  const stopFilm=film?await recordQuarters(page):null;
+  if(profile){
+    await delay(1700);
+    if(process.env.LATCHLIGHT_HOUSE_ENTRY)await page.screenshot({path:process.env.LATCHLIGHT_HOUSE_ENTRY});
+    await delay(400);
+    await page.evaluate(()=>{window.quartersFrames.length=0;window.benchPhase="foyer-idle";});
+    await delay(3200);
+  }
+  if (film) await delay(650);
+  if(!profile && process.env.LATCHLIGHT_HOUSE_ENTRY)await page.screenshot({path:process.env.LATCHLIGHT_HOUSE_ENTRY});
+  assert.equal((await read()).automatic,false);
+  if(film || profile) {
+    if(profile)await page.evaluate(()=>window.benchPhase="foyer-fire");
+    await page.keyboard.down("KeyF");await delay(470);await page.keyboard.up("KeyF");
+    assert.equal((await read()).shots,1);
+    await delay(300);await page.keyboard.press("KeyB");
+    await page.keyboard.down("KeyF");await delay(365);await page.keyboard.up("KeyF");
+    assert.ok((await read()).shots>=3);
+    await delay(420);await page.keyboard.press("KeyB");
+    if(profile)await page.evaluate(()=>window.benchPhase="");
+  }
+  const atEntry=(await read()).shots;
+  if(atEntry)console.log("first-report",JSON.stringify(await page.evaluate(()=>takeEvents.find(e=>e.event==="shot"))));
+  await page.keyboard.down("KeyW");
+  await page.waitForFunction(()=>readHouse().z<4.25,null,{timeout:18000});
+  await page.keyboard.press("Space");
+  await page.waitForFunction(()=>readHouse().height>.39,null,{timeout:5000});
+  await page.waitForFunction(()=>readHouse().z<3.35,null,{timeout:6000});
+  await page.keyboard.up("KeyW");
+  assert.equal((await read()).shots,atEntry);
+  if(!film && !profile){
+    await page.keyboard.press("KeyF");
+    await page.waitForFunction(()=>readHouse().shots===1);
+  }
+  if(process.env.LATCHLIGHT_HOUSE_STILL)await page.waitForTimeout(215);
+  if(process.env.LATCHLIGHT_HOUSE_STILL)await page.screenshot({path:process.env.LATCHLIGHT_HOUSE_STILL});
+  async function arrive(goal,target) {
+    await page.evaluate(({goal,target})=>window.go(goal,target==="radio"?RADIO_POINT:DOOR_POINT),{goal,target});
+    for(let i=0;i<130;i++){
+      await delay(380);
+      const s=await read();
+      if(i%15===0)console.log("route",target,s);
+      if(s.prompt===target){
+        await page.evaluate(()=>stopDriver());
+        return;
+      }
+      assert.equal(s.mode,"play");
+    }
+    throw Error("Route stalled "+JSON.stringify(await read()));
+  }
+  await arrive({x:1.50,z:-1.10,y:0},"door");
+  if(film)await delay(530);
+  await page.keyboard.press("KeyE");
+  await page.waitForFunction(()=>readHouse().doorOpen);
+  if(film) {
+    await page.evaluate(()=>window.go(readHouse(),DOOR_POINT,true));
+    await delay(2200);
+    await page.evaluate(()=>stopDriver());
+  }
+  await arrive({x:-4.1,z:4.9,y:3.1},"radio");
+  if(process.env.LATCHLIGHT_HOUSE_RADIO)await page.screenshot({path:process.env.LATCHLIGHT_HOUSE_RADIO});
+  if(film)await delay(480);
+  await page.keyboard.down("KeyE");
+  await page.waitForFunction(()=>readHouse().mode==="win",null,{timeout:15000});
+  const win=await read();
+  console.log("win",win);
+  const blood=await page.evaluate(()=>impactSurfaces());
+  console.log("scene-blood",JSON.stringify(blood));
+  assert.ok(blood.sceneMarks>0);
+  await page.evaluate(()=>checkHouseSolids());
+  if(profile)writeFileSync(profile,JSON.stringify({
+    backend:win.backend,frames:await page.evaluate(()=>window.quartersFrames),
+  }));
+  const events=await page.evaluate(()=>takeEvents);
+  const firstRifle=events.find(e=>e.event==="shot" && e.rifle);
+  assert.ok(firstRifle && firstRifle.ahead>.4 && firstRifle.bore>.8,"the on-screen muzzle and its flash point forward");
+  console.log("contact-frames",JSON.stringify(events.filter(e=>e.event==="frame-delay"||e.artMs!==undefined).map(e=>[e.event,Math.round((e.t-events[0].t)*1000),e.ms??e.artMs,e.id,e.region,e.stage])));
+  if(process.env.LATCHLIGHT_HOUSE_COMPAT)assert.match(win.backend,/WebGL 2/);
+  assert.equal(win.reports,win.shots);
+  assert.equal(win.flashes,win.shots);
+  assert.equal(win.kicks,win.shots);
+  assert.equal(win.samples.length,win.shots);
+  assert.ok(win.samples.every((take,i)=>!i || take!==win.samples[i-1]));
+  assert.equal(win.contacts,win.hits);
+  assert.ok(win.bodyBreaks>0 && win.peakMissingFaces>0 && win.peakFragments>0);
+  assert.equal(win.headKills,win.eliminated);
+  assert.ok(win.headKills>=1 && win.bodyHits>=4);
+  assert.ok(events.filter(e=>e.event==="wound").every(e=>e.alive));
+  const heads=events.filter(e=>e.event==="head-break");
+  assert.ok(heads.every(e=>!e.alive && e.removed>0 && e.visibleFragments>=9));
+  assert.equal(new Set(heads.map(e=>e.id)).size,win.eliminated);
+  assert.ok(heads.some(h=>!events.some(e=>e.event==="wound" && h.id===e.id)),"one head hit on an uninjured resident");
+  const split=events.find(e=>e.event==="wound" && e.stage===3 && e.removed>0);
+  assert.ok(split && events.some(e=>e.id===split.id && e.region===split.region && e.stage===2));
+  assert.ok(events.some(e=>e.event==="pounce"));
+  if(film)assert.ok(win.contactsFromLunges>0,"a physical pounce reaches the player in the recording");
+  assert.ok(win.peakDroplets>=16);
+  assert.ok(win.peakStains>=1);
+  assert.ok(win.hits>0 && win.stage===11);
+  assert.ok(win.reactions.includes("kneel"));
+  await page.keyboard.up("KeyE");
+  if(stopFilm){
+    console.log("events",JSON.stringify(await page.evaluate(()=>takeEvents.map(e=>({...e,t:+(e.t-window.takeStart).toFixed(3)})))));
+    await delay(1600); renderFilm=await stopFilm(film);
+  }
+  await page.selectOption("#language",opposite);
+  assert.equal((await read()).eliminated,win.eliminated);
+  const oppositeTitle=await page.locator("#title").textContent();
+  assert.equal(oppositeTitle,opposite==="en"?"Extraction confirmed":"接应已确认");
+  await page.selectOption("#language",language);
+  await page.locator("#start").click();
+  assert.equal((await read()).doorOpen,false);
+  await page.evaluate(()=>checkCrackedWindow());
+  assert.equal((await read()).shots,0);
+  assert.equal((await read()).automatic,false);
+  await page.keyboard.press("KeyP");
+  await page.waitForFunction(()=>readHouse().mode==="pause");
+  await page.selectOption("#language",opposite);
+  assert.ok(opposite==="en" ? !/\p{Script=Han}/u.test(await page.locator("#description").innerText()) :
+    /\p{Script=Han}/u.test(await page.locator("#description").innerText()));
+  await page.selectOption("#language",language);
+  await page.locator("#start").click();
+  await page.waitForFunction(()=>readHouse().mode==="play");
+  if(process.env.LATCHLIGHT_HOUSE_COMPAT)await page.mouse.move(360,260);
+  await page.mouse.down();await page.keyboard.down("KeyF");await delay(420);
+  assert.equal((await read()).shots,1,"one pull while both controls are held");
+  await page.keyboard.press("KeyB");await delay(350);await page.mouse.up();
+  assert.equal((await read()).shots,1,"the selector requires a release");
+  await page.keyboard.up("KeyF");
+  await page.mouse.down();await delay(680);await page.mouse.up();
+  const burst=(await read()).shots;
+  assert.ok(burst>=4);
+  await delay(350);assert.equal((await read()).shots,burst,"release stops automatic fire");
+  await page.keyboard.down("KeyF");
+  await page.keyboard.press("KeyR");
+  const atReload=(await read()).shots;
+  await page.waitForFunction(()=>!readHouse().refill);
+  await delay(300);assert.equal((await read()).shots,atReload,"refill cannot resume held fire");
+  await page.keyboard.up("KeyF");
+  await page.keyboard.press("Digit1");
+  await page.waitForFunction(()=>readHouse().slot===0);
+  for(let index=0;index<2;index++){
+    const before=(await read()).shots;
+    await page.keyboard.down("KeyF");await delay(420);await page.keyboard.up("KeyF");
+    assert.equal((await read()).shots,before+1);
+    if(!index)await delay(360);
+  }
+  const pistol=(await read()).samples.slice(-2);
+  assert.ok(pistol.every(take=>take.startsWith("house-sidearm-")));
+  assert.notEqual(pistol[0],pistol[1]);
+  // Independent menu fixture, after the complete run and its recording.
+  await page.evaluate(()=>showDefeatForLanguageCheck());
+  await page.waitForFunction(()=>readHouse().mode==="fail");
+  await page.selectOption("#language","en");
+  const defeat=await page.locator("#description").innerText();
+  assert.ok(defeat.length>6 && !/\p{Script=Han}/u.test(defeat));
+  await page.selectOption("#language","zh");
+  assert.match(await page.locator("#description").innerText(),/\p{Script=Han}/u);
+  if(process.env.LATCHLIGHT_HOUSE_CHECK_SCALE){
+    const quality=await page.locator("#quality").inputValue();
+    await page.selectOption("#quality","2");
+    assert.deepEqual(await page.evaluate(()=>stressScale()),{wasMirror:true,sheen:true,scales:[.9,1]});
+    await page.selectOption("#quality",quality);
+    assert.deepEqual(await page.evaluate(()=>attachmentScales()),[1,1]);
+  }
+  assert.deepEqual(errors,[]);
+} finally {
+  if(browser)await browser.close();
+  if(host.exitCode===null)host.kill();
+  await exited;
+}
+
+await renderFilm?.();

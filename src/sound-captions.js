@@ -1,0 +1,83 @@
+const sounds = {
+  "yard-answer": { answer: "一声沙哑的回应" },
+  "yard-line-confirm": {clear:"线路话机响起回铃"},
+  "yard-chain": { rattle: "棚下的铁链被撞响" },
+  "mate-fall": { startle: "一声短促的喉音" },
+  listener: { orient: "衣袖猛地一蹭", search: "停步后，一声粗重的吸气" },
+  caller: { inhale: "面罩里传来一声长吸气", cry: "沙哑的长嚎", break: "长吸气戛然而止" },
+  response: { answer: "远处传来一声低哑的回应", strike: "铁链绷紧，响板撞响" },
+  sleeper: { breath: "低沉的喘息", stir: "金属轻响，喘息变急", wake: "一声突然的嘶吼" },
+  radio: { meet: "搭档的定位音", rescue: "急促的救援信标" },
+};
+
+export function soundCaption(event, mix) {
+  const text = sounds[event.kind]?.[event.kind === "radio" ? event.type : event.cue];
+  if (!text || !(mix.volume > 0)) return "";
+  const side = mix.pan < -0.3 ? "左侧 · " : mix.pan > 0.3 ? "右侧 · " : "";
+  return side + text;
+}
+
+export function bindSoundCaptions(option, creature, locator, display = (text) => text) {
+  const toggle = option.querySelector("input");
+  const preference = "latchlight-coop-sound-captions";
+  let locatorTimer, lastEvent = 0, voice = null;
+  try { toggle.checked = localStorage.getItem(preference) === "1"; }
+  catch { /* The checkbox still works for this page when storage is unavailable. */ }
+  option.hidden = false;
+
+  function clear() {
+    clearTimeout(locatorTimer);
+    creature.textContent = locator.textContent = "";
+    lastEvent = 0;
+    voice = null;
+  }
+  toggle.addEventListener("change", () => {
+    clear();
+    try { localStorage.setItem(preference, toggle.checked ? "1" : "0"); }
+    catch { /* Keep the current choice in the checkbox. */ }
+  });
+  function tick(now = performance.now()) {
+    if (!voice || now < voice.next) return;
+    let text = "";
+    if (now < voice.end) {
+      text = soundCaption(voice.event, voice.listen());
+      voice.next = now + 50;
+    } else if (creature.textContent && now < voice.end + 700) {
+      // Allow a short reading tail without keeping an obsolete direction on screen.
+      text = sounds[voice.event.kind][voice.event.cue];
+      voice.next = voice.end + 700;
+    } else {
+      voice = null;
+    }
+    const line = display(text);
+    if (creature.textContent !== line) creature.textContent = line;
+  }
+  return {
+    tick,
+    follow(event, listen, seconds, delay = 0, now = performance.now()) {
+      if (!toggle.checked || !Number.isSafeInteger(event.eid) || event.eid <= lastEvent) return;
+      lastEvent = event.eid;
+      creature.textContent = "";
+      const start = now + delay * 1000;
+      voice = { event, listen, next: start, end: start + seconds * 1000 };
+      tick(now);
+    },
+    end(eid, now = performance.now()) {
+      if (voice?.event.eid !== eid) return;
+      voice.end = Math.min(voice.end, now);
+      voice.next = now;
+      tick(now);
+    },
+    get enabled() { return toggle.checked; },
+    clear,
+    showLocator(event, mix) {
+      if (!toggle.checked || !Number.isSafeInteger(event.eid) || event.eid <= lastEvent) return;
+      lastEvent = event.eid;
+      const text = display(soundCaption(event, mix));
+      if (!text) return;
+      clearTimeout(locatorTimer);
+      if (locator.textContent !== text) locator.textContent = text;
+      locatorTimer = setTimeout(() => { locator.textContent = ""; }, 2000);
+    },
+  };
+}

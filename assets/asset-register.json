@@ -1,0 +1,1330 @@
+[
+  {
+    "title": "Barrel 03",
+    "titleZh": "Barrel 03",
+    "creators": "Serhii Khromov",
+    "license": "CC0 1.0",
+    "notes": "The game uses the credited scan geometry and material maps.",
+    "notesZh": "包内模型、几何数据和贴图已与作者平台的 1K glTF 分发文件逐字节核对。",
+    "source": [
+      "https://polyhaven.com/a/barrel_03",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "props/barrel_03/barrel_03.bin": "10f3202e9ac9acf8dd896f1562c64db58311ffef89efb402d8433e03ad486427",
+      "props/barrel_03/barrel_03.gltf": "80e2faf48b7423bb522b573e459d99c5656a16763285ec8268e957fc7d41f9b8",
+      "props/barrel_03/textures/barrel_03_arm_1k.jpg": "2cec2338b36d7322bef55e6a1d0884b223c5ed383cf986a58bfa461478c64c7e",
+      "props/barrel_03/textures/barrel_03_diff_1k.jpg": "62feb27dfa9a0daf3f323fdc1ddc2d8e4a5996cf2c72fe50197b55c2b9cba7f3",
+      "props/barrel_03/textures/barrel_03_nor_gl_1k.jpg": "ade97c52985047858a4f38226a9b8a888e3a766ba0434700b4618fb25424c4b6"
+    }
+  },
+  {
+    "title": "Modular Electric Cables",
+    "titleZh": "Modular Electric Cables",
+    "creators": "Kuutti Siitonen",
+    "license": "CC0 1.0",
+    "notes": "The junction boxes and switch were selected from the scan and the material images were re-encoded.",
+    "notesZh": "从原件提取三种接线盒和一只开关，保留四组网格的位置、法线、UV 和索引。三张表面图重新编码为 JPEG。",
+    "source": [
+      "https://polyhaven.com/a/modular_electric_cables",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "props/cable-kit/fittings.bin": "76e075f4614c8950fbf2054dc150068836cc99c4a967af3b249afae5823e67b3",
+      "props/cable-kit/kit.gltf": "166f32b54f82bc96ad11e388f6e791d663717663f84b12b94b51d5194d7cb5df",
+      "props/cable-kit/textures/modular_electric_cables_boxes_arm_1k.jpg": "04d1bc2fabc3a30d4fdb281dad5818ae2499dc2558cb7952ca176819091a6b28",
+      "props/cable-kit/textures/modular_electric_cables_boxes_diff_1k.jpg": "a541ef202b21e6d001e7a46e0f11bab67a1a8f0fe1652f47165abf5388106efc",
+      "props/cable-kit/textures/modular_electric_cables_boxes_nor_gl_1k.jpg": "6a7323d755b55c4e7dd2c6e210c043316c897639e96f457688b78ce21226f4d5"
+    }
+  },
+  {
+    "title": "Cardboard Box 01",
+    "titleZh": "Cardboard Box 01",
+    "creators": "Rahul Chaudhary",
+    "license": "CC0 1.0",
+    "notes": "The game uses the credited scan geometry and material maps.",
+    "notesZh": "包内模型、几何数据和贴图已与作者平台的 1K glTF 分发文件逐字节核对。",
+    "source": [
+      "https://polyhaven.com/a/cardboard_box_01",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "props/cardboard_box_01/cardboard_box_01.bin": "7212d43b4cb56459e46d31ab34dc7c310fcfbe170f4a588416dea07ae5628a4b",
+      "props/cardboard_box_01/cardboard_box_01.gltf": "6038bcc5bba5a08a5f6643a265977e37e3d14553e62981e144c33a89f10b78e1",
+      "props/cardboard_box_01/textures/cardboard_box_01_arm_1k.jpg": "5db63828d0f904c6a8d9c83afc912260b2a27261c15a28d06360519384574d2b",
+      "props/cardboard_box_01/textures/cardboard_box_01_diff_1k.jpg": "122c7ba8c5935e289804a730b480677a4bffdf74a45c91970cba682df92e171c",
+      "props/cardboard_box_01/textures/cardboard_box_01_nor_gl_1k.jpg": "d2d1f529a851966b65411b5094510dd9eba03cd5c0a89921f79325c377a8e8eb"
+    }
+  },
+  {
+    "title": "Fishermans Hat",
+    "titleZh": "Fishermans Hat",
+    "creators": "PierreB3D",
+    "license": "CC0 1.0",
+    "notes": "The game uses the credited scan geometry and material maps.",
+    "notesZh": "网格与发布原件逐字节一致。三张 1K 贴图由原图重新编码。",
+    "source": [
+      "https://polyhaven.com/a/fishermans_hat",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "props/fishermans_hat/fishermans_hat.bin": "793a27019bd1d99302452729a3feb0cd271b3f268f059a8fec60ec0c23a443e1",
+      "props/fishermans_hat/fishermans_hat.gltf": "5178f62b9238f27624f99b32b590085233bfa373f97e5b999eb111f8b3f1c473",
+      "props/fishermans_hat/textures/fishermans_hat_arm_1k.jpg": "f80a14afa31e742bf203ba1f623bd37b8f0eaed80b09255b61f9dc219f98ef54",
+      "props/fishermans_hat/textures/fishermans_hat_diff_1k.jpg": "4cc882ff7a12a764c59f89271bb4d137d79b4a33368565d50524f900918c8086",
+      "props/fishermans_hat/textures/fishermans_hat_nor_gl_1k.jpg": "6163f49703aa8309194da4fb2495d023bdd16135b08689301a684e81af84a170"
+    }
+  },
+  {
+    "title": "Hanging Industrial Lamp",
+    "titleZh": "Hanging Industrial Lamp",
+    "creators": "Kuutti Siitonen",
+    "license": "CC0 1.0",
+    "notes": "The game uses the credited scan geometry and material maps.",
+    "notesZh": "包内模型、几何数据和贴图已与作者平台的 1K glTF 分发文件逐字节核对。",
+    "source": [
+      "https://polyhaven.com/a/hanging_industrial_lamp",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "props/hanging_industrial_lamp/hanging_industrial_lamp.bin": "12e8293535e816f1e8bebc94e95da092599909d3c1b9b6cc7384d90307db06ca",
+      "props/hanging_industrial_lamp/hanging_industrial_lamp.gltf": "97e31aac7c350bc40294e78f39f66d5aa998ac2703be1d09b5dab9ae7027876f",
+      "props/hanging_industrial_lamp/textures/hanging_industrial_lamp_arm_1k.jpg": "888d78437900b43874af5195694c7b867568c9a96ef528846ad7d001f9e096ae",
+      "props/hanging_industrial_lamp/textures/hanging_industrial_lamp_diff_1k.jpg": "22cafeccd4421495c860f8c522bb9e45eaa19fda6ec3a2365dcb5b1db66aad96",
+      "props/hanging_industrial_lamp/textures/hanging_industrial_lamp_emissive_1k.jpg": "ebf7fed3b0c1d6104d91b77195c7eb0e3da6927562ec4a612700b8afd7574099",
+      "props/hanging_industrial_lamp/textures/hanging_industrial_lamp_glass_nor_gl_1k.jpg": "5393af7d78e85689cba7c7b198fafddcee540d3125ebd133799d56f19945d8bf",
+      "props/hanging_industrial_lamp/textures/hanging_industrial_lamp_nor_gl_1k.jpg": "ef524876a1a4c5b6d7fb4c652d21e55474ee85b50b8896537fd60e82b288b5f0"
+    }
+  },
+  {
+    "title": "Industrial Storage Cart",
+    "titleZh": "Industrial Storage Cart",
+    "creators": "Jule Bielitz",
+    "license": "CC0 1.0",
+    "notes": "The game uses the credited scan geometry and material maps.",
+    "notesZh": "包内模型、几何数据和贴图已与作者平台的 1K glTF 分发文件逐字节核对。",
+    "source": [
+      "https://polyhaven.com/a/industrial_storage_cart",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "props/industrial_storage_cart/industrial_storage_cart.bin": "ae46bc3aceda8234515054b3b4595db14e7eb72148100b5c2cafe1de7393410c",
+      "props/industrial_storage_cart/industrial_storage_cart.gltf": "f420b66b2e56513542b9598f038eb5f5ce120746735997807e58552049884043",
+      "props/industrial_storage_cart/textures/industrial_storage_cart_arm_1k.jpg": "956ee8d02021aba0b5fdbf393029b0aaabd7d29076caa3a5678e394f79adcca1",
+      "props/industrial_storage_cart/textures/industrial_storage_cart_diff_1k.jpg": "7e779d7f7385307ebb332aec41bafff10c21972aaf92382f30cacb16957e7d37",
+      "props/industrial_storage_cart/textures/industrial_storage_cart_nor_gl_1k.jpg": "a4fcd4309516e6005b5f3636399bd801df72fc75986831fad9cc5c31b737070a"
+    }
+  },
+  {
+    "title": "Metal Toolbox",
+    "titleZh": "Metal Toolbox",
+    "creators": "Mateusz Sadek",
+    "license": "CC0 1.0",
+    "notes": "The game uses the credited scan geometry and material maps.",
+    "notesZh": "场景工具箱使用 1K 扫描。第二章记录箱在超清档使用同一作者的 2K 颜色、法线及金属粗糙度贴图，重新编码为 JPEG。",
+    "source": [
+      "https://polyhaven.com/a/metal_toolbox",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "props/metal_toolbox/metal_toolbox.bin": "fe5551028e5b398c78c86911abf549010f83831c30b01593ca3eb3d8ba7ceae7",
+      "props/metal_toolbox/metal_toolbox.gltf": "9b8d240f1e41e83119771a063e4f4b4bb9ddfefd47f9f5baeda998107aa135c5",
+      "props/metal_toolbox/textures/metal_toolbox_arm_1k.jpg": "3962d3bbcb090344b5c4c0b2c98c154b83c2a5fc66ea9262c08064a17bcbef1c",
+      "props/metal_toolbox/textures/metal_toolbox_diff_1k.jpg": "706370221d448987023a3287bdec4955f092f0b242c80d27c250291483b80582",
+      "props/metal_toolbox/textures/metal_toolbox_nor_gl_1k.jpg": "caba89b7a3ad6cebddde0b62739b2c10b2cdc056386eaaf9cab1641cc596ab2f",
+      "props/metal_toolbox/textures/metal_toolbox_arm_2k.jpg": "33bf1ed1e7f000799e0f148c67ffed6b65aa550753ffe12a19150f5ce467b584",
+      "props/metal_toolbox/textures/metal_toolbox_diff_2k.jpg": "a4624e6ab16496a5792089560be401f13c954dc7bae718ccf7159f3fcc72bf3c",
+      "props/metal_toolbox/textures/metal_toolbox_nor_gl_2k.jpg": "9f1efa98f2e95000589343246db90accf821b5a24664f26f4b41032bab52ab74"
+    }
+  },
+  {
+    "title": "Mid Century Lounge Chair",
+    "titleZh": "Mid Century Lounge Chair",
+    "creators": "Kuutti Siitonen",
+    "license": "CC0 1.0",
+    "notes": "The game uses the credited scan geometry and material maps.",
+    "notesZh": "包内模型、几何数据和贴图已与作者平台的 1K glTF 分发文件逐字节核对。",
+    "source": [
+      "https://polyhaven.com/a/mid_century_lounge_chair",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "props/mid_century_lounge_chair/mid_century_lounge_chair.bin": "26346cdc548ad74b1b6db5734c8c231c3c740656b012de2cc3bbc2b3b975200c",
+      "props/mid_century_lounge_chair/mid_century_lounge_chair.gltf": "47c5769ee4dfa350e2506a6a76d8ef58a1e1060344acda35c503ddff46645d26",
+      "props/mid_century_lounge_chair/textures/mid_century_lounge_chair_arm_1k.jpg": "9fa5fa4af5306576a3a27886767feec5431f41d94df9119f2ccced8f0b024f1a",
+      "props/mid_century_lounge_chair/textures/mid_century_lounge_chair_diff_1k.jpg": "ae1f80e964426b49f70b402403c444a655bdaa363d8d43fee5b57fcb3b492c54",
+      "props/mid_century_lounge_chair/textures/mid_century_lounge_chair_nor_gl_1k.jpg": "4bb4b325e4478f5d9063e4e061cf34bc6ccc3067abda608c1548c4a367f50397"
+    }
+  },
+  {
+    "title": "Old Gas Mask",
+    "titleZh": "Old Gas Mask",
+    "creators": "Michał Wiśniewski",
+    "license": "CC0 1.0",
+    "notes": "The game uses the credited scan geometry and material maps.",
+    "notesZh": "包内模型、几何数据和贴图已与作者平台的 1K glTF 分发文件逐字节核对。",
+    "source": [
+      "https://polyhaven.com/a/old_gas_mask",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "props/old_gas_mask/old_gas_mask.bin": "c0dfb1fb0dd4346b4172c1d5f441d34b801128cca32dceff290affef7f988777",
+      "props/old_gas_mask/old_gas_mask.gltf": "8967edcb1ec88d367f573bf96e21a24433500bd5dac6408441f7306df73ed299",
+      "props/old_gas_mask/textures/old_gas_mask_arm_1k.jpg": "e5fbd70928bc5cc10d9d891f2647431029bfc2bf611b0d8089919dec3681d709",
+      "props/old_gas_mask/textures/old_gas_mask_diff_1k.jpg": "05f4f8cef2063d6ada63a68b4eca05b237331f9a1ac3d71eaf210170477e0c43",
+      "props/old_gas_mask/textures/old_gas_mask_nor_gl_1k.jpg": "0edf4657152771337d188f86584ed73605021334d39ec61902efb288b832fcb8"
+    }
+  },
+  {
+    "title": "Portable Generator",
+    "titleZh": "Portable Generator",
+    "creators": "James Ray Cock",
+    "license": "CC0 1.0",
+    "notes": "The game uses the credited scan geometry and material maps.",
+    "notesZh": "包内模型、几何数据和贴图已与作者平台的 1K glTF 分发文件逐字节核对。",
+    "source": [
+      "https://polyhaven.com/a/portable_generator",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "props/portable_generator/portable_generator.bin": "fb7dcfedec1331ad541569e4ca8d4157284b2164084b7fe5a97928d4abc0ea2d",
+      "props/portable_generator/portable_generator.gltf": "d5afe27834f824dfe753391713c45be03479e8100831f320796030531f61b848",
+      "props/portable_generator/textures/portable_generator_arm_1k.jpg": "10236e967baddd90ec7d4ab68969b06fb419f98782a2796db94edc0249b0dad2",
+      "props/portable_generator/textures/portable_generator_diff_1k.jpg": "32acc300105a2df2290d872889b24e1b29ff1ca2c56c0a0cf8fbba0c5966a063",
+      "props/portable_generator/textures/portable_generator_nor_gl_1k.jpg": "8a868edab1a2f5ffa50b2b1680c2c342491b3eeeac443734178c445c7286c25d",
+      "props/portable_generator/textures/portable_generator_spec_1k.jpg": "acf30e81c367898eb846f353d77e404f6831ac23bf071e0e718fddb8881b86cb"
+    }
+  },
+  {
+    "title": "Wooden Crate 01",
+    "titleZh": "Wooden Crate 01",
+    "creators": "James Ray Cock",
+    "license": "CC0 1.0",
+    "notes": "The game uses the credited scan geometry and material maps.",
+    "notesZh": "包内模型、几何数据和贴图已与作者平台的 1K glTF 分发文件逐字节核对。",
+    "source": [
+      "https://polyhaven.com/a/wooden_crate_01",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "props/wooden_crate_01/textures/wooden_crate_01_arm_1k.jpg": "cd0b031c3924905e16ffd78ead062c2cc274148c4104d09635310097738b4679",
+      "props/wooden_crate_01/textures/wooden_crate_01_diff_1k.jpg": "16653f4abaf4c1d9bca94bde3bd8c54d0ea9a5298d1648abcf57de1f7ecc34cc",
+      "props/wooden_crate_01/textures/wooden_crate_01_nor_gl_1k.jpg": "f4ea44c7dc1686123d337039cb713d74e8a2dbc6d1bd2beeac276d06f5df3fab",
+      "props/wooden_crate_01/wooden_crate_01.bin": "85f381f8035f7a6f2f3b848640894c6d3333b261946dd8a338c0fe19e0bea21e",
+      "props/wooden_crate_01/wooden_crate_01.gltf": "fd9c6073acfc671e12b64666053f2805ae33aff5d3dbbcfe5c97c08c06644927"
+    }
+  },
+  {
+    "title": "Worn Metal Rack",
+    "titleZh": "Worn Metal Rack",
+    "creators": "Luca B",
+    "license": "CC0 1.0",
+    "notes": "The game uses the credited scan geometry and material maps.",
+    "notesZh": "包内模型、几何数据和贴图已与作者平台的 1K glTF 分发文件逐字节核对。",
+    "source": [
+      "https://polyhaven.com/a/worn_metal_rack",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "props/worn_metal_rack/textures/worn_metal_rack_arm_1k.jpg": "b3523f947b3ebd960d508361bb323cec5a959d0b7043a8a7118ffab781925a65",
+      "props/worn_metal_rack/textures/worn_metal_rack_diff_1k.jpg": "295c2d48ad55289fed76b7438513520cadd94516639ab8ffd8790ffe7c903dbb",
+      "props/worn_metal_rack/textures/worn_metal_rack_nor_gl_1k.jpg": "3222c47e6fac0d103afec06b8a53476828777f5282d6703266010ecf587ad49e",
+      "props/worn_metal_rack/worn_metal_rack.bin": "b8cfa4138b7c0e0e69738c6f24dec7fecdc2f336f524312db48167816776fd13",
+      "props/worn_metal_rack/worn_metal_rack.gltf": "e757448bd448460ecb6c7218e7857c8d071f271e3cdc2bd013ca63d824c0c308"
+    }
+  },
+  {
+    "title": "Overcast Industrial Courtyard",
+    "titleZh": "Overcast Industrial Courtyard",
+    "creators": "Grzegorz Wronkowski",
+    "license": "CC0 1.0",
+    "notes": "Poly Haven scan prepared for the game. Original scan credits, geometry and image files are identified below.",
+    "notesZh": "按浏览器运行需要选择分辨率、材质通道和网格。",
+    "source": [
+      "https://polyhaven.com/a/overcast_industrial_courtyard",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "courtyard.jpg": "398236f8e97675d7737fcee1c008983ba6345250353ccd50da0364f3ffddc012"
+    }
+  },
+  {
+    "title": "Industrial Workshop Foundry",
+    "titleZh": "Industrial Workshop Foundry",
+    "creators": "Dimitrios Savva, Jarod Guest",
+    "license": "CC0 1.0",
+    "notes": "Poly Haven scan prepared for the game. Original scan credits, geometry and image files are identified below.",
+    "notesZh": "按浏览器运行需要选择分辨率、材质通道和网格。",
+    "source": [
+      "https://polyhaven.com/a/industrial_workshop_foundry",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "foundry.hdr": "3ee689931f2b1a661e1c8d101539cdd82a8546655813c1fdcd26ab6f248aa54f"
+    }
+  },
+  {
+    "title": "Damaged Plaster",
+    "titleZh": "Damaged Plaster",
+    "creators": "Amal Kumar",
+    "license": "CC0 1.0",
+    "notes": "Poly Haven scan prepared for the game. Original scan credits, geometry and image files are identified below.",
+    "notesZh": "按浏览器运行需要选择分辨率、材质通道和网格。",
+    "source": [
+      "https://polyhaven.com/a/damaged_plaster",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "bay-wall-color.jpg": "391649dbb391c978b0d95cdd2351617fe3b7a577e432b94171208e576c9b2c63",
+      "bay-wall-normal.jpg": "9d2e4c261211c951fc424fe695483596e821f86b13d1d05485551ef0240d6b67",
+      "bay-wall-rough.jpg": "595b9cc69e163687c27681f73fae4a34f5f82ecd70a1ce3867fc8026a0db76cb",
+      "fx/plaster-color.jpg": "782b1adf781a24e283d570bdcbe5366f52587068188da70b07ec721fe30e5be6",
+      "fx/plaster-normal.jpg": "fd941674b7e0e72d863d48e51dd72857e86242dfbe5be59af6314085dbb2e8c1"
+    }
+  },
+  {
+    "title": "Concrete Floor Worn 02",
+    "titleZh": "Concrete Floor Worn 02",
+    "creators": "Dimitrios Savva",
+    "license": "CC0 1.0",
+    "notes": "Poly Haven scan prepared for the game. Original scan credits, geometry and image files are identified below.",
+    "notesZh": "按浏览器运行需要选择分辨率、材质通道和网格。",
+    "source": [
+      "https://polyhaven.com/a/concrete_floor_worn_02",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "concrete_floor_worn_02-normal.jpg": "1d301d3a42248a7efdb4a5507d2a364847c418bdd56652bc36086edd98579c95",
+      "concrete_floor_worn_02-rough.jpg": "10285f502fd154d40ec31e79d3bc2d95c0af807b46c48fdbaacbce572a763a60",
+      "factory-concrete.jpg": "ff489f9196bb19d908981f4e9cde48f915a9860986b6718357c04e8a088bb744",
+      "floor-color.jpg": "9a8bb7893b61eb0ea87be4b9fb8b703a8bb600b2e4bd33a85fd95dad9208fec9"
+    }
+  },
+  {
+    "title": "Plastered Wall 03",
+    "titleZh": "Plastered Wall 03",
+    "creators": "Rob Tuytel",
+    "license": "CC0 1.0",
+    "notes": "Poly Haven scan prepared for the game. Original scan credits, geometry and image files are identified below.",
+    "notesZh": "按浏览器运行需要选择分辨率、材质通道和网格。",
+    "source": [
+      "https://polyhaven.com/a/plastered_wall_03",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "plastered_wall_03-normal.jpg": "80c40341147f960479e0be4f61a7f5d770e63e7c4a5aa4b4b961cf25a81222a1",
+      "plastered_wall_03-rough.jpg": "2e492d011f9a36ff6718b877e9736e49d0290967339e18ba9d4483d2025e5616"
+    }
+  },
+  {
+    "title": "Rusty Metal 02",
+    "titleZh": "Rusty Metal 02",
+    "creators": "Rob Tuytel",
+    "license": "CC0 1.0",
+    "notes": "Poly Haven scan prepared for the game. Original scan credits, geometry and image files are identified below.",
+    "notesZh": "按浏览器运行需要选择分辨率、材质通道和网格。",
+    "source": [
+      "https://polyhaven.com/a/rusty_metal_02",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "rusty_metal_02-color.jpg": "adaf094391518b6afe787a123942110aa88ef521c844f970b124420f5ed5d3d9",
+      "rusty_metal_02-normal.jpg": "995197a62cac6fbb000e6e6591a3330a3b77ef069c4ac58f505b586b9bdbd97b",
+      "rusty_metal_02-rough.jpg": "178deb5896232f0498555676e55a3be1d6d197e2211d8d17cb8386a868bfd54a"
+    }
+  },
+  {
+    "title": "Plastered Wall 03 / Damaged Plaster",
+    "titleZh": "Plastered Wall 03 / Damaged Plaster",
+    "creators": "Rob Tuytel, Amal Kumar",
+    "license": "CC0 1.0",
+    "notes": "Poly Haven scan prepared for the game. Original scan credits, geometry and image files are identified below.",
+    "notesZh": "按浏览器运行需要选择分辨率、材质通道和网格。",
+    "source": [
+      "https://polyhaven.com/a/plastered_wall_03",
+      "https://polyhaven.com/a/damaged_plaster",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "masonry-color.jpg": "66e59e1d2b8bbd5c0c4d18be3a9192778d8106e95bc83bffa54a75815087b378",
+      "masonry-normal.jpg": "d1f6eb5e6f23861ba6a7b1543fbe1ec878a9e51571571e61ddf3aa2c36971c2b",
+      "masonry-rough.jpg": "f1e593acdff027cd9a29f97fac405e954ce9ef1ecf4f81c2f9cad88428858b73"
+    }
+  },
+  {
+    "title": "Plastered Wall 03 / Worn Cracked Plaster",
+    "titleZh": "Plastered Wall 03 / Worn Cracked Plaster",
+    "creators": "Rob Tuytel, Amal Kumar",
+    "license": "CC0 1.0",
+    "notes": "Poly Haven scan prepared for the game. Original scan credits, geometry and image files are identified below.",
+    "notesZh": "按浏览器运行需要选择分辨率、材质通道和网格。",
+    "source": [
+      "https://polyhaven.com/a/plastered_wall_03",
+      "https://polyhaven.com/a/worn_cracked_plaster",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "ceiling-color.jpg": "d867e28b793641a757004ee8a680c4e99f5cc788753a2196cbcb67597c845c51"
+    }
+  },
+  {
+    "title": "Inspection crew",
+    "titleZh": "巡检员、防护服与动作",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original character geometry, skin weights, textile surfaces and animation.",
+    "notesZh": "工程生成网格、蒙皮、织纹和动作。",
+    "source": [],
+    "files": {
+      "units/operator.glb": "343882058a0046ba876dc5738247ee5f9be96acb79c2b477502f855412f83d74"
+    }
+  },
+  {
+    "title": "Inspection marks and moisture",
+    "titleZh": "现场笔迹和潮痕",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original wall lettering, wet areas and baked floor-contact detail.",
+    "notesZh": "现场笔迹由可编辑笔画绘制，地面积水由工程生成。 厂区地面的接触阴影、潮痕和车辙按地图布置烘焙为无损三通道贴图。",
+    "source": [],
+    "files": {
+      "east-inspection.webp": "415ce0132fda712d9482394f6d59d3d5ae5f0b105d2fa5b25292781595fcc4f6",
+      "quiet-bay.webp": "d81b2a302e6b8edd3af09feb6dfd6678d535069838399065f5c9f249194d6b3d",
+      "wetness.jpg": "e0b536b5a358623f2fc2da8d360119ecf58104502df67453ea062af48598db64",
+      "factory-floor-mask.webp": "c4e74f4847a6e285bcfaf409fdf569cb03d03caa11ea30d2ab46a48c0247b7b5"
+    }
+  },
+  {
+    "title": "Electrical arc",
+    "titleZh": "电弧声",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Synthesized for the game.",
+    "notesZh": "工程合成拟音。",
+    "source": [],
+    "files": {
+      "audio/arc.wav": "911d71d0805cafbb2f69b422f5331e7ea73062b13157ddf4dceee02fe8479bfd"
+    }
+  },
+  {
+    "title": "Impact Sounds",
+    "titleZh": "碰撞与脚步",
+    "creators": "Kenney",
+    "license": "CC0 1.0",
+    "notes": "The game selects recordings by material and contact.",
+    "notesZh": "按材质和落脚位置混音。",
+    "source": [
+      "https://kenney.nl/assets/impact-sounds",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/footstep_concrete_000.ogg": "d7267e183067757c92c169de2a379abea592cfca6b39bb2e8feea15221ad79fe",
+      "audio/footstep_concrete_001.ogg": "507a75eb19b897087855a3be3cf11a12d7fa37d143ad535eeebe0b8031c7325d",
+      "audio/footstep_concrete_002.ogg": "b21fa546d74941196b25da8a20b7010abd8c05c4fcf93545d1f344e66a664e13",
+      "audio/impact_metal_light_000.ogg": "33b5e6e37c6e9d54e07bf5a89b12c76e879f40c1ea83cdd82714df1d6f9fec6d",
+      "audio/impact_metal_medium_001.ogg": "e8a9eaba7c4d27422e4eeb3e6c7100d5d7dc0f83e005efc98c960adcc5265337",
+      "audio/impact_metal_medium_002.ogg": "7e89ce2ca0dbda95ea2b78d4b50791cab35c10d20e9f5ccd45dd0b00e99ff548",
+      "audio/impact_mining_001.ogg": "61235a18de3f3d92118235398222dbf51d448f1be70b1c8bc962b10b86f2d9c6",
+      "audio/impact_mining_002.ogg": "059558ec751115ca6b1441e00f0adc837c1a3eeb0a066b109e0fd879fc5d0b0c",
+      "audio/impact_punch_heavy_000.ogg": "b33a8f14068aec24ec69ba85e5e87fdc41228975f6a1a3e44a6e7d6fc3d9f8d8",
+      "audio/impact_punch_medium_001.ogg": "e71d23abcc3f10d9d6bc9615b2a431fff70b12333a5fcdd9964457564ace4349",
+      "audio/impact_soft_heavy_000.ogg": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1",
+      "audio/impact_soft_medium_001.ogg": "7642a4fd43e547afe4f7adfadb3dabb681c0ff512f52c1674bae30a726841faf",
+      "audio/impact_wood_medium_001.ogg": "15271dbe8e2872dbb0ff1aeb7b12b2d2b92b7c1951c88532b9ab9158c36dfc73",
+      "audio/impact_wood_medium_002.ogg": "3f3f1917428b828f733a963167833c707bf88296ff158e1559c57c5cb813d799"
+    }
+  },
+  {
+    "title": "Particle Pack",
+    "titleZh": "枪口闪光与烟尘",
+    "creators": "Kenney",
+    "license": "CC0 1.0",
+    "notes": "Four transparent frames, tinted and composited in the renderer.",
+    "notesZh": "使用四张带透明通道的粒子图，在游戏内实时调色与叠加。",
+    "source": [
+      "https://kenney.nl/assets/particle-pack",
+      "https://creativecommons.org/publicdomain/zero/1.0/",
+      "https://opengameart.org/content/particle-pack-80-sprites"
+    ],
+    "files": {
+      "fx/muzzle_02.png": "8bc460888f4be1b263b1857cc167422a92da7f60454948666dc954772be47c56",
+      "fx/muzzle_04.png": "2353b4b16c26f51237b2d321e68bb8d335ddc8cbc8fbfb9940ba09b646a72094",
+      "fx/smoke_04.png": "be2579db131de274567e0e1b5a2e81f9790205f0e68a3c1a038d130a7b24e092",
+      "fx/smoke_07.png": "b18497db9e6acfa194bace6d417e7e2d480df3b54d6d5c9b3e07fabc6398345a"
+    }
+  },
+  {
+    "title": "Zombie Moans",
+    "titleZh": "感染者声音",
+    "creators": "Darsycho",
+    "license": "CC0 1.0",
+    "notes": "Five voice and reaction cues were edited from Darsycho’s recording.",
+    "notesZh": "喘息、呼号和受击分别取自原录音约 0.03、3.62 和 14.81 秒处，转为单声道并剪辑。 同伴倒地时的短促喉音取自同一录音 9.285 至 10.225 秒处。 磨工的受击声另取原声 10.375 至 11.325 秒，保留一次完整喉音。",
+    "source": [
+      "https://opengameart.org/content/zombie-moans",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/infected-breath.wav": "4f6a85f77d7cf92788811babaf6788b88df51f701fcd248590e48e36f0173a30",
+      "audio/infected-call.wav": "254e763e997ae41c8632d5364d68a4610c7bdf0f7cc7b883d40877b06b5066a6",
+      "audio/infected-hurt.wav": "401e9aea43ac46fe70ec1e4d942db9c0707a9705c64a8716a43069cf7bed78a9",
+      "audio/infected-startle.wav": "df2d5bd59727873fb1a4fa0a2dd0696ac667f400a288e791b72576a242ac8de7",
+      "audio/infected-hurt-alt.wav": "6a08cfd543fbe115e44f808b017801f240f001cd1d2173a254e1136d32e8d657"
+    }
+  },
+  {
+    "title": "Glass Break",
+    "titleZh": "玻璃破碎",
+    "creators": "Till Behrend; published by TinyWorlds",
+    "license": "CC0 1.0",
+    "notes": "Original WAV recorded by Till Behrend and shared by TinyWorlds.",
+    "notesZh": "游戏直接播放作者发布的 WAV，文件逐字节一致。",
+    "source": [
+      "https://opengameart.org/content/glass-break",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/glass-break.wav": "37d29069c885afe3f7ca639293fa679fb6511a6a1e54316f0e403e4493f502b3"
+    }
+  },
+  {
+    "title": "Fantozzi’s stone footsteps",
+    "titleZh": "石地脚步",
+    "creators": "Fantozzi",
+    "license": "CC0 1.0",
+    "notes": "Six recorded stone footsteps, played by foot and gait.",
+    "notesZh": "六份录音与固定版本的原始副本逐字节一致。",
+    "source": [
+      "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/StoneL1.ogg": "2d85768f04a85b6068f3548b33d6e0b0424c5e62b0941042d593affd3a9555d4",
+      "audio/StoneL2.ogg": "1cdd36f02590d2b968b1dd311334e71db8514d7c276e62ad474d01c26b37d4de",
+      "audio/StoneL3.ogg": "6e008bba3c24c6adc20151126768eba8c9259ec9f40b7c0b8399d60a9ca67812",
+      "audio/StoneR1.ogg": "d6949efd0255d50efe4853cc077b18e3ee96b155707ccf4199fd530aaac82d58",
+      "audio/StoneR2.ogg": "075c27afbf29b7771cb01a7bf51530b835e82c56698ca5551318fa0c6b7adb9f",
+      "audio/StoneR3.ogg": "73bbdfc3d9e891bc1afbab7050de3bd59adf13cf5145ff3fb2f1fa7b251d6d82"
+    }
+  },
+  {
+    "title": "The Free Firearm Sound Library",
+    "titleZh": "枪声录音",
+    "creators": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+    "license": "CC0 1.0",
+    "notes": "Four edited cues from the A_34P, A_42P and C_27P recordings.",
+    "notesZh": "从 A_34P、A_42P 和 C_27P 剪辑、滤波和淡出，重新导出的四份文件与游戏资产逐字节一致。",
+    "source": [
+      "https://opengameart.org/content/the-free-firearm-sound-library",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/report.wav": "1cca6d741c3b3466b5b798ef8be62dd2f0909c6b51926f3db11ad0558202ee84",
+      "audio/rifle-tail-a.wav": "407624bd2233b1a3c25b3fe4235879d1d84a125d4c8a40aac5f8b3c88562d90a",
+      "audio/rifle-tail-b.wav": "3fe8c84c56c328b36d0294c41f533f9b5fbd4c6a03d834926bd77b4adcac7094",
+      "audio/side-report-alt.wav": "9e4af0eb69fa3d8d87653b900c4a080e07287e6437e5930f295d84a136628421"
+    }
+  },
+  {
+    "title": "Single-shot recordings",
+    "titleZh": "夜班宿舍逐发录音",
+    "creators": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+    "license": "CC0 1.0",
+    "notes": "Six individual reports were cut from two master recordings.",
+    "notesZh": "从 C_28P 和 A_42P 的近场录音重新选出六次独立击发。单人版逐发播放，保留近处瞬态，室内回声由宿舍场景声学单独计算。",
+    "source": [
+      "https://opengameart.org/content/the-free-firearm-sound-library"
+    ],
+    "files": {
+      "audio/house-rifle-1.wav": "de88753c653baf7615db9339a025ba45ab7422ea66e1ee3615a6b11b9f8d73bd",
+      "audio/house-rifle-2.wav": "5bce8813212136522af76b970a42486f6202f376d5c6a69941a5cf661fa64f39",
+      "audio/house-rifle-3.wav": "b9fd0f707c4ec445063fdd7056cf348eeb80373591675fcb96f3e436c5ada7c2",
+      "audio/house-rifle-4.wav": "06b18cdca8fd9124d209dcacce9563a124417d16dee6937f2528b3408672e9ed",
+      "audio/house-sidearm-1.wav": "37af6eb08a77339a5ceffcc93fccfc1782bd84fc4c8be457b609b791175e0dd9",
+      "audio/house-sidearm-2.wav": "53d831847e7c5edd03e2fcaa051746f80777013ce6b995c57d5c38994825deca"
+    }
+  },
+  {
+    "title": "Wet Impact",
+    "titleZh": "夜班宿舍湿性接触拟音",
+    "creators": "Kastenfrosch",
+    "license": "CC0 1.0",
+    "notes": "A short contact was selected and mixed with sound from the local room.",
+    "notesZh": "Wet Impact 高频预览。截取一次接触并按命中位置、材质和遮挡混音。",
+    "source": [
+      "https://freesound.org/people/Kastenfrosch/sounds/521957/"
+    ],
+    "files": {
+      "audio/house-tissue.wav": "fc9ed661d62f7ae501b67e67108ef967e4dde3a7b25a4af56b7f059e5b1658f0"
+    }
+  },
+  {
+    "title": "FPS pistol animations and XD Mod.2",
+    "titleZh": "FPS pistol animations",
+    "creators": "Cransh, raimeiyonke, Rob Tuytel, Latchlight contributors",
+    "license": "CC BY 4.0",
+    "notes": "Cransh authored the rig and animation. raimeiyonke authored the pistol. Latchlight rebuilt the gloves and sleeves with its own mesh and skinning and Rob Tuytel’s CC0 Brown Leather scan.",
+    "notesZh": "工程原创手套和袖子；皮革使用 Rob Tuytel 的 Brown Leather（CC0），已转为石墨灰。沿用合集骨架与动画。",
+    "source": [
+      "https://sketchfab.com/3d-models/fps-pistol-animations-0d7a343dcb6f401197a73c91aee93f6d",
+      "https://creativecommons.org/licenses/by/4.0/",
+      "https://polyhaven.com/a/brown_leather",
+      "https://polyhaven.com/license",
+      "https://sketchfab.com/3d-models/springfield-armory-xd-mod2-sub-compact-7e635c86995b4d27b76bfe3bb45e4bc1"
+    ],
+    "files": {
+      "sidearm/field.glb": "5df3f9836b8b814d063a04d9aae95786d460d7f400097c3a30588f5a9b3280dc"
+    }
+  },
+  {
+    "title": "FPS AK-74m animations and AK74M Assault Rifle",
+    "titleZh": "FPS AK-74m animations",
+    "creators": "Cransh, creationwasteland, Rob Tuytel, Latchlight contributors",
+    "license": "CC BY 4.0",
+    "notes": "Cransh authored the animated collection. creationwasteland authored the rifle. Meshes and textures were converted for the browser. Latchlight rebuilt both hands, gloves and sleeves, with a graphite adaptation of Rob Tuytel’s CC0 Brown Leather scan.",
+    "notesZh": "本作转换模型格式和贴图，保留合集骨架与动作，重新制作巡检手套、袖子和蒙皮。手套皮革采用 Rob Tuytel 的 Brown Leather（CC0），已转为石墨灰。",
+    "source": [
+      "https://sketchfab.com/3d-models/fps-ak-74m-animations-94be8385c402474cacd39bc096c6ca14",
+      "https://sketchfab.com/3d-models/ak74m-assault-rifle-8eea0d04d81b4476bb36bf7e6cfc389c",
+      "https://creativecommons.org/licenses/by/4.0/",
+      "https://polyhaven.com/a/brown_leather",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "longarm/field.glb": "6cd256f9c845f5b17842b49bec482534d8f57225c6135797bb412a8485ce7169"
+    }
+  },
+  {
+    "title": "Pistol animation attribution",
+    "titleZh": "手枪合集原署名",
+    "creators": "Cransh",
+    "license": "CC BY 4.0",
+    "notes": "Original credit text distributed with Cransh’s collection.",
+    "notesZh": "保留随原文件分发的署名。",
+    "source": [
+      "https://sketchfab.com/3d-models/fps-pistol-animations-0d7a343dcb6f401197a73c91aee93f6d",
+      "https://creativecommons.org/licenses/by/4.0/"
+    ],
+    "files": {
+      "sidearm/license.txt": "0f4d01a92328020472f218dc65099ec6ac95de06dcbde1a36fcdefdf8842be79"
+    }
+  },
+  {
+    "title": "Zombie Soldier",
+    "titleZh": "Zombie Soldier",
+    "creators": "Peter_D; animation by Latchlight contributors",
+    "license": "CC BY 4.0",
+    "notes": "Peter_D’s mesh, materials and rig with five original gameplay animations: idle, walk, run, lunge and fall.",
+    "notesZh": "保留原作者网格、材质与蒙皮。仅从静止骨架制作本作待机、步行、奔跑、扑击和倒地五段动作。模型附带的旧动作未随包提供。 扑击包含支撑腿承重、前脚跨出、落脚发力和回收。",
+    "source": [
+      "https://sketchfab.com/3d-models/zombie-soldier-176e930e63d144cc8f615b8dd3a8c74f",
+      "https://creativecommons.org/licenses/by/4.0/"
+    ],
+    "files": {
+      "infected/peter_d/model.glb": "bd099aae9eff19e6f0bf2b4fb066604803c5bc08aa5124bf81b191066e423bc8"
+    }
+  },
+  {
+    "title": "Zombie",
+    "titleZh": "Zombie",
+    "creators": "pxltiger; animation by Latchlight contributors",
+    "license": "CC BY 4.0",
+    "notes": "pxltiger’s mesh, materials and rig with five original gameplay animations. The creator permits modifications and game use, and requests that it not be resold as a competing asset pack.",
+    "notesZh": "保留原作者网格、材质与蒙皮。仅从静止骨架制作本作待机、步行、奔跑、扑击和倒地五段动作。模型附带的旧动作未随包提供。作者页面说明允许在电脑游戏中使用及修改，并要求避免作为竞争素材包转售。 扑击包含支撑腿承重、前脚跨出、落脚发力和回收。",
+    "source": [
+      "https://sketchfab.com/3d-models/zombie-73ef58af341e46afba1da53366ed79cf",
+      "https://creativecommons.org/licenses/by/4.0/"
+    ],
+    "files": {
+      "infected/pxltiger/model.glb": "8baeed24a2cceba4c7b90f388386283138012ec55ee30e95e619607804cddfd3"
+    }
+  },
+  {
+    "title": "Zeno Song and Echo Corridor Entry",
+    "titleZh": "芝诺宋与入口字库",
+    "creators": "Zeno Robotics, Noto Serif SC (Google), The Newsreader Project Authors, Latchlight contributors",
+    "license": "SIL OFL 1.1",
+    "notes": "Zeno Song derives from Noto Serif SC and Newsreader. Echo Corridor Entry, an independently named subset of Zeno Song 0.200, retains the variable weight axis. Copyright and license texts ship beside the fonts.",
+    "notesZh": "芝诺宋由 Noto Serif SC 与 Newsreader 衍生。入口字体 Echo Corridor Entry 在 0.200 版本基础上裁字并独立命名。两套字体随附上游版权与许可全文。",
+    "source": [
+      "https://openfontlicense.org/open-font-license-official-text/"
+    ],
+    "files": {
+      "OFL-Newsreader.txt": "fdfad38143ec470553cae82a1e45320bdd1b9ec70415d37bd0171051d8a4ded8",
+      "OFL-NotoSerifSC.txt": "5e0da210fb04058a8c0087985d2d456b931c2579811a49655721d3cf0c36b6d6",
+      "ZenoSong.woff2": "6839909f0522be35a6e6ca5479d1024e25b40cc03d0c4a6b34f3145c7a86667d",
+      "entry.woff2": "7275b569d55871f577b0cc74d81e63f5b398d1d4733c62827267fae33537dbc6",
+      "OFL-EchoEntry.txt": "f5f23eb5d54e4c1c626c7efa8d9850f9b7e4cb6cf16500102c9d096053b8a14c"
+    }
+  },
+  {
+    "title": "Rover maintenance illustration",
+    "titleZh": "巡灯车检修插图",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Transparent render of the original four-wheel guide cart made for this release.",
+    "notesZh": "由公开版原创四轮巡灯车三维模型直接渲染，保留透明背景。",
+    "source": [],
+    "files": {
+      "rover.png": "1cba2c5d917c6809eab4ff73adeb21f06ab7972929cde98306d5f022d7e45565"
+    }
+  },
+  {
+    "title": "Common-room background",
+    "titleZh": "宿舍公共休息室",
+    "creators": "Latchlight contributors",
+    "license": "Composite",
+    "notes": "Cropped in-game frame from Night Quarters showing the playable room, first-person rig and an infected resident.",
+    "notesZh": "从本作宿舍关卡实机裁出休息室，能看到巡检员的持械动作和感染者。",
+    "source": [
+      "https://sketchfab.com/3d-models/fps-ak-74m-animations-94be8385c402474cacd39bc096c6ca14",
+      "https://sketchfab.com/3d-models/ak74m-assault-rifle-8eea0d04d81b4476bb36bf7e6cfc389c",
+      "https://sketchfab.com/3d-models/zombie-soldier-176e930e63d144cc8f615b8dd3a8c74f",
+      "https://sketchfab.com/3d-models/zombie-73ef58af341e46afba1da53366ed79cf"
+    ],
+    "files": {
+      "foyer.jpg": "c036bbf5eb027e6014c84f75103fd87f607b2b9c07ce23e1318d6490cc12c8b6"
+    }
+  },
+  {
+    "title": "PCM impact and footstep copies",
+    "titleZh": "碰撞与脚步的 PCM 播放副本",
+    "creators": "Kenney, Fantozzi",
+    "license": "CC0 1.0",
+    "notes": "The original Ogg files were decoded to 16-bit PCM; sample rate, channel count and speed are preserved.",
+    "notesZh": "从上列同名 Ogg 原件用 FFmpeg 解码为 16 位 PCM WAV，保留采样率、声道与原始播放速度。文件名前缀 Stone 来自 Fantozzi，其余来自 Kenney。",
+    "source": [
+      "https://kenney.nl/assets/impact-sounds",
+      "https://creativecommons.org/publicdomain/zero/1.0/",
+      "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"
+    ],
+    "files": {
+      "audio/pcm/StoneL1.wav": "5b9e8ab28fe606db8a6ec0e2a324b734c4d75f0104f4fe4a4d31eb2f142f38d1",
+      "audio/pcm/StoneL2.wav": "9606b87d4aad0ad56606dc42ff720ecf069647951417659bf54fdb6f6f2d4903",
+      "audio/pcm/StoneL3.wav": "47c2abfa339d7a589a5c3e915515441c68c5c28f6f64eec5166b709cb09a4ed3",
+      "audio/pcm/StoneR1.wav": "a78efa114e0724a7ce128a4c827447f02db6548503cb807415fca7925dc3f194",
+      "audio/pcm/StoneR2.wav": "b1a5f9085405b0a63f95636fa7e988285e6ff81ff404b6e995a1bded6a43435c",
+      "audio/pcm/StoneR3.wav": "9e8200b76e1c988f32e95bda3409881a23154a1ca8b800c5e6d8b2d9ef3a7d0f",
+      "audio/pcm/footstep_concrete_000.wav": "c7ce321added19ad1a969a495c2152f49d8e8aaf8488858c03e818152ef3ee90",
+      "audio/pcm/footstep_concrete_001.wav": "7272c801fc3c24147d7dbc2e071ec6d49c01c2cbcd3099e28141cca0bd8fa63e",
+      "audio/pcm/footstep_concrete_002.wav": "99a5c3d25e77d1ede4b4549bd743e4f36affb827ebff9d11b9e17ec640023bde",
+      "audio/pcm/impact_metal_light_000.wav": "e90d5d6c55398822e8cb126cb9b6ec02af0537622865a30bdc7115ccc5c121c1",
+      "audio/pcm/impact_metal_medium_001.wav": "d613da209e9d25f505e212a1303a07c33c9a6498e879163041f7c0d8a4a2d9b3",
+      "audio/pcm/impact_metal_medium_002.wav": "29ea7d36b9887f41e5ae8ec07f8721fe919d123f6e4515eb81dc662de89601ea",
+      "audio/pcm/impact_mining_001.wav": "9cf96f83e858a3a7e7a241324bd2f6d689dd96822659ac09b0f0336acdbaa429",
+      "audio/pcm/impact_mining_002.wav": "2b621342def1ffacf85dd77771f5636cb9ca05a8166751bf0212be58ade04032",
+      "audio/pcm/impact_punch_heavy_000.wav": "b6cb9557ce1d98f668ef1dc556a069886a7ed92528290af422d077fa9f199317",
+      "audio/pcm/impact_punch_medium_001.wav": "29c80385ce19e9a9229de0766890cc4d15763fa84c966f3de0a7698b44c2a06c",
+      "audio/pcm/impact_soft_heavy_000.wav": "e4e374224edb58adf16cfdf74a50943c6632510abb0c048bdb94511f13451790",
+      "audio/pcm/impact_soft_medium_001.wav": "4a22569321c318c7f2f316a783b1b839664c0ae66d1e1b9ae7021b5113f7eaeb",
+      "audio/pcm/impact_wood_medium_001.wav": "bc42c23dc9d89f3704ead89754ea1d4e17d7905f44bcda302553fa829fa35fac",
+      "audio/pcm/impact_wood_medium_002.wav": "70aba6e0e09f6e135f05080c49f0c41201aecac19aec4255c5308cef2d4c2b2c"
+    }
+  },
+  {
+    "title": "Pump-room water damage",
+    "titleZh": "泵房渗水墙面",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Project-generated damp plaster color and roughness maps. Some original surface artwork was prepared with OpenAI ImageGen.",
+    "notesZh": "墙面基色由项目美术描述生成，粗糙度依据漆层、灰泥和锈水的局部色差推导。",
+    "source": [],
+    "files": {
+      "pump-room/seep-wall.webp": "f02edd00464feb0af12e0bb6af2973d0eba7d6a6f260d0d6561860307768ca05",
+      "pump-room/seep-rough.webp": "edaa560ca699057cf301f230066219b7a1bfc2f43df3f3aacb0fd093e59b9810"
+    }
+  },
+  {
+    "title": "Pump assembly",
+    "titleZh": "循环水泵组",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original pump, motor, guard, flanges and mounting plate, with original textures.",
+    "notesZh": "厂区循环水泵组以 Blender 独立建模，含电机、法兰、机座和泵壳。随包模型有 25,294 个三角面、8 个材质批和 6 张内嵌纹理。",
+    "source": [],
+    "files": {
+      "pump-room/pump.glb": "082223e3cb07357009092eb0087d166171fd90dd2f0936f1e991ae6910e10bc6"
+    }
+  },
+  {
+    "title": "Return valve and relief station",
+    "titleZh": "回流手柄、压力表与检修柜",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original instrument, lever, meter and cabinet with independently moving parts.",
+    "notesZh": "89 个源部件合为 6 个单材质网格，计 6,432 个三角面。柜内卷包、表针和压杆可独立活动。",
+    "source": [],
+    "files": {
+      "pump-relief/relief-station.glb": "8be5844e0c2795d16a3c07ea8ac188293ab5fe3d00b8e289c4dcecf250ff62c6"
+    }
+  },
+  {
+    "title": "Pump-room instruction plate",
+    "titleZh": "泵房回流操作图",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original bilingual layout over a project-generated illustration. Some original surface artwork was prepared with OpenAI ImageGen.",
+    "notesZh": "双人压阀和取包的无字图像由 ImageGen 生成。中英文操作说明另外编排，再烘焙为搪瓷牌纹理。",
+    "source": [],
+    "files": {
+      "pump-relief-sign/bypass.webp": "4c2d24704eea5fc80a2c6970bd681e232180c87ce07bda2a97685b06de7163f4"
+    }
+  },
+  {
+    "title": "Night crew workwear",
+    "titleZh": "夜班工装",
+    "creators": "Latchlight contributors, Peter_D, pxltiger",
+    "license": "CC BY 4.0",
+    "notes": "Original clothing and textile atlas fitted to the Peter_D and pxltiger rigs.",
+    "notesZh": "流水线反光背心、机修围裙与库房背心分别适配两套体型。工装共用本作绘制的材质，包含旧反光带、织物及袋口修线、皮围裙压折与机油擦痕。",
+    "source": [
+      "https://sketchfab.com/3d-models/zombie-soldier-176e930e63d144cc8f615b8dd3a8c74f",
+      "https://sketchfab.com/3d-models/zombie-73ef58af341e46afba1da53366ed79cf"
+    ],
+    "files": {
+      "infected-shift/workwear.glb": "a49d2981fe10d9de15566f9016affce45c030cc3bf6f8c86e134588901411885"
+    }
+  },
+  {
+    "title": "Zombie Soldier facial material",
+    "titleZh": "Zombie Soldier · 夜班面部材质",
+    "creators": "Peter_D and Latchlight contributors",
+    "license": "CC BY 4.0",
+    "notes": "Reworked skin pigment, eye regions and roughness in Peter_D’s original UV layout.",
+    "notesZh": "沿 Peter_D 原角色 UV 重绘短发、眉睑和眼球，并从原皮肤颜色重建颧颊、鼻翼、口周和下颌的色素与粗糙度，在发根和眼睑周围逐级过渡。",
+    "source": [
+      "https://sketchfab.com/3d-models/zombie-soldier-176e930e63d144cc8f615b8dd3a8c74f",
+      "https://creativecommons.org/licenses/by/4.0/"
+    ],
+    "files": {
+      "infected-complexion/peter_d-color.webp": "47f0fd31331a49c330b9ea4d2f4d94ca2f5477085dae3b602cc5169fb015e0ce",
+      "infected-complexion/peter_d-surface.webp": "88fde08ae8113556c93a9ed7b3510e423a5f04c19fd68fe6d2c83153a0e9bb61"
+    }
+  },
+  {
+    "title": "Zombie face and hand material",
+    "titleZh": "Zombie · 夜班磨工面部与手部材质",
+    "creators": "pxltiger and Latchlight contributors",
+    "license": "CC BY 4.0",
+    "notes": "Repainted facial and hand surfaces in pxltiger’s original UV layout.",
+    "notesZh": "沿 pxltiger 原角色 UV 重绘眼球、双手与指甲；沿颧颊、鼻翼和耳廓恢复有差异的皮肤色素与干湿反光，并按原上颈网格渐变衔接。",
+    "source": [
+      "https://sketchfab.com/3d-models/zombie-73ef58af341e46afba1da53366ed79cf",
+      "https://creativecommons.org/licenses/by/4.0/"
+    ],
+    "files": {
+      "infected-complexion/pxltiger-color.webp": "5dae7fc2507fe7b745e82f22c79c363d90135f88651801a0cf526a8b52bdbd86",
+      "infected-complexion/pxltiger-surface.webp": "b8aae812d1a2f065d5fb905047baf80e9f2f022de4273679ccdb5ba0453af8c0"
+    }
+  },
+  {
+    "title": "Maintenance shutter",
+    "titleZh": "检修卷闸与门梁响板",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original articulated shutter, beam and finish, with a project-generated enamel base. Some original surface artwork was prepared with OpenAI ImageGen.",
+    "notesZh": "四处检修门共用门斗、卷闸和两块挂链响板。门帘沿导轨卷入上方门头。锈斑、脱漆和磨痕来自本作生成的底图，按模型纹理展开贴合。",
+    "source": [],
+    "files": {
+      "response-gate/clapper.glb": "37122067dbea09b93bd53eb6a36a21bd174e7aa43a165378b1eb65ec40b251d6"
+    }
+  },
+  {
+    "title": "Signal annunciator",
+    "titleZh": "检修口分区信号盘",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original panel, typography and surface treatment, with a project-generated enamel base. Some original surface artwork was prepared with OpenAI ImageGen.",
+    "notesZh": "备件库和转运厅共用四区信号盘。铸壳、灯圈、透镜和中英铭牌按实际门位排布，两端按队员报位和回应改变灯态。",
+    "source": [],
+    "files": {
+      "gate-annunciator/panel.glb": "3e087c7965e7e695ae6f12351091c8f81b702304d61979bebdb91554fff62438"
+    }
+  },
+  {
+    "title": "Maintenance hard hat",
+    "titleZh": "维修工安全帽",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original model and textures fitted to the maintenance character. Some original surface artwork was prepared with OpenAI ImageGen.",
+    "notesZh": "卷闸后跟出的维修工佩戴带固定夹、短檐、灯带及失效头灯的旧安全帽。帽壳贴合头部骨架，和另一名戴布帽的工人有不同轮廓。",
+    "source": [],
+    "files": {
+      "infected-helmet/service.glb": "74ad2742f9486811cb718fb35f371a70caa4cbc109f32924eacd5edbab2bb92b"
+    }
+  },
+  {
+    "title": "Powered transfer rollers",
+    "titleZh": "北侧检修廊动力辊道",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original roller assembly and materials, with a project-generated enamel base. Some original surface artwork was prepared with OpenAI ImageGen.",
+    "notesZh": "备件库和转运厅之间的检修廊内设整机。镀锌辊筒、固定支脚、传动机、两端接箱止挡和中英标牌共用本作纹理，筒面随箱程旋转。",
+    "source": [],
+    "files": {
+      "transfer-roller/line.glb": "b9b83d634260c4ccd143d7f42675acaea842f140ebb5e769a13db7077df4775a"
+    }
+  },
+  {
+    "title": "Rover guide cart",
+    "titleZh": "巡灯车",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original four-wheel maintenance cart, lift mast, swivel work lamp, lenses and cable conduit, modeled for this release.",
+    "notesZh": "公开版原创四轮维修车，配伸缩灯架、可转动工作灯和随车电缆。",
+    "source": [],
+    "files": {
+      "rover-unit/service.glb": "f799f32afef26eca2c5c54e313ec14dfb9ee4efcbb136996744e61f2443524fe"
+    }
+  },
+  {
+    "title": "Rover charging dock",
+    "titleZh": "巡灯车停靠位",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original floor tray, guides, contacts, wheel stops and amber docking markers.",
+    "notesZh": "公开版原创底盘导轨、止挡、充电触点与琥珀色引导灯。",
+    "source": [],
+    "files": {
+      "rover-dock/service.glb": "1b03a4e19d4c0e6f1ba06f052acd85d9f1ca736145b3a1b063c39289fb2508a6"
+    }
+  },
+  {
+    "title": "Listener head dressing",
+    "titleZh": "循声工眼部敷料",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original accessory fitted to Peter_D’s Zombie Soldier.",
+    "notesZh": "旧纱布在 Blender 中按 Peter_D 的 Zombie Soldier 头骨坐标贴合，织纹原稿由本项目使用 ImageGen 生成。蒙眼表面随原骨架运动，耳廓、口鼻与下颌外露。",
+    "source": [
+      "https://sketchfab.com/3d-models/zombie-soldier-176e930e63d144cc8f615b8dd3a8c74f"
+    ],
+    "files": {
+      "infected-listener/dressing.glb": "6a29c02f8f6da1b415697d0fa89b18a6539b5df8575afb11797ed10657d66d24"
+    }
+  },
+  {
+    "title": "Marshalling yard and loading shed",
+    "titleZh": "夜班编组场与装卸棚",
+    "creators": "Latchlight contributors, Dimitrios Savva, Amal Kumar, Rob Tuytel",
+    "license": "MIT",
+    "notes": "Original architecture furnished with credited CC0 scans of concrete, plaster and steel. The scans retain their CC0 dedication.",
+    "notesZh": "货梯、双轨、高台、坡道、钢棚和厂门使用 Blender 建模。米制平铺 UV 使用厂区已有的混凝土、灰泥和锈钢纹理。",
+    "source": [
+      "https://polyhaven.com/a/concrete_floor_worn_02",
+      "https://polyhaven.com/a/damaged_plaster",
+      "https://polyhaven.com/a/rusty_metal_02"
+    ],
+    "files": {
+      "yard/yard.glb": "ebcf38edbd1b1020a7f38aac8faac7a45b330daf46c8c5869fb52fb5bbc4c705"
+    }
+  },
+  {
+    "title": "YW 047 open wagon",
+    "titleZh": "YW 047 敞车",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original rolling-stock mesh, surfaces and markings.",
+    "notesZh": "Blender 原创建模。褪色钢板底色由本项目使用 ImageGen 生成，法线和粗糙度从同一原稿制作。车门、轴箱、轮缘和梯子保留几何细节。",
+    "source": [],
+    "files": {
+      "yard/wagon.glb": "2ad2831587f5584b5462bfd6e4effd551e91e8d8b781841c7471de347a552558"
+    }
+  },
+  {
+    "title": "Boots on wood",
+    "titleZh": "木道口的靴声",
+    "creators": "Kenney",
+    "license": "CC0 1.0",
+    "notes": "Two edited cues from Kenney’s Impact Sounds.",
+    "notesZh": "从 Impact Sounds 分发包选取木板脚步 000、003，分别保留单次触地。",
+    "source": [
+      "https://kenney.nl/assets/impact-sounds",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/yard-timber-a.wav": "d431f38bf0aaa6d77ca1fd4614548dc5860b8dbafc3cc6ee72156b89e52c69dd",
+      "audio/yard-timber-b.wav": "904e39e39c468b66cd56110c7e66052e86448697bae50cefe907bf6a722f0e04"
+    }
+  },
+  {
+    "title": "Boots on railway ballast",
+    "titleZh": "道床碎石上的靴声",
+    "creators": "Fission9",
+    "license": "CC0 1.0",
+    "notes": "Two individual steps edited from Fission9’s recording.",
+    "notesZh": "Hiking Boot Footsteps on Gravel 的公开高质量 Ogg 预览。取第一次和第三次落脚，统一增益处理。",
+    "source": [
+      "https://freesound.org/people/Fission9/sounds/521588/",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/yard-ballast-a.wav": "fb6110435df9dc207017608c219887cf5612106bf5245fd944f1db5a6b0abd50",
+      "audio/yard-ballast-b.wav": "aaebb43258db40493222a52bee246a0c39dc5d13689de0428a762e81af8990fa"
+    }
+  },
+  {
+    "title": "Shunter workwear",
+    "titleZh": "编组场调车工",
+    "creators": "Latchlight contributors, Peter_D",
+    "license": "CC BY 4.0",
+    "notes": "Original clothing fitted to Peter_D’s Zombie Soldier rig.",
+    "notesZh": "在 Blender 中为调车工制作的工装、斜肩反光带、编号臂章与旗袋。上衣随 Peter_D 角色的原有骨架运动。",
+    "source": [
+      "https://sketchfab.com/3d-models/zombie-soldier-176e930e63d144cc8f615b8dd3a8c74f",
+      "https://creativecommons.org/licenses/by/4.0/"
+    ],
+    "files": {
+      "infected-yard/shunter.glb": "f5740c361364d19b7c4a740060e2abd78cee658b790a1b59f0c1fdeba28f322c"
+    }
+  },
+  {
+    "title": "Loading-bay chain curtain",
+    "titleZh": "装卸棚旧链帘",
+    "creators": "Latchlight contributors, Rob Tuytel",
+    "license": "MIT",
+    "notes": "Original hanging hardware and movable chains surfaced with Rob Tuytel’s Rusty Metal 02. The scans retain their CC0 dedication.",
+    "notesZh": "在 Blender 中制作挂杆和可动的链股，钢铁表面沿用 Rob Tuytel 的 Rusty Metal 02。",
+    "source": [
+      "https://polyhaven.com/a/rusty_metal_02"
+    ],
+    "files": {
+      "yard/chain-curtain.glb": "813cdf808c09256c267410ed7dccff3ed3e4f06cc1da88d60f9c5bad7c0efc2b"
+    }
+  },
+  {
+    "title": "Loading-bay chain contact",
+    "titleZh": "棚下的链节碰撞",
+    "creators": "loganzsound",
+    "license": "CC0 1.0",
+    "notes": "An individual contact edited from loganzsound’s Light Metal Chain Shake.",
+    "notesZh": "取自 Light Metal Chain Shake 的公开高质量预览，保留一次链节碰撞，用作装卸棚触碰声。",
+    "source": [
+      "https://freesound.org/people/loganzsound/sounds/874471/",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/yard-chain.wav": "f11eb64095c4e7dfb82eb39d0b91d232d5daadabb2064dacd03a581be419859c"
+    }
+  },
+  {
+    "title": "Campaign journal photos",
+    "titleZh": "三章行动记录照片",
+    "creators": "Latchlight contributors",
+    "license": "Composite",
+    "notes": "Gameplay images of the generator, recorder clasp and loading bay. The public journal crops focus on the equipment at each site.",
+    "notesZh": "以备用机组、记录箱和装卸棚为主体的实机照片。公开版重新取景，保留各处的任务设备。",
+    "source": [
+      "https://polyhaven.com/a/metal_toolbox",
+      "https://polyhaven.com/a/portable_generator"
+    ],
+    "files": {
+      "debrief/chapter-1.webp": "acb68d92c803d9977fc65be17625333a958a56b81323a77d11ac9d0ccfa649bf",
+      "debrief/chapter-2.webp": "06dfe8f6cef1e87d164d22048ba75d1434326e3dbe7f27453d1a5d751aa96857",
+      "debrief/chapter-3.webp": "c064f1c6ffecd38fd952c3cb00ef9cfd8748faa4508d663649adb4b1ee192c4b"
+    }
+  },
+  {
+    "title": "Grinding goggles",
+    "titleZh": "围裙维修工的磨工护目镜",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original fitted frames, broken lens and webbing for pxltiger’s Zombie.",
+    "notesZh": "在 Blender 中依照原始头骨配准，制作缺片镜筒、旧滤片、织带及调节扣，附件只随围裙维修工头骨运动。",
+    "source": [
+      "https://sketchfab.com/3d-models/zombie-73ef58af341e46afba1da53366ed79cf",
+      "https://creativecommons.org/licenses/by/4.0/"
+    ],
+    "files": {
+      "infected-grinder/goggles.glb": "e9077b78d342d8c72d283d9d675bdc9a8579101a0c0a918a16fa331216323e80"
+    }
+  },
+  {
+    "title": "Muster-point telephone",
+    "titleZh": "北门线路电话回铃",
+    "creators": "DrNI",
+    "license": "CC0 1.0",
+    "notes": "Two-second edit of DrNI’s FeTAp 611-2 telephone bell.",
+    "notesZh": "通过作者公开预览取 FeTAp 611-2 机械电话的一次振铃与自然金属余响，剪为两秒的单声道游戏素材。",
+    "source": [
+      "https://freesound.org/people/DrNI/sounds/164036/",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/rail-ring.wav": "e22feb4bdb3bf6615553e30a8a4dfdf7c2ec1125d753dce509b2bd0d166cfc5c"
+    }
+  },
+  {
+    "title": "Hand-crank generator",
+    "titleZh": "北门手摇发电机",
+    "creators": "epichero",
+    "license": "CC0 1.0",
+    "notes": "Edited and mixed from epichero’s mechanical hand-crank generator recording.",
+    "notesZh": "取自 Hand-crank Generator (slow) 的实物齿轮录音，以手摇状态控制播放和停止。",
+    "source": [
+      "https://freesound.org/people/epichero/sounds/155390/",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/rail-crank.wav": "4c2821818af7c0fe94dfc350ebf223cd124be4159860ba12d61027c92ad7d1f5"
+    }
+  },
+  {
+    "title": "Muster gate equipment",
+    "titleZh": "北侧集合门 · 手摇电源与线路话机",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original hand generator, handset, cable, indicator lights and bilingual plate.",
+    "notesZh": "在 Blender 中按集合门既有两根门柱尺寸建模。铸壳、电压表、摇柄、听筒、卷线、双语铭牌、呼叫键和两枚回执灯均为本作制作。",
+    "source": [],
+    "files": {
+      "yard/gate-line.glb": "2e838d4c8bc518ffecc1e0ac4b979c7c4aa82977cc460c5d0002ea4865a7bac4"
+    }
+  },
+  {
+    "title": "Campaign briefing photos",
+    "titleZh": "大厅三章简报照片",
+    "creators": "Latchlight contributors",
+    "license": "Composite",
+    "notes": "Three in-engine views of the backup generator, record case and muster gate. The recorder photograph was reframed for the public edition.",
+    "notesZh": "实机画面分别取自维修间、备件库和北侧集合门，保留三处任务设备的环境。",
+    "source": [
+      "https://polyhaven.com/a/portable_generator",
+      "https://polyhaven.com/a/metal_toolbox",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "briefing/chapter-1.webp": "00238ec7c1ee32b530084aa62aa3182e13b2e97e2a9869ac4c169ced876c9796",
+      "briefing/chapter-2.webp": "36e21ddd91c0df4ffa5aaa72027810a46b0bf1f47f5ca888df18b993e21578fe",
+      "briefing/chapter-3.webp": "529bcdef0c5fdc21112e31ed266b0168632b4a599b9eb9cd3f8bbde45b0d5598"
+    }
+  },
+  {
+    "title": "Cable winding stand",
+    "titleZh": "检修间绕线架",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original reel, crank, drum and bearing supports with project-made textures.",
+    "notesZh": "在 Blender 中制作轴承支架、半卷电缆、刹盘、手摇曲柄和旧线盘。五组网格使用一份含颜色、法线与粗糙度的材质。",
+    "source": [],
+    "files": {
+      "cable-shop/winder.glb": "e15610ed30b2506fcf4a404e5b673055ebad3b0a4e131128c9af95ca6e27ac6c"
+    }
+  },
+  {
+    "title": "Cable-board surface",
+    "titleZh": "电缆挂板",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Project-generated abrasion, bracket and inspection markings; separate color and roughness maps. Some original surface artwork was prepared with OpenAI ImageGen.",
+    "notesZh": "空线圈留下的磨痕、线夹和维修笔迹由 ImageGen 按本作设计生成，颜色与粗糙度贴图分别处理。",
+    "source": [],
+    "files": {
+      "cable-shop/board.webp": "06f26cfc4787e3a8b6b8375ecd254f698f4c6d02cdbdf9219aa5c1aacd799932",
+      "cable-shop/board-roughness.webp": "0fbf7aa3785e55b9623135f1ff448a4aff06e8838edc5242012ed6ab86918ee7"
+    }
+  },
+  {
+    "title": "Goggle-lens fracture",
+    "titleZh": "维修工护目镜 · 滤片碎响",
+    "creators": "Kenney; audio edits by Latchlight contributors",
+    "license": "CC0 1.0",
+    "notes": "Two glass contacts from Kenney’s Impact Sounds were edited into a lens break.",
+    "notesZh": "从 Impact Sounds 分发包取两段玻璃撞击声，剪出短促破声和碎屑尾音。",
+    "source": [
+      "https://kenney.nl/assets/impact-sounds"
+    ],
+    "files": {
+      "audio/filter-glass.wav": "53f4a4e562e05867efb4c2f0ef8c94a3faebe7809a2dc8a8c0568b763ae9004d"
+    }
+  },
+  {
+    "title": "PVC strip curtain",
+    "titleZh": "检修门帘摩擦",
+    "creators": "skysonglark; audio edits by Latchlight contributors",
+    "license": "CC0 1.0",
+    "notes": "Short contact cut from skysonglark’s Opening plastic.wav.",
+    "notesZh": "在 Opening plastic.wav 的高质量预览中剪取 0.33 秒塑料片摩擦，转为单声道，按穿帘速度和距离播放。",
+    "source": [
+      "https://freesound.org/people/skysonglark/sounds/459139/",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/pvc-brush.wav": "4815b60172aaa1d6214d4915f68adfb47b75826a48c9bd6044c0527de382b80e"
+    }
+  },
+  {
+    "title": "Service door track",
+    "titleZh": "电缆检修间货门吊轨",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original dual-wheel trolley, beam and hanger with locally authored surfaces.",
+    "notesZh": "按检修间既有门洞建模。双槽轮停靠在过梁北端，断开的吊耳仍挂在轨上。旧漆护板的擦痕和滚道磨亮处使用本作自制的颜色、金属度与粗糙度图。",
+    "source": [],
+    "files": {
+      "cable-shop/door-track.glb": "de1c8aaaaf3d3d6c58576b0d8896c60ae82b2830a15fa392010634fbbc8aacb4"
+    }
+  },
+  {
+    "title": "Rescue beacon",
+    "titleZh": "队员帽载双面救援信标",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original helmet-mounted light strips, mounting hardware, guides and textured surfaces.",
+    "notesZh": "按原队员安全帽曲面设计前后导光窗、护桥、橡胶底脚、织带、紧固件和帽缘弹片。倒地发出琥珀双脉冲，搭档握稳后改为低亮青绿呼吸，复援完成后熄灭。",
+    "source": [],
+    "files": {
+      "units/rescue-beacon.glb": "fbfc7664ace2b2207dbe4940d33e688a1d1c37c2b8549e4f8f8afea6ec7b0f90"
+    }
+  },
+  {
+    "title": "Reinforced mill trousers",
+    "titleZh": "磨工补膝工作长裤",
+    "creators": "Latchlight contributors, pxltiger",
+    "license": "CC BY 4.0",
+    "notes": "Original garment and cloth surfaces fitted to pxltiger’s lower-body rig; weights were interpolated in the bind pose.",
+    "notesZh": "依据 pxltiger 的 Zombie 角色下身截面制版，重新绘制斜纹布、油污、褪色补膝、裤缝和折边，按原角色的绑定姿势插值骨骼权重。装配在戴护目镜的普通磨工身上。",
+    "source": [
+      "https://sketchfab.com/3d-models/zombie-73ef58af341e46afba1da53366ed79cf",
+      "https://creativecommons.org/licenses/by/4.0/"
+    ],
+    "files": {
+      "infected-shift/mill-trousers.glb": "76899bf5f2358d3eccda638ff21e7971934eac2e84d27f783f49b1254835a311"
+    }
+  },
+  {
+    "title": "Inspection-lamp handoff card",
+    "titleZh": "夜班巡检卡",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Original bilingual text and layout on a project-generated blank-paper texture. Some original surface artwork was prepared with OpenAI ImageGen.",
+    "notesZh": "生成无字卡纸底纹后裁切，现场记录及中英文工作笔迹由本作撰写并排印。",
+    "source": [],
+    "files": {
+      "shift-record/lamp-note.webp": "e3d94a262aa08fccdb1b328fd1cf19e212f2a0575d1ebae5e756b0c5de9a5d03"
+    }
+  },
+  {
+    "title": "Measured room responses",
+    "titleZh": "夜班宿舍实测房间响应",
+    "creators": "Nox_Sound, Fission9, Quistard",
+    "license": "CC0 1.0",
+    "notes": "Nox_Sound and Fission9 supplied rooms; Quistard supplied the staircase recording and reference sweep. The direct impulse was removed and the tails were edited for real-time mixing.",
+    "notesZh": "客厅与卧室使用作者的实录响应。楼梯取自同一套混凝土楼梯 XY 录音与原参考扫频，恢复出立体声响应。素材使用 Freesound 的高质量预览作源，去直达声、收尾后导出为 48 kHz 立体声 PCM。",
+    "source": [
+      "https://freesound.org/people/Nox_Sound/sounds/585743/",
+      "https://freesound.org/people/Fission9/sounds/465296/",
+      "https://freesound.org/people/Quistard/sounds/174084/",
+      "https://freesound.org/people/Quistard/sounds/174085/",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/house-room-plaster.wav": "489db86a297a8aed34256e768a2b1c8638ae69be80bda42e63a4973349cc4c51",
+      "audio/house-room-stair.wav": "126800265fbc37c5f3611de53eb1d9b9dc38fba187e68ddddf7ef16e12205a82",
+      "audio/house-room-timber.wav": "fceb68b06a9f4430301d3fc79157ad49b5b930320006e9c64639257db716ac16"
+    }
+  },
+  {
+    "title": "Worn Tile Floor",
+    "titleZh": "Worn Tile Floor · 宿舍旧地砖",
+    "creators": "Dimitrios Savva / Poly Haven",
+    "license": "CC0 1.0",
+    "notes": "Two-kilopixel color and one-kilopixel normal and roughness maps, re-encoded from the original JPEG scans.",
+    "notesZh": "宿舍一楼及梯前平台使用旧瓷砖扫描。按两米实测尺度铺设，2K 色彩图与 1K 法线、粗糙度图由原始 JPEG 转为 WebP。原图已用 Poly Haven 的 MD5 核对。",
+    "source": [
+      "https://polyhaven.com/a/worn_tile_floor",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "quarters-tile/tile-color.webp": "c6db47e1c0bf34ba694a25856c579f26cad733076a96360a8189843efff69a27",
+      "quarters-tile/tile-normal.webp": "40c1b2fb0053852a0ec66df4c2a55ef2996c9f2922423a1c7696cd63105c3c68",
+      "quarters-tile/tile-rough.webp": "1a793d8f3a2433d989163a9c3f8dadf6bb32d15d7a6d2b362540a64dd8dd814d"
+    }
+  },
+  {
+    "title": "Additional single-shot recordings",
+    "titleZh": "夜班宿舍多机位逐发录音",
+    "creators": "Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney",
+    "license": "CC0 1.0",
+    "notes": "Six individual cues edited from C_29P, C_31P and A_34P; each contains one recorded transient.",
+    "notesZh": "从 C_29P、C_31P 和 A_34P 剪辑一发一个瞬态，混合原始双声道并保留不同录音的自然衰减。",
+    "source": [
+      "https://opengameart.org/content/the-free-firearm-sound-library"
+    ],
+    "files": {
+      "audio/house-rifle-5.wav": "c1c75375ae28fc76f3c891c02fce6e13a8aaa5109a5569ac828ea98e0fb317b2",
+      "audio/house-rifle-6.wav": "4e0f725b12c138a61051e7a500b9b282e7a442121dd67f4947c81e3be043729d",
+      "audio/house-rifle-7.wav": "ae682c6c5bf1638be68cab4045113f0f7fc3f95ba4a223e07f5595ce0908a222",
+      "audio/house-rifle-8.wav": "693a7fcc6c0fd98c18c908bd60a68dc56afab7ea2dcd5071789db1962ba33d93",
+      "audio/house-sidearm-3.wav": "c55fa630931b6dbcde55ae6a1d0cfc7798911a6076c391bff7ce07ab1acb7b45",
+      "audio/house-sidearm-4.wav": "0e712876ec6bebacfe46943110a866e08398848a1e838f8bd069365df3569135"
+    }
+  },
+  {
+    "title": "Body and fabric Foley",
+    "titleZh": "夜班宿舍接触与衣料拟音",
+    "creators": "npeng, TBMcQueen, ericnorcross81",
+    "license": "CC0 1.0",
+    "notes": "Three kinds of actual Foley, cut into nine impacts: npeng’s struck pillow, TBMcQueen’s hand-torn fabric and ericnorcross81’s snapped celery.",
+    "notesZh": "枕面重击、手撕布料、芹菜折裂的三个原始录音按取样时间分别剪切，制作九个接触片段，对应身体撞击、衣料开裂和破损。",
+    "source": [
+      "https://freesound.org/people/npeng/sounds/482267/",
+      "https://freesound.org/people/TBMcQueen/sounds/825634/",
+      "https://freesound.org/people/ericnorcross81/sounds/574752/"
+    ],
+    "files": {
+      "audio/house-body-1.wav": "f94da3129ae3491275023bc500611e0376430af09674a8e87d744682fdf02b55",
+      "audio/house-body-2.wav": "19f2aa8e90391e358b4aa16096b15e9e78f30b78540792204fdcffd4f24cb395",
+      "audio/house-body-3.wav": "b9c62e8326faefdb22f427c9bfa4dbafa658fd555953b70e56037c6c44309171",
+      "audio/house-split-1.wav": "61bf223acea120377de30202989c629fed9921be04cdfe56d9d07ed3d83776f0",
+      "audio/house-split-2.wav": "6942f4624260e7a44a41b530b68951819fdee5bd08a7b5fa1d8fdc1627d93dde",
+      "audio/house-split-3.wav": "e963e76c7d3b67835082199c7182ccea78307559138971f1c4f5c9d7a2cbcd4e",
+      "audio/house-weave-1.wav": "6095dd41dc7fb1ed365d6f88db63d093c0c05f8ec6f5ee8a0d6ef827d9547273",
+      "audio/house-weave-2.wav": "3a7ccfd67800e4bc1bea00e8ea4a38490eb8a9b16dafd12c21d93f6b14d3fa18",
+      "audio/house-weave-3.wav": "12569f0c63f721e3d5bbf327015fc5328d1574aeaf1ce752187374d8152ea4e9"
+    }
+  },
+  {
+    "title": "Falling brass",
+    "titleZh": "夜班宿舍黄铜落地",
+    "creators": "GryffDavid",
+    "license": "CC0 1.0",
+    "notes": "Three isolated contacts edited from GryffDavid’s recordings of brass falling on floor tiles.",
+    "notesZh": "从多种弹壳在瓷砖上的实录剪出三个独立触地瞬态，游戏按物理落点与每次接触触发。",
+    "source": [
+      "https://freesound.org/people/GryffDavid/sounds/318964/"
+    ],
+    "files": {
+      "audio/house-brass-1.wav": "bf2b4e6e322a62fa14b53ca77e7651244083a552c82e93e9a220d8abf21aeb67",
+      "audio/house-brass-2.wav": "1ae5ef8692eb5328b65ab055fc382584dad804dc69a5115d0bc8075c40e6856b",
+      "audio/house-brass-3.wav": "032b884fff52b2a2e9527bf8b99e217aa866fb0b4f38fa8d854b90127ecedaad"
+    }
+  },
+  {
+    "title": "DiscSmoke01 and WispySmoke01",
+    "titleZh": "宿舍枪口烟流",
+    "creators": "Thomas Iché / Unity Labs Paris",
+    "license": "CC0 1.0",
+    "notes": "Thirty-two frames from each Houdini smoke sequence were resampled and packed for animation and lighting in the room.",
+    "notesZh": "DiscSmoke01 与 WispySmoke01 原始 Houdini 序列各取 32 帧。保留线性亮度和光学密度，运行时通过室内灯光、烟流动画与近墙遮挡呈现。",
+    "source": [
+      "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "fx/quarters-smoke.webp": "1328c69b62ec55b78481f3352c0828cb4ed25be66828c0fb64587f4ec2c745a1"
+    }
+  },
+  {
+    "title": "Liquid hit effect",
+    "titleZh": "宿舍命中液体",
+    "creators": "Latchlight contributors",
+    "license": "MIT",
+    "notes": "Three original 90 Hz particle bakes rendered as lit strands and separating droplets.",
+    "notesZh": "三种颗粒模拟轨迹按 90 Hz 烘焙为受光的细带与分珠，随相邻粒子分离而收细，保留中间的孔隙。",
+    "source": [],
+    "files": {
+      "fx/wound-liquid.js": "f838f3ff51e908e126e4293c35396696dd90c99b7f537347f8c62f11aba5e0b2"
+    }
+  }
+]

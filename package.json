@@ -1,0 +1,25 @@
+{
+  "name": "latchlight",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "lan": "node tools/serve.mjs --lan",
+    "test": "node --test \"checks/*.test.mjs\"",
+    "test:solo": "node checks/night-quarters-session.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "playwright-core": "1.65.1"
+  },
+  "description": "A bodycam survival FPS in a two-storey night-shift dormitory, built with Three.js and WebGPU.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}
