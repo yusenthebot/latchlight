@@ -1,8 +1,8 @@
-[![Latchlight 夜班宿舍。感染者从宿舍楼梯平台探身扑向肩灯和镜头。](docs/media/latchlight.jpg)](https://github.com/yusenthebot/latchlight/releases/download/v0.1.0/Latchlight-Gameplay.mp4)
+[![Latchlight 夜班宿舍。感染者从宿舍楼梯平台探身扑向肩灯和镜头。](docs/media/latchlight.jpg)](https://github.com/yusenthebot/latchlight/releases/download/v0.1.0/Latchlight-One-Take.mp4)
 
 # Latchlight · 夜班宿舍
 
-[English](README.md) · **简体中文** · [观看 30 秒实机宣传片](https://github.com/yusenthebot/latchlight/releases/download/v0.1.0/Latchlight-Gameplay.mp4)
+[English](README.md) · **简体中文** · [观看 30 秒实机一镜到底](https://github.com/yusenthebot/latchlight/releases/download/v0.1.0/Latchlight-One-Take.mp4)
 
 Latchlight 是一款用 Three.js 和 WebGPU 制作的开源随身摄像机视角生存恐怖游戏。单人关卡《夜班宿舍》里，能呼叫接应的电台在楼上。穿过休息室，拉开防火门，上楼守住电台直到发报完成。走到楼梯转角时要留意左手边，肩灯还照着台阶，感染者可能已经伸手过来。
 

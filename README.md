@@ -1,8 +1,8 @@
-[![Latchlight. An infected resident reaches toward the bodycam on a dormitory landing.](docs/media/latchlight.jpg)](https://github.com/yusenthebot/latchlight/releases/download/v0.1.0/Latchlight-Gameplay.mp4)
+[![Latchlight. An infected resident reaches toward the bodycam on a dormitory landing.](docs/media/latchlight.jpg)](https://github.com/yusenthebot/latchlight/releases/download/v0.1.0/Latchlight-One-Take.mp4)
 
 # Latchlight
 
-**English** · [简体中文](README.zh-CN.md) · [Watch 30 seconds of gameplay](https://github.com/yusenthebot/latchlight/releases/download/v0.1.0/Latchlight-Gameplay.mp4)
+**English** · [简体中文](README.zh-CN.md) · [Watch the 30-second single-take trailer](https://github.com/yusenthebot/latchlight/releases/download/v0.1.0/Latchlight-One-Take.mp4)
 
 Latchlight is an open-source, first-person survival horror game built with Three.js and WebGPU. In the single-player episode *Night Quarters*, the only working radio is upstairs. Cross the common room, unbolt the fire door and hold the radio long enough to call for extraction. A resident can come around the stairwell corner while your shoulder light is still pointed up the steps.
 

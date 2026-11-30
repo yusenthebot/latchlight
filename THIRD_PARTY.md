@@ -36,4 +36,6 @@ Three.js and ws are installed from npm under their respective MIT licenses. Thre
 
 ## Gameplay media / 实机影像
 
+The single-take trailer pairs the recorded game audio with an excerpt of *Ambient Horror Track 01* by Cleyton Kauffman, released under CC0 1.0. The first offscreen breath uses the game's infected voice at the resident's in-game position. 一镜到底宣传片选用了 Cleyton Kauffman 的 CC0 1.0 曲目《Ambient Horror Track 01》。门后最先传来的呼吸取自游戏音源，按感染者在宿舍里的实际位置播放。[Music and composer credit / 曲目与作者](https://opengameart.org/content/ambient-horror-track-01) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
 The README image and trailer contain rendered gameplay. The character and first-person credits above apply to the corresponding shots. When sharing the trailer, include a link to this credits page alongside the video. README 主图和宣传片均含实机画面。分享视频时，可在发布文字中附上本页，保留镜头里角色及持械动作的署名。[Public credits permalink](https://github.com/yusenthebot/latchlight/blob/main/THIRD_PARTY.md)
