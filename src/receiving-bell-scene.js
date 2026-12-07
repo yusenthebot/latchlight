@@ -4,7 +4,7 @@ import { bellGong } from "./receiving-bell.js";
 // A pull station on the assembly side of the partition drives a gong inside receiving.
 export function mountReceivingBell(scene) {
   const root = new T.Group();
-  root.name = "收货铃";
+  root.name = "Receiving bell";
   root.visible = false;
   scene.add(root);
   const iron = new T.MeshStandardMaterial({
@@ -48,10 +48,10 @@ export function mountReceivingBell(scene) {
   ink.strokeRect(23, 23, 594, 264);
   ink.fillStyle = "#37392e";
   ink.textAlign = "center";
-  ink.font = "bold 84px sans-serif";
-  ink.fillText("收 货 铃", 320, 123);
-  ink.font = "41px sans-serif";
-  ink.fillText("向下拉一次　·　库内响铃", 320, 195);
+  ink.font = "bold 62px sans-serif";
+  ink.fillText("RECEIVING BELL", 320, 123);
+  ink.font = "34px sans-serif";
+  ink.fillText("PULL ONCE TO CALL STORES", 320, 195);
   ink.font = "25px monospace";
   ink.fillText("RECEIVING   /   MANUAL CALL", 320, 253);
   let seed = 44;
@@ -96,8 +96,8 @@ export function mountReceivingBell(scene) {
   pen.rotate(-0.023);
   pen.fillStyle = "#3a3931";
   pen.font = "48px serif";
-  pen.fillText("我拉铃。", 37, 111);
-  pen.fillText("你拿车上的包。", 36, 183);
+  pen.fillText("I'll ring.", 37, 111);
+  pen.fillText("You take the pack.", 36, 183);
   pen.fillStyle = "#bfb399";
   pen.fillRect(149, 3, 107, 24);
   const noteMap = new T.CanvasTexture(note);
@@ -118,7 +118,7 @@ export function mountReceivingBell(scene) {
   const pivot = new T.Group();
   pivot.position.set(0, 0.045, 0.104);
   front.add(pivot);
-  pivot.name = "收货铃拉柄";
+  pivot.name = "Bell pull";
   for (const x of [-0.074, 0.074])
     casing(pivot, 0.019, 0.16, 0.022, x, -0.068, 0.024, copper);
   casing(pivot, 0.2, 0.043, 0.048, 0, -0.142, 0.026, oxblood);

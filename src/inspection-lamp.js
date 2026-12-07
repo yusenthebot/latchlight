@@ -29,7 +29,7 @@ InspectionBeam.registerNode(InspectionBeamNode);
 export function inspectionLamp(scene, showFixture = false, quartersBeam = false) {
   const light = new InspectionBeam(quartersBeam ? 0xeff1e6 : 0xffefcf, 0, lampRange, quartersBeam?.65:lampAngle, 0.7, 2);
   light.userData.quartersBeam=quartersBeam;
-  light.name = "巡检肩灯";
+  light.name = "Shoulder inspection lamp";
   light.castShadow = true;
   light.shadow.mapSize.set(512, 512);
   light.shadow.camera.near = 0.07;

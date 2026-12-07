@@ -21,10 +21,10 @@ export function mountPowerPanel(scene) {
   c.fillRect(20, 20, 728, 89);
   c.fillStyle = "#e8e4cf";
   c.font = "bold 47px sans-serif";
-  c.fillText("分路供电   DB–04", 40, 82);
+  c.fillText("DISTRIBUTION   DB–04", 40, 82);
   c.fillStyle = "#373b36";
   c.font = "bold 48px sans-serif";
-  ["维修车间", "仓储区", "一层走廊"].forEach((label, i) => {
+  ["WORKSHOP", "STORES", "1F HALL"].forEach((label, i) => {
     c.fillText(label, 66, 209 + 122 * i);
     c.fillRect(43, 234 + 122 * i, 682, 3);
   });

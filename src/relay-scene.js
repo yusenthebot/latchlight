@@ -24,7 +24,7 @@ function panel(text, caption, w, h) {
   c.fillStyle = "#c9aa71";
   c.fillRect(18, 17, 12, 220);
   c.font = "bold 87px sans-serif";
-  c.fillText(text, 57, 133);
+  c.fillText(text, 57, 133, 662);
   c.font = "36px monospace";
   c.fillText(caption, 58, 201);
   const map = new T.CanvasTexture(canvas);
@@ -58,7 +58,7 @@ export function mountRelay(scene, audio, template) {
   const box = new T.Group();
   box.add(model);
   root.add(box);
-  const tag = panel("记录箱", "ROVER  /  DATA", 0.32, 0.106);
+  const tag = panel("INCIDENT LOG", "TRANSFER COPY  /  03", 0.32, 0.106);
   tag.position.set(0, 0.079, (bounds.max.z - center.z) * s + 0.003);
   box.add(tag);
   model.updateMatrixWorld(true);
@@ -74,7 +74,7 @@ export function mountRelay(scene, audio, template) {
   beacon.rotation.z = Math.PI/2;
   beacon.position.copy(mount.position);
   beacon.position.y += 0.016;
-  beacon.name = "箱体定位灯";
+  beacon.name = "Case locator lamp";
   box.add(beacon);
   beacon.visible = false;
   const steel = new T.MeshStandardMaterial({
@@ -105,7 +105,7 @@ export function mountRelay(scene, audio, template) {
   consoleBody.position.set(SWITCH.x, 1.04, -20.76);
   root.add(consoleBody);
   const lever = new T.Group();
-  lever.name = "接收手柄";
+  lever.name = "Receiver handle";
   lever.position.set(SWITCH.x, 0.99, -20.62);
   const stem = new T.Mesh(new T.BoxGeometry(0.04, 0.22, 0.04), steel);
   stem.position.y = 0.11;
@@ -133,7 +133,7 @@ export function mountRelay(scene, audio, template) {
   const socket = new T.Vector3(x, height + 0.088, z);
   const carried = new T.Vector3();
   const outlet = new T.Vector3(ROLLER.unload.x, ROLLER.top, ROLLER.unload.z);
-  box.name = "ROVER 记录箱";
+  box.name = "Transfer case";
   let seating = 0,
     owner,
     epoch;

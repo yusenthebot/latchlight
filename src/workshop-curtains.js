@@ -73,7 +73,7 @@ export function mountWorkshopCurtains(scene, onBrush) {
     vinyl(),
     entrances.length * count,
   );
-  strips.name = "检修门帘";
+  strips.name = "Service bay curtain";
   strips.frustumCulled = false;
   strips.instanceMatrix.setUsage(T.DynamicDrawUsage);
   const transform = new T.Object3D();

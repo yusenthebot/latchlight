@@ -1,5 +1,5 @@
 import * as T from "three/webgpu";
-import { logBoard, shiftNotes } from "./shift-log.js";
+import { logBoard } from "./shift-log.js";
 
 // A carbon-copy shift sheet under the brass clamp, drawn once at room creation.
 export function mountShiftLog(scene) {
@@ -18,24 +18,24 @@ export function mountShiftLog(scene) {
   g.font = "bold 23px monospace";
   g.fillText("MAINTENANCE    /    SHIFT RECORD", 0, 103);
   g.font = "bold 84px serif";
-  g.fillText("夜班交接", 0, 208);
+  g.fillText("Shift handover", 0, 208);
   g.fillRect(0, 238, 674, 5);
   g.font = "bold 38px sans-serif";
-  g.fillText("备用机组断电", 0, 310);
-  g.font = "34px serif";
-  g.fillText("交下一班：先到维修车间复电。", 0, 373);
-  g.fillText(shiftNotes.stores, 0, 431);
-  g.fillText(shiftNotes.bell, 0, 489);
+  g.fillText("Standby power is down.", 0, 310);
+  g.font = "29px serif";
+  g.fillText("Next shift: restore power in the workshop.", 0, 373);
+  g.fillText("Spare packs are on the Receiving cart.", 0, 431);
+  g.fillText("When the bell rang, footsteps came to the door.", 0, 489);
   g.strokeStyle = "#756f5d";
   g.lineWidth = 2;
   g.strokeRect(0, 538, 672, 226);
   g.fillStyle = "#574f3e";
   g.font = "bold 35px serif";
-  g.fillText("值班室", 19, 647);
-  g.fillText("装配间", 249, 647);
-  g.fillText("收货库", 489, 647);
+  g.fillText("Office", 19, 647);
+  g.fillText("Assembly", 236, 647, 150);
+  g.fillText("Receiving", 481, 647, 166);
   g.font = "29px serif";
-  g.fillText("备品车", 505, 713);
+  g.fillText("Spares", 510, 706);
   for (const x of [150, 388]) {
     g.beginPath();
     g.moveTo(x, 634); g.lineTo(x + 59, 634);
@@ -46,12 +46,12 @@ export function mountShiftLog(scene) {
   g.lineWidth = 4;
   g.beginPath(); g.ellipse(557, 692, 74, 35, -0.1, 0, Math.PI * 2); g.stroke();
   g.fillStyle = "#625a46";
-  g.font = "23px monospace"; g.fillText("23:40    /    交班留底", 6, 818);
+  g.font = "23px monospace"; g.fillText("23:40    /    FILE COPY", 6, 818);
   const map = new T.CanvasTexture(paper);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;
   const board = new T.Group();
-  board.name = "值班室夜班交接单";
+  board.name = "Duty office shift record";
   board.rotation.y = -Math.PI / 2;
   board.position.set(logBoard.x, logBoard.y, logBoard.z);
   function part(w,h,d,y,z,material) {

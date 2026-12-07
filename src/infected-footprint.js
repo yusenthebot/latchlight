@@ -60,7 +60,7 @@ export function infectedFootprint(root, head, chest, soles, material, terrain = 
   geometry.setIndex(indices);
   geometry.setDrawRange(0, 0);
   const mesh = new T.Mesh(geometry, material);
-  mesh.name = "感染者贴地阴影";
+  mesh.name = "Infected contact shadow";
   geometry.boundingSphere = new T.Sphere();
   root.add(mesh);
   const foot = new T.Vector3(),

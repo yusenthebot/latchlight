@@ -27,7 +27,7 @@ export async function mountLampNote(scene) {
   }
   sheet.computeVertexNormals();
   const card = new T.Mesh(sheet, new T.MeshStandardMaterial({map:texture, roughness:.94}));
-  card.name = "巡检灯交班记录";
+  card.name = "Inspection lamp shift record";
   card.position.set(lampNote.x, lampNote.y, lampNote.z);
   card.rotation.order = "YXZ";
   card.rotation.y = -Math.PI / 2;

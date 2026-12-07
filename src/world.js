@@ -72,7 +72,8 @@ export async function buildWorld(scene, renderer) {
     ceiling,
     inspectionMark,
     quietMark,
-    rover,
+    terminalTex,
+    notice,
     yard,
     environment,
     concrete,
@@ -88,7 +89,8 @@ export async function buildWorld(scene, renderer) {
     scanned("plastered_wall_03", 0xf0efe8, 0, 1, "ceiling-color.jpg"),
     load("east-inspection.webp", true),
     load("quiet-bay.webp", true),
-    load("rover.png", true),
+    load("signs/crew-terminal.webp", true),
+    load("signs/annex-evacuation.webp", true),
     load("courtyard.jpg", true),
     workshopEnvironment(),
     load("factory-concrete.jpg", true),
@@ -702,20 +704,6 @@ export async function buildWorld(scene, renderer) {
     }),
   );
   terminal.add(panel);
-  const terminalTex = canvasTexture(640, 640, (ctx, w, h) => {
-    ctx.fillStyle = "#d6d4c8";
-    ctx.fillRect(0, 0, w, h);
-    const img = rover.image,
-      rw = (img.width / img.height) * 455;
-    ctx.drawImage(img, (w - rw) / 2, 72, rw, 455);
-    ctx.fillStyle = "#25241f";
-    ctx.font = "33px monospace";
-    ctx.fillText("ROVER", 32, 52);
-    ctx.fillRect(32, 70, 576, 2);
-    ctx.fillRect(32, 544, 576, 2);
-    ctx.font = "20px monospace";
-    ctx.fillText("FIELD LINK  /  03", 32, 593);
-  });
   const screen = new T.Mesh(
     new T.PlaneGeometry(1.22, 1.22),
     new T.MeshBasicMaterial({ map: terminalTex }),
@@ -760,22 +748,6 @@ export async function buildWorld(scene, renderer) {
   const fill = new T.PointLight(0xffbd75, 3.4, 6, 2);
   fill.position.set(4.3, 2.3, -5.2);
   scene.add(fill);
-  const notice = canvasTexture(480, 640, (ctx, w, h) => {
-    ctx.fillStyle = "#c3c0b3";
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#333531";
-    ctx.font = "36px Zeno, serif";
-    ctx.fillText("巡检维修部", 25, 58);
-    ctx.fillRect(25, 82, w - 50, 2);
-    const image = rover.image,
-      rw = (image.width / image.height) * 420;
-    ctx.drawImage(image, (w - rw) / 2, 92, rw, 420);
-    ctx.fillRect(25, 525, w - 50, 2);
-    ctx.font = "42px Zeno, serif";
-    ctx.fillText("ROVER", 24, 584);
-    ctx.font = "17px monospace";
-    ctx.fillText("FIELD LINK", w - 144, 579);
-  });
   surface(
     new T.MeshStandardMaterial({ map: notice, roughness: 1 }),
     0.53,

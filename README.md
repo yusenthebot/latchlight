@@ -1,12 +1,14 @@
-[![Latchlight. An infected resident reaches toward the bodycam on a dormitory landing.](docs/media/latchlight.jpg)](https://github.com/yusenthebot/latchlight/releases/download/v0.1.0/Latchlight-One-Take.mp4)
+[![Latchlight. A porter in a hard hat lunges through a fire door into the shoulder light.](docs/media/latchlight.jpg)](https://github.com/yusenthebot/latchlight/releases/download/v0.2.0/Latchlight-One-Take.mp4)
 
 # Latchlight
 
-**English** · [简体中文](README.zh-CN.md) · [Watch the 30-second single-take trailer](https://github.com/yusenthebot/latchlight/releases/download/v0.1.0/Latchlight-One-Take.mp4)
+**English** · [简体中文](README.zh-CN.md) · [Watch the 30-second single-take trailer](https://github.com/yusenthebot/latchlight/releases/download/v0.2.0/Latchlight-One-Take.mp4)
 
 Latchlight is an open-source, first-person survival horror game built with Three.js and WebGPU. In the single-player episode *Night Quarters*, the only working radio is upstairs. Cross the common room, unbolt the fire door and hold the radio long enough to call for extraction. A resident can come around the stairwell corner while your shoulder light is still pointed up the steps.
 
 ## Play locally
+
+**[Download the macOS demo](https://github.com/yusenthebot/latchlight/releases/download/v0.2.0/Latchlight-macOS.zip)**. Extract the folder and open **Play.command** for the single-player episode. **Latchlight LAN.app** in the same folder hosts a two-player room. The download includes its own universal Node runtime. The host app is locally signed and has no Apple notarization.
 
 Install Node.js **22.13 or later**. Use a desktop browser with WebGPU or WebGL 2 and enable audio when you enter.
 
@@ -18,6 +20,12 @@ npm start
 ```
 
 Open [Night Quarters in English](http://localhost:43187/?solo=1&lang=en) or [play in Chinese](http://localhost:43187/?solo=1&lang=zh). The game serves its models, textures and recordings locally. You can switch languages or adjust render quality from the menu.
+
+## The East Wing
+
+A broken bench blocks the night entrance. By the telephone clock, muddy boots point into a common room that has been turned into a treatment station. A folded wheelchair, a wheeled dressing trolley and made-up iron cots lead into the upper quarters. The same English signs, handwritten records and equipment plates appear in both interface languages.
+
+[Compare the in-engine artwork](docs/media/art-comparison.jpg) · [How the assets were chosen](docs/art-notes.md) · [Artist credits](THIRD_PARTY.md)
 
 ## Inside the quarters
 

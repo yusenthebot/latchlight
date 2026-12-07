@@ -36,7 +36,7 @@ test("门帘顺着穿行方向掀开，换局后重设接触方向", async (t) =
   );
   const scene = new Scene(),
     update = mountWorkshopCurtains(scene),
-    strips = scene.getObjectByName("检修门帘"),
+    strips = scene.getObjectByName("Service bay curtain"),
     state = { enemies: [] };
   function tip() {
     const m = new Matrix4();

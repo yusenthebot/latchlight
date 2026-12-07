@@ -7,7 +7,7 @@ import {mountWorkshopCurtains} from "../src/workshop-curtains.js";
 function createView(gate, strip, localSlot) {
   const scene = new Scene(), sounds = [];
   const update = mountWorkshopCurtains(scene, (point, speed) => sounds.push({point,speed}));
-  const strips = scene.getObjectByName("检修门帘"), transform = new Matrix4();
+  const strips = scene.getObjectByName("Service bay curtain"), transform = new Matrix4();
   return {
     sounds,
     sample(state, clock, player) {

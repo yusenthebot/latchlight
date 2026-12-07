@@ -20,13 +20,13 @@ function claimSlip(id, issued) {
   g.fillStyle = "#393b33"; g.font = "bold 81px monospace";
   g.fillText("0" + (id + 1), 17, 122);
   g.fillRect(134, 22, 2, 146);
-  g.font = "bold 42px serif"; g.fillText("维修备品",154,68);
-  g.font = "20px monospace"; g.fillText("STORES   /   收货库",155,155);
+  g.font = "bold 42px serif"; g.fillText("SPARES",154,68);
+  g.font = "20px monospace"; g.fillText("STORES  /  RECEIVING",155,155);
   g.save();
   g.translate(192,105); g.rotate(-0.035);
   g.strokeStyle = g.fillStyle = issued ? "#903f2e" : "#40534b";
   g.lineWidth = 3; g.strokeRect(-38,-26,156,45);
-  g.font = "bold 32px serif"; g.fillText(issued ? "已经领取" : "等待领取",-30,8);
+  g.font = "bold 32px serif"; g.fillText(issued ? "ISSUED" : "PENDING",-30,8);
   g.restore();
   const map = new T.CanvasTexture(paper);
   map.colorSpace = T.SRGBColorSpace;
@@ -71,18 +71,18 @@ export function mountSupplyPacks(scene, template) {
   const pan = foldedTray(), face = new T.PlaneGeometry(0.344,0.133);
   const drawers = [0,1].map(id=>{
     const tray = new T.Mesh(pan,steel);
-    tray.name = "备品抽盘 " + id;
+    tray.name = "Supply tray " + id;
     tray.position.set(restingX,railHeight,id ? 0.216 : -0.216);
     cart.add(tray);
     const pack = new T.Group();
-    pack.name = "个人备品 " + id;
+    pack.name = "Crew spares " + id;
     pack.add(model.clone(true));
     pack.rotation.y = Math.PI / 2;
     pack.position.y = 0.006;
     tray.add(pack);
     const slips = [false,true].map(issued=>{
       const slip = new T.Mesh(face,claimSlip(id,issued));
-      slip.name = (issued ? "领料存根 " : "待领签 ") + id;
+      slip.name = (issued ? "Issue slip " : "Pending slip ") + id;
       slip.rotation.y = Math.PI / 2;
       slip.position.set(0.25,0.086,0);
       slip.visible = !issued;

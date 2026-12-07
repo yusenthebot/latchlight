@@ -128,7 +128,7 @@ export function buildAnnex({
     "TRANSFER",
     "STORES",
   ];
-  for (const [i, [name, l, r, n, s]] of BAYS.entries()) {
+  for (const [i, [, l, r, n, s]] of BAYS.entries()) {
     const cx = (l + r) / 2,
       cz = (n + s) / 2;
     slab(l, r, n, s, -0.11, floor);
@@ -164,10 +164,10 @@ export function buildAnnex({
       c.fillRect(25, 23, 8, h - 46);
       c.font = "bold 140px monospace";
       c.fillText("0" + (i + 1), 55, 171);
-      c.font = "72px Zeno, serif";
-      c.fillText(name, 285, 155);
+      c.font = "bold 74px sans-serif";
+      c.fillText(titles[i], 267, 155, w - 318);
       c.font = "42px monospace";
-      c.fillText(titles[i], 60, 294);
+      c.fillText("OPERATIONS   /   BAY 0" + (i + 1), 60, 294);
     });
     surface(
       new T.MeshStandardMaterial({ map: sign, roughness: 0.85 }),

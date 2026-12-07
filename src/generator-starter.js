@@ -33,12 +33,12 @@ export function mountGeneratorStarter(scene) {
   ctx.fillRect(12, 12, 936, 376);
   ctx.fillStyle = "#e9d7a4";
   ctx.font = "bold 85px system-ui";
-  ctx.fillText("备用机组", 43, 120);
+  ctx.fillText("STANDBY SET", 43, 120);
   ctx.fillStyle = "#bcb9a8";
   ctx.fillRect(43, 154, 855, 4);
   ctx.font = "bold 49px system-ui";
-  ctx.fillText("运行", 160, 286);
-  ctx.fillText("启动", 447, 286);
+  ctx.fillText("RUN", 160, 286);
+  ctx.fillText("START", 447, 286);
   ctx.strokeStyle = "#cbb986";
   ctx.lineWidth = 11;
   ctx.beginPath();
@@ -68,7 +68,7 @@ export function mountGeneratorStarter(scene) {
   face.position.z = 0.039;
   panel.add(face);
   const pivot = new T.Group();
-  pivot.name = "备用机组启动手柄";
+  pivot.name = "Standby generator starter";
   pivot.position.set(0.211, -0.066, 0.065);
   panel.add(pivot);
   const rubber = new T.MeshStandardMaterial({
@@ -87,14 +87,14 @@ export function mountGeneratorStarter(scene) {
     roughness: 0.32,
   });
   const lamp = new T.Mesh(new T.SphereGeometry(0.029, 14, 8), lampMaterial);
-  lamp.name = "备用机组运行灯";
+  lamp.name = "Generator pilot lamp";
   lamp.scale.set(1, 1, 0.45);
   lamp.position.set(-0.291, -0.054, 0.05);
   panel.add(lamp);
 
   const handle = new T.Mesh(gripGeometry, rubber);
   head.add(handle);
-  handle.name = "启动拉索握把";
+  handle.name = "Starter cord grip";
   const cable = new T.Mesh(
     new T.CylinderGeometry(0.006, 0.006, 1, 8),
     new T.MeshStandardMaterial({ color: 0x343b37, roughness: 0.91 }),

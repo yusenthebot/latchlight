@@ -1,17 +1,8 @@
 @font-face {
-  font-family: Zeno;
-  src: url(../assets/ZenoSong.woff2) format("woff2");
-  font-weight: 400 700;
+  font-family: "Barlow Semi Condensed";
+  src: url(../assets/type/barlow-semi-condensed-semibold.ttf) format("truetype");
+  font-weight: 600;
   font-display: swap;
-}
-@font-face {
-  font-family: EchoEntry;
-  src: url(../assets/entry.woff2) format("woff2");
-  font-weight: 400 700;
-  font-display: swap;
-}
-:root:not([data-scene-font]) {
-  font-family: EchoEntry, Zeno, Songti SC, serif;
 }
 :root {
   --paper: #f7f5f0;
@@ -20,9 +11,7 @@
   --amber: #dba667;
   --pad: clamp(18px, 3.7vw, 68px);
   font-family:
-    Zeno,
-    Songti SC,
-    serif;
+    system-ui, "PingFang SC", sans-serif;
 }
 * {
   box-sizing: border-box;
@@ -65,7 +54,7 @@ button {
   font-size: 16px;
 }
 #mast .wordmark {
-  font-family: EchoEntry, Georgia, serif;
+  font-family: "Barlow Semi Condensed", system-ui, sans-serif;
   font-size: 24px;
   line-height: 1;
   letter-spacing: -.04em;
@@ -392,8 +381,7 @@ body[data-mode="win"] #controls {
   right: var(--pad);
   bottom: calc(var(--pad) + 39px);
   font:
-    18px Zeno,
-    serif;
+    600 18px "Barlow Semi Condensed", system-ui, sans-serif;
   letter-spacing: 0.07em;
   color: #fff3df;
   background: #211e1ac9;

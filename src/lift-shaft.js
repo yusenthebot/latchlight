@@ -13,7 +13,7 @@ export function mountLiftShaft(root, panel) {
 
   function fitWall(front) {
     const wall = new T.Group();
-    wall.name = front ? "前闸井道" : "后窗井道";
+    wall.name = front ? "Front lift shaft" : "Rear lift shaft";
     wall.position.set(LIFT.x, 0, front ? LIFT.front - 0.52 : LIFT.rear + 0.48);
     if (!front) wall.rotation.y = Math.PI;
     root.add(wall);
@@ -56,7 +56,7 @@ export function mountLiftShaft(root, panel) {
     }
     batch(parts,metal);
     batch(lamps,enamel);
-    const plate = panel("上层平台", "02   /   LANDING", 0.91, 0.31);
+    const plate = panel("UPPER LANDING", "LEVEL 02", 0.91, 0.31);
     plate.position.set(0.26,travel + (front ? 1.83 : 2.49),0.104);
     wall.add(plate);
     return wall;

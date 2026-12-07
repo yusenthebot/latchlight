@@ -1,12 +1,14 @@
-[![Latchlight 夜班宿舍。感染者从宿舍楼梯平台探身扑向肩灯和镜头。](docs/media/latchlight.jpg)](https://github.com/yusenthebot/latchlight/releases/download/v0.1.0/Latchlight-One-Take.mp4)
+[![Latchlight 夜班宿舍。一名戴安全帽的感染者从防火门后扑进肩灯的光束。](docs/media/latchlight.jpg)](https://github.com/yusenthebot/latchlight/releases/download/v0.2.0/Latchlight-One-Take.mp4)
 
 # Latchlight · 夜班宿舍
 
-[English](README.md) · **简体中文** · [观看 30 秒实机一镜到底](https://github.com/yusenthebot/latchlight/releases/download/v0.1.0/Latchlight-One-Take.mp4)
+[English](README.md) · **简体中文** · [观看 30 秒实机一镜到底](https://github.com/yusenthebot/latchlight/releases/download/v0.2.0/Latchlight-One-Take.mp4)
 
 Latchlight 是一款用 Three.js 和 WebGPU 制作的开源随身摄像机视角生存恐怖游戏。单人关卡《夜班宿舍》里，能呼叫接应的电台在楼上。穿过休息室，拉开防火门，上楼守住电台直到发报完成。走到楼梯转角时要留意左手边，肩灯还照着台阶，感染者可能已经伸手过来。
 
 ## 本机试玩
+
+**[下载 macOS 试玩包](https://github.com/yusenthebot/latchlight/releases/download/v0.2.0/Latchlight-macOS.zip)**。解压整个文件夹，双击 **Play.command** 进入单人宿舍。旁边的 **Latchlight LAN.app** 可以创建双人房间。试玩包自带 Intel 和 Apple Silicon 通用运行环境，房主应用使用本地签名，未经 Apple 公证。
 
 安装 **Node.js 22.13 或更新版本**，使用支持 WebGPU 或 WebGL 2 的桌面浏览器。进入游戏时开启声音。
 
@@ -18,6 +20,12 @@ npm start
 ```
 
 打开[中文版](http://localhost:43187/?solo=1&lang=zh)或[英文版](http://localhost:43187/?solo=1&lang=en)。模型、贴图和录音都从本机读取。菜单中可以切换语言和画质。
+
+## 宿舍东翼
+
+进门先翻过损坏的木长凳。壁挂钟下面放着一双沾泥的胶靴，休息室里留有轮椅，靠窗的推车上还搁着急救箱。楼上是铁床和没来得及整理的床单。切换中文或英文界面时，物件上的手写记录、房号和设备铭牌都保持英文。
+
+[查看同机位实机对照](docs/media/art-comparison.jpg) · [素材挑选记录](docs/art-notes.md) · [作者与许可](THIRD_PARTY.md)
 
 ## 宿舍里有什么
 

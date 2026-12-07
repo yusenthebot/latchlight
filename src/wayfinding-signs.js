@@ -65,6 +65,6 @@ export function mountDirections(surface, canvasTexture) {
       yaw,
     );
   }
-  plate("维修车间", "WORKSHOP  /  AUX POWER", 1.992, 1.92, -1.05, -Math.PI / 2);
-  plate("二层安全屋", "2F  /  RETURN STAIRS", 1.03, 2.05, -14.192, 0);
+  plate("WORKSHOP", "AUXILIARY POWER", 1.992, 1.92, -1.05, -Math.PI / 2);
+  plate("SAFE ROOM", "2F  /  RETURN STAIRS", 1.03, 2.05, -14.192, 0);
 }

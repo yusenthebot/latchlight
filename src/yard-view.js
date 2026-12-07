@@ -5,7 +5,7 @@ import { mountYardLine } from "./yard-line-view.js";
 import { yardLights } from "./yard-lights.js";
 import { YARD_OFFSET, yardLayout, yardSurface } from "./yard.js";
 
-function sign(zh, en, sub, width, height) {
+function sign(title, direction, width, height) {
   const sheet = document.createElement("canvas");
   sheet.width = 1024;
   sheet.height = 240;
@@ -17,9 +17,9 @@ function sign(zh, en, sub, width, height) {
   ctx.strokeRect(12, 12, 1000, 216);
   ctx.fillStyle = "#ede6c7";
   ctx.font = "bold 90px system-ui";
-  ctx.fillText(zh, 31, 116, 955);
+  ctx.fillText(title, 31, 116, 955);
   ctx.font = "bold 47px system-ui";
-  ctx.fillText(en + (sub ? "   /   " + sub : ""), 37, 189, 950);
+  ctx.fillText(direction, 37, 189, 950);
   const map = new T.CanvasTexture(sheet);
   map.colorSpace = T.SRGBColorSpace;
   const material = new T.MeshStandardMaterial({map, emissiveMap:map, emissive:0x404438, roughness:.83});
@@ -61,17 +61,17 @@ export async function loadYard(scene, props) {
   });
   root.add(curtain.root, line.root);
   // Mounted above the lift doors and the far gate, readable beneath a shoulder light.
-  const muster = sign("集合门", "MUSTER GATE", "", 3.58, .76);
+  const muster = sign("MUSTER GATE", "ASSEMBLY POINT", 3.58, .76);
   muster.position.set(4,3.28,-16.045);
   root.add(muster);
-  const lift = sign("货梯", "FREIGHT LIFT", "", 2.75, .58);
+  const lift = sign("FREIGHT LIFT", "YARD ACCESS", 2.75, .58);
   lift.position.set(0,2.60,14.07);
   lift.rotation.y = Math.PI;
   root.add(lift);
-  const platform = sign("高台　↑ 集合门", "PLATFORM", "MUSTER AHEAD", 2.36,.54);
+  const platform = sign("PLATFORM", "↑  MUSTER GATE", 2.36,.54);
   platform.position.set(-8.5,1.63,-17.67);
   root.add(platform);
-  const shed = sign("装卸棚　← 集合门", "LOADING SHED", "MUSTER LEFT", 2.7,.62);
+  const shed = sign("LOADING SHED", "←  MUSTER GATE", 2.7,.62);
   shed.position.set(8.6,1.74,-17.67);
   root.add(shed);
   const sky = new T.HemisphereLight(0xc3d5ed,0x777b7d,.77);

@@ -12,6 +12,9 @@ import { quartersAmbient } from "./quarters-bounce.js";
 import { eveningYard } from "./quarters-yard-light.js";
 import { heatingPipework, leakingFloor, plasterFlakes } from "./quarters-surfaces.js";
 
+import { drapedCloth, dressFireDoor, loadQuartersFurnishings, mountFurnishing, sleptPillow } from "./quarters-furnishings.js";
+import { dutyBoard, handoverSlip, timeCards } from "./quarters-paper.js";
+
 function paint(width, height, draw) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -21,24 +24,6 @@ function paint(width, height, draw) {
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;
   return map;
-}
-
-function upholstery() {
-  const rand = seededRandom(9432);
-  return paint(256, 256, (c, w, h) => {
-    c.fillStyle = "#aea79a";
-    c.fillRect(0, 0, w, h);
-    for (let i = 0; i < w; i++) {
-      c.fillStyle = i % 3 ? "#33342c28" : "#ebe4c24d";
-      c.fillRect(i, 0, 1, h);
-      c.fillStyle = i % 2 ? "#322f282e" : "#e9e7df3d";
-      c.fillRect(0, i, w, 1);
-    }
-    for (let i = 0; i < 7000; i++) {
-      c.fillStyle = rand() < .55 ? "#ffffdf22" : "#24211a20";
-      c.fillRect(rand()*w, rand()*h, 2, 1);
-    }
-  });
 }
 
 // Re-cut individual boards from the existing wooden-crate photogrammetry atlas.
@@ -79,10 +64,15 @@ function label(title, subtitle, bg = "#2a403d", ink = "#e3ddc6") {
       c.lineWidth = 3;
       c.strokeRect(9,9,w-18,h-18);
       c.fillStyle = ink;
-      c.font = "bold 57px system-ui";
-      c.fillText(title, 30, 82, w-60);
-      c.font = "600 42px system-ui";
-      c.fillText(subtitle, 30, 149, w-60);
+      c.font = "bold 65px Arial, sans-serif";
+      c.fillText(title, 35, 90, w-70);
+      c.fillRect(36,103,w-72,2);
+      c.font = "bold 32px Arial, sans-serif";
+      c.fillText(subtitle, 36, 151, w-72);
+      for (const x of [19,w-19]) for (const y of [19,h-19]) {
+        c.fillStyle="#a49a82"; c.beginPath(); c.arc(x,y,3.7,0,Math.PI*2); c.fill();
+        c.strokeStyle="#554d3e"; c.lineWidth=1.5; c.beginPath(); c.moveTo(x-2,y+1); c.lineTo(x+2,y-1); c.stroke();
+      }
       const r = seededRandom(381);
       for(let i=0;i<2400;i++) {
         c.fillStyle = i%2 ? "#b2a68c4a" : "#221a133a";
@@ -95,7 +85,10 @@ function label(title, subtitle, bg = "#2a403d", ink = "#e3ddc6") {
 
 export async function buildSoloWorld(scene) {
   const colliders = [], clearance = nearWallIndex(), batches = new Map();
+  const lowerFurnishings=new T.Group(), bedroomFurnishings=new T.Group();
+  scene.add(lowerFurnishings,bedroomFurnishings);
   const loader = new T.TextureLoader();
+  const gltf = new GLTFLoader();
   async function texture(path, color = false) {
     const tex = await loader.loadAsync("assets/" + path);
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
@@ -103,15 +96,17 @@ export async function buildSoloWorld(scene) {
     if (color) tex.colorSpace = T.SRGBColorSpace;
     return tex;
   }
-  const [wallImage, limeImage, limeNormal, worn, floorNormal, metal, metalNormal, yard, environment, debris, debrisNormal, dampMap, roughFloor, roughWall, tileColor, tileNormal, tileRough] =
+  const [furnishingModels, wallColor, wallNormal, linenColor, linenNormal, linenRough, limeImage, limeNormal, worn, floorNormal, metal, metalNormal, yard, environment, debris, debrisNormal, dampMap, roughFloor, roughWall, tileColor, tileNormal, tileRough] =
     await Promise.all([
-      new T.ImageLoader().loadAsync("assets/pump-room/seep-wall.webp"),
+      loadQuartersFurnishings(gltf),
+      texture("quarters-furnishings/wall-color.webp",true), texture("quarters-furnishings/wall-normal.webp"),
+      texture("quarters-furnishings/linen-color.webp",true),texture("quarters-furnishings/linen-normal.webp"),texture("quarters-furnishings/linen-rough.webp"),
       new T.ImageLoader().loadAsync("assets/ceiling-color.jpg"), texture("plastered_wall_03-normal.jpg"),
       texture("floor-color.jpg", true), texture("concrete_floor_worn_02-normal.jpg"),
       texture("rusty_metal_02-color.jpg", true), texture("rusty_metal_02-normal.jpg"),
       new T.ImageLoader().loadAsync("assets/courtyard.jpg"), workshopEnvironment(),
       texture("fx/plaster-color.jpg",true), texture("fx/plaster-normal.jpg"),
-      texture("wetness.jpg"), texture("concrete_floor_worn_02-rough.jpg"), texture("pump-room/seep-rough.webp"),
+      texture("wetness.jpg"), texture("concrete_floor_worn_02-rough.jpg"), texture("quarters-furnishings/wall-rough.webp"),
       texture("quarters-tile/tile-color.webp",true),texture("quarters-tile/tile-normal.webp"),texture("quarters-tile/tile-rough.webp"),
     ]);
   // A shard may start at head height downstairs, directly under an occupied room.
@@ -164,31 +159,11 @@ export async function buildSoloWorld(scene) {
   ceiling.emissiveNode=T.TSL.texture(lime).rgb.mul(bounced).mul(normalWorld.y.negate().max(0));
   const enamel = {map:worn,normalMap:floorNormal,normalScale:new T.Vector2(.09,.09),roughness:.61,metalness:.16};
   const basePaint = standard(0xabafa4,enamel);
-  const topPaint = standard(0xe8e4cf,{map:lime,roughness:.84});
-  const doorPaint = standard(0x7d8e80,enamel);
-  const paintSkin=paint(1440,960,(c,w,h)=>{
-    c.filter="saturate(.52)";
-    c.drawImage(wallImage,0,0,w,h);
-    c.filter="none";
-    const foot=c.createLinearGradient(0,h*.78,0,h);
-    foot.addColorStop(0,"#26262000");foot.addColorStop(.65,"#3339320b");foot.addColorStop(1,"#342d2785");
-    c.fillStyle=foot;c.fillRect(0,0,w,h);
-    const dirt=seededRandom(2321);
-    for(let n=0;n<1300;n++) {
-      const x=dirt()*w,y=h-h*.27*dirt()**2;
-      c.fillStyle=n%3 ? "#36342f36":"#ac9a7d42";
-      c.fillRect(x,y,dirt()*8+1,dirt()*2+.5);
-    }
-  });
-  paintSkin.wrapS=T.MirroredRepeatWrapping;paintSkin.wrapT=T.RepeatWrapping;
-  roughWall.wrapS=T.MirroredRepeatWrapping;
-  const wallPaint=standard(0xd0d0c6,{map:paintSkin,normalMap:limeNormal,normalScale:new T.Vector2(.31,.31),roughnessMap:roughWall,roughness:.96});
-  const linen = upholstery();
-  linen.wrapS = linen.wrapT = T.RepeatWrapping;
-  const ticking = standard(0xc9c1a9,{map:linen});
-  const wool = standard(0x78807b,{map:linen});
-  const cushion = standard(0x8e7059,{map:linen});
-  const paper = standard(0xcbbfa4);
+  const doorPaint = standard(0x82928b,{map:metal,normalMap:metalNormal,normalScale:new T.Vector2(.14,.14),roughness:.69,metalness:.24});
+  const wallPaint=standard(0xeae8e1,{map:wallColor,normalMap:wallNormal,normalScale:new T.Vector2(.68,.68),roughnessMap:roughWall,roughness:.98});
+  const textile={map:linenColor,normalMap:linenNormal,normalScale:new T.Vector2(.78,.78),roughnessMap:linenRough,roughness:1};
+  const ticking=standard(0xc8bda3,textile), wool=standard(0x838880,{...textile,side:T.DoubleSide,vertexColors:true});
+  const cushion=standard(0x987a65,textile);
   const seal = standard(0x59463c);
   const vector = new T.Vector3(), rotation = new T.Euler(), matrix = new T.Matrix4(), quat = new T.Quaternion();
   const scale = new T.Vector3(1,1,1);
@@ -203,12 +178,12 @@ export async function buildSoloWorld(scene) {
         const dx=Math.abs(n.getX(i)), dy=Math.abs(n.getY(i)), dz=Math.abs(n.getZ(i));
         const horiz=dy>=dx && dy>=dz;
         const along=horiz || dz>=dx ? p.getX(i):p.getZ(i);
-        if(mat===wallPaint) uv.setXY(i,along/5.5+(dx>dz?.3:.05)+(y>3?.62:0),(horiz?p.getZ(i):p.getY(i))/house.RISE);
+        if(mat===wallPaint) uv.setXY(i,along/3.8+(dx>dz?.33:.05)+(y>3?.62:0),(horiz?p.getZ(i):p.getY(i))/house.RISE);
         else uv.setXY(i,along/tile, (horiz ? p.getZ(i):p.getY(i))/tile);
       }
     }
     const key=[mat.uuid,collide,surface,y<house.RISE?"down":"up"].join("/");
-    if(!batches.has(key)) batches.set(key,{geos:[],mat,collide,surface});
+    if(!batches.has(key)) batches.set(key,{geos:[],mat,collide,surface,upper:y>=house.RISE});
     batches.get(key).geos.push(geo);
   }
   const box=(x,y,z,w,h,d,mat,options) =>
@@ -323,23 +298,43 @@ export async function buildSoloWorld(scene) {
   heatingPipework({box,rod,piece},{pipe:pipePaint,brass,iron});
   const water = leakingFloor(scene,dampMap,floorNormal);
   plasterFlakes(scene,debris,debrisNormal);
-  // The knocked-over mail bench leaves a second route through the laundry.
-  box(W.x,.29,W.z,W.w,.14,W.d,wood,{surface:"wood",rz:-.022});
-  for(const side of [-1,1]) {
-    box(W.x+side*.58,.12,W.z,.064,.24,.28,iron,{surface:"metal",rz:side*.06});
-    box(W.x+side*.58,.021,W.z,.22,.035,.30,iron,{surface:"metal"});
-  }
-  box(W.x+.15,.36,W.z,.37,.028,.18,paper,{surface:"wood",ry:.08});
+  // The scanned parcel bench has a broken back and fits the existing jump clearance.
+  furnish("parcel-bench",W.x,0,W.z,0,1,"wood");
 
-  const areaSign=label("值班宿舍", "STAFF QUARTERS");
-  const stairSign=label("东侧楼梯", "EAST STAIRS  /  2F");
-  const dutySign=label("值班室 · 电台", "DUTY ROOM  /  RADIO");
-  const doorSign=label("常闭防火门","FIRE DOOR  /  KEEP SHUT","#704338");
+  function solid(mesh) {
+    colliders.push(mesh);
+    clearance.add(mesh);
+  }
+  function furnish(name, x, y, z, yaw, scale, surface="metal") {
+    const parent=name==="steel-cot" ? bedroomFurnishings : name==="switch-cabinet" ? scene : lowerFurnishings;
+    return mountFurnishing(furnishingModels,name,parent,x,y,z,yaw,scale,surface,solid);
+  }
+  const areaSign=label("STAFF QUARTERS", "EAST WING  /  RESIDENTS ONLY");
+  const stairSign=label("EAST STAIR", "LEVEL 2  /  DUTY OFFICE");
+  const dutySign=label("DUTY OFFICE", "NIGHT DESK  /  RADIO");
+  const doorSign=label("FIRE DOOR","KEEP SHUT","#704338");
   placard(-.36,1.82,-1.522,1.12,.28,0,areaSign);
-  placard(.32,1.89,3.878,.88,.22,0,label("夜班入口","STAFF ENTRANCE"));
+  placard(.32,1.89,3.878,.88,.22,0,label("NIGHT ENTRANCE","STAFF ACCESS AFTER 8 PM"));
   placard(2.30,.63+house.RISE,3.128,.96,.24,0,dutySign);
   placard(-2.66,1.66+house.RISE,2.972,1.03,.255,Math.PI,dutySign);
   placard(4.29,1.74,7.421,1.22,.305,Math.PI,stairSign);
+  // The clock and residents' stamped cards make the threshold a former time station.
+  furnish("call-clock",-.02,1.13,3.973,0,1.0);
+  furnish("work-boots",.83,.004,4.25,-.17,1.04,"wood");
+  box(.59,1.315,3.90,.36,.42,.047,wood,{surface:"wood"});
+  placard(.59,1.316,3.927,.33,.391,0,standard(0xffffff,{map:paint(256,320,timeCards)}));
+  for(let row=0;row<3;row++) {
+    box(.59,1.143+row*.13,3.939,.345,.037,.035,iron,{surface:"metal"});
+    box(.59,1.159+row*.13,3.958,.35,.009,.012,brass,{collide:false});
+  }
+  rod([-.021,1.129,3.904],[-.021,.951,3.904],.009,iron);
+  rod([-.021,.951,3.904],[.267,.951,3.904],.009,iron);
+  furnish("folding-wheelchair",-1.92,.004,.69,.19,.92);
+  furnish("service-cart",-4.97,.004,-.50,Math.PI*.5,.994);
+  // The lower tray still carries folded work linen; the removable case sits on the upper tray.
+  piece(drapedCloth(.44,.45,.065,.7),wool,-4.91,.228,-.67,{tile:0,ry:.14,surface:"wood"});
+  furnish("switch-cabinet",5.29,.66,3.93,-Math.PI/2,.66);
+  for(const dz of [-.113,.095])rod([5.408,1.39,3.93+dz],[5.408,2.86,3.93+dz],.010,iron);
   // Small mail, uneven beds, two-tone enamel and washware establish occupancy at body scale.
   const optics = standard(0x23332e,{roughness:.3,metalness:.24});
   const objectOptions={surface:"wood"};
@@ -372,16 +367,15 @@ export async function buildSoloWorld(scene) {
     const {x,y,z,w,h,d,kind}=f, base=y-h/2, top=base+h;
     if(kind==="cabinet") {cabinet(f); continue;}
     if(kind==="bed") {
-      for(const side of [-1,1]) for(const end of [-1,1]) {
-        const px=x+side*(w/2-.045),pz=z+end*(d/2-.04);
-        rod([px,base+.02,pz],[px,top+(end===-1?.27:.08),pz],.021,iron,true);
-      }
-      for(const side of [-1,1]) rod([x+side*(w/2-.045),base+.28,z-d*.48],[x+side*(w/2-.045),base+.28,z+d*.48],.026,iron,true);
-      soft(x,base+.39,z,w-.07,.21,d-.09,ticking);
-      soft(x,base+.51,z+d*.09,w-.05,.09,d*.60,wool,.013);
-      soft(x-.035,top-.09,z-d*.31,w*.75,.11,d*.18,ticking,-.035);
-      // Hanging hem falls over the mattress edge and obscures the tubular frame.
-      soft(x+(w/2-.033),base+.4,z+.17,.062,.25,d*.55,wool);
+      const cotScale=Math.min((w-.04)/.905,(d-.025)/2.002);
+      furnish("steel-cot",x,base+.004,z,0,cotScale);
+      const deck=base+.406*cotScale, mattressWidth=Math.min(w-.07,.88*cotScale);
+      const mattressLength=Math.min(d-.10,1.91*cotScale);
+      soft(x,deck+.095,z,mattressWidth,.182,mattressLength,ticking);
+      piece(sleptPillow(mattressWidth*.83,d*.205,.145,z),ticking,x-.037,deck+.212,z-d*.307,
+        {tile:0,ry:-.045,surface:"wood"});
+      piece(drapedCloth(mattressWidth,mattressLength*.64,.20,Math.abs(z)*2),wool,x,deck+.192,z+d*.095,
+        {tile:0,ry:.008,surface:"wood"});
       continue;
     }
     if(kind==="sofa") {
@@ -396,6 +390,7 @@ export async function buildSoloWorld(scene) {
       continue;
     }
     if(kind==="counter") {
+      if(f.id==="common-counter") continue;
       box(x,y-.025,z,w-.05,h-.06,d-.05,doorPaint,{surface:"metal"});
       box(x,top-.03,z,w,.06,d,ceramic);
       const alongZ = d>w, face=alongZ?Math.sign(-x):1;
@@ -404,12 +399,10 @@ export async function buildSoloWorld(scene) {
         box(px,y,pz,alongZ?.024:w*.46,h*.75,alongZ?d*.46:.024,basePaint,{surface:"metal"});
         box(px+(alongZ?face*.03:0),top-.21,pz+(alongZ?0:.03),alongZ?.044:.19,.024,alongZ?.17:.044,brass,{surface:"metal"});
       }
-      if(f.id!=="common-counter") {
-        box(x,top+.021,z,w*.53,.036,d*.42,iron);
-        box(x,top+.043,z,w*.44,.025,d*.33,rubber);
-        rod([x-w*.33,top,z],[x-w*.33,top+.30,z],.017,brass);
-        rod([x-w*.33,top+.30,z],[x-w*.12,top+.30,z],.017,brass);
-      }
+      box(x,top+.021,z,w*.53,.036,d*.42,iron);
+      box(x,top+.043,z,w*.44,.025,d*.33,rubber);
+      rod([x-w*.33,top,z],[x-w*.33,top+.30,z],.017,brass);
+      rod([x-w*.33,top+.30,z],[x-w*.12,top+.30,z],.017,brass);
       continue;
     }
     box(x,top-.043,z,w,.085,d,wood,objectOptions);
@@ -423,15 +416,15 @@ export async function buildSoloWorld(scene) {
   box(radio.x+.035,ry+.14,radio.z,.021,.245,.46,optics,{surface:"metal"});
   const radioDial = standard(0xa4ab7c,{emissive:0x8b9765,emissiveIntensity:.8});
   box(radio.x+.05,ry+.19,radio.z-.03,.014,.06,.29,radioDial,{surface:"metal"});
-  placard(radio.x+.048,ry+.245,radio.z,.30,.050,Math.PI/2,label("接应电台","EXTRACTION RADIO","#43483c"));
+  placard(radio.x+.048,ry+.245,radio.z,.30,.050,Math.PI/2,label("DUTY RADIO","DISPATCH LINE","#43483c"));
   for(let k=0;k<7;k++) box(radio.x+.05,ry+.071+k*.012,radio.z-.07,.012,.005,.23,rubber,{collide:false});
   for(const offset of [-.10,.10])
     piece(new T.CylinderGeometry(.028,.029,.03,16),brass,radio.x+.065,ry+.083,radio.z+.08+offset*.4,{rz:Math.PI/2,surface:"metal"});
   rod([radio.x-.21,ry+.3,radio.z+.2],[radio.x-.29,ry+.84,radio.z+.13],.007,brass);
   placard(-5.418,ry+.69,6.97,.69,.18,Math.PI/2,dutySign);
   const medkit={x:-4.78,y:0,z:-.45}, tin=new T.Group();
-  tin.position.set(medkit.x,1.04,medkit.z);
-  tin.rotation.y=.11;
+  tin.position.set(-4.946,.904,-.51);
+  tin.rotation.y=.14;
   function childBox(group,mat,x,y,z,w,h,d) {
     const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),mat);
     mesh.position.set(x,y,z);
@@ -439,12 +432,8 @@ export async function buildSoloWorld(scene) {
     group.add(mesh);
     return mesh;
   }
-  childBox(tin,ceramic,0,.078,0,.35,.15,.33);
-  childBox(tin,topPaint,0,.163,0,.36,.027,.34);
-  const red=standard(0x974539);
-  childBox(tin,red,0,.178,0,.18,.004,.064);
-  childBox(tin,red,0,.1785,0,.064,.004,.18);
-  scene.add(tin);
+  mountFurnishing(furnishingModels,"first-aid-case",tin,0,0,0,Math.PI/2,.94,"metal");
+  lowerFurnishings.add(tin);
 
   const door=house.DOOR;
   const leaf=new T.Group();
@@ -453,58 +442,29 @@ export async function buildSoloWorld(scene) {
   doorMesh.userData.surface="metal";
   for(const sign of [-1,1]) {
     childBox(leaf,iron,-door.w/2,.19,sign*(door.d/2+.003),door.w-.08,.30,.014);
-    childBox(leaf,brass,-door.w+.095,1.06,sign*(door.d/2+.022),.072,.22,.035);
-    childBox(leaf,iron,-door.w+.16,1.09,sign*(door.d/2+.053),.20,.03,.048);
+    if(sign<0) {
+      childBox(leaf,brass,-door.w+.095,1.06,sign*(door.d/2+.022),.072,.22,.035);
+      childBox(leaf,iron,-door.w+.16,1.09,sign*(door.d/2+.053),.20,.03,.048);
+    }
     const signMesh=new T.Mesh(new T.PlaneGeometry(.88,.22),doorSign);
     signMesh.position.set(-door.w/2,1.68,sign*(door.d/2+.011));
     signMesh.rotation.y=sign>0?0:Math.PI;
     leaf.add(signMesh);
   }
+  dressFireDoor(leaf,door,brass,iron,rubber);
   scene.add(leaf);
   leaf.traverse(mesh=>{if(mesh.isMesh) mesh.layers.enable(1);});
   colliders.push(doorMesh);
   for(const side of [-1,1]) box(door.x+side*door.w/2,door.h/2,door.z,.044,door.h,.18,iron,{surface:"metal"});
   box(door.x,door.h-.005,door.z,door.w+.04,.058,.18,iron,{surface:"metal"});
 
-  const presence = paint(768,512,(c,w,h)=>{
-    const r=seededRandom(61318);
-    c.fillStyle="#b1a487";
-    c.fillRect(0,0,w,h);
-    for(const [px,py,rot,heading,englishTitle] of [[56,23,-.053,"值班表","DUTY ROSTER"],
-      [284,64,.036,"宿舍巡查","QUARTERS ROUNDS"],[482,32,-.029,"分机号码","EXTENSIONS"]]) {
-      c.save(); c.translate(px,py); c.rotate(rot);
-      c.shadowColor="#2b261a"; c.shadowBlur=5; c.shadowOffsetY=3;
-      c.fillStyle="#dbd2ba"; c.fillRect(0,0,200,392); c.shadowBlur=0;c.shadowOffsetY=0;
-      c.fillStyle="#353a34"; c.font="bold 31px serif";c.fillText(heading,18,52);
-      c.font="bold 16px monospace"; c.fillText(englishTitle,18,78,166);
-      for(let k=0;k<11;k++) {
-        c.fillRect(12,98+k*24,172,1);
-        c.fillText(String(8+k).padStart(2,"0")+".00",15,115+k*24);
-        c.strokeStyle="#57544b";
-        c.beginPath();
-        for(let i=0;i<22;i++) {
-          const xx=62+i*3.6,yy=111+k*24+Math.sin(i*.65)*3+r()*7;
-          if(!i)c.moveTo(xx,yy); else c.lineTo(xx,yy);
-        }
-        c.stroke();
-      }
-      c.fillStyle="#7e4b39";c.beginPath();c.arc(102,6,5,0,Math.PI*2);c.fill();
-      c.restore();
-    }
-  });
+  const presence=paint(768,512,dutyBoard);
   box(-2.62,1.68,3.893,1.14,.72,.041,wood,objectOptions);
   placard(-2.62,1.68,3.918,1.09,.67,0,standard(0xffffff,{map:presence}));
   // Discarded slips and sooty traffic marks collect at the foot of thresholds.
   const slips=seededRandom(22361);
-  const dutySlip=standard(0xd4cfbc,{map:paint(192,256,(c,w,h)=>{
-    c.fillStyle="#d5cbb5"; c.fillRect(0,0,w,h);
-    c.fillStyle="#5b5950"; c.font="bold 17px serif"; c.fillText("宿舍 · 交班记录",14,30);
-    c.font="11px monospace"; c.fillText("SHIFT HANDOVER",14,45);
-    c.lineWidth=1; c.strokeStyle="#8d8d7d";
-    for(let l=0;l<8;l++){c.beginPath();c.moveTo(14,53+l*22);c.lineTo(176,53+l*22);c.stroke();}
-    c.beginPath();c.moveTo(59,53);c.lineTo(59,207);c.stroke();
-    c.fillStyle="#84604a";c.font="13px sans-serif"; c.fillText("06 / 17",16,73);
-  }),roughness:1});
+  const dutySlip=standard(0xe0d6be,{map:paint(192,256,handoverSlip),roughness:1});
+  box(W.x+.18,.371,W.z-.01,.174,.003,.127,dutySlip,{ry:.17,tile:0,collide:false});
   for(const [cx,cz,gy] of [[-1.45,4.4,0],[1.5,-1.36,0],[4.1,-3.95,house.RISE],[-1.65,3.5,house.RISE]]) {
     for(let i=0;i<8;i++) {
       const dx=(slips()-.5)*1.2,dz=(slips()-.5)*.82;
@@ -581,21 +541,20 @@ export async function buildSoloWorld(scene) {
   moon.shadow.bias=-.00012;
   moon.shadow.normalBias=.012;
   scene.add(moon,moon.target);
-  for(const {geos,mat,collide,surface} of batches.values()) {
+  for(const {geos,mat,collide,surface,upper} of batches.values()) {
     const geom=mergeGeometries(geos);
     const mesh=new T.Mesh(geom,mat);
     mesh.castShadow=collide;
     if(collide)mesh.layers.enable(1);
     mesh.receiveShadow=true;
     mesh.userData.surface=surface;
-    scene.add(mesh);
+    const parent=upper && (mat===wool || mat===ticking) ? bedroomFurnishings : scene;
+    parent.add(mesh);
     if(collide) {colliders.push(mesh);clearance.addArchitecture(mesh,geos);}
     for(const g of geos) g.dispose();
   }
-  const gltf=new GLTFLoader();
   const props=[
     ["mid_century_lounge_chair",-2.84,.0,.51,.91,.28,.91,.79,-1.02],
-    ["mid_century_lounge_chair",-1.9,.0,.73,.90,-.47,.90,.77],
     ["fishermans_hat",-.25,.785,1.98,.115,.61],
     ["metal_toolbox",-.28,0,1.94,.25,-.24,.50,.37],
     ["cardboard_box_01",-3.28,1.505,6.96,.26,-.05],
@@ -629,6 +588,15 @@ export async function buildSoloWorld(scene) {
   function updateShadows(time,force=false,viewer) {
     const dt=previous==null?0:Math.max(0,Math.min(time-previous,.12));
     previous=time;
+    // The west wing is separated by a full slab. Both sets remain visible on
+    // the middle flight; the stair cabinet and its window are visible at all heights.
+    const showBed=!viewer || viewer.y>1.03, showLower=!viewer || viewer.y<house.RISE-.28;
+    if(bedroomFurnishings.visible!==showBed || lowerFurnishings.visible!==showLower) {
+      bedroomFurnishings.visible=showBed;
+      lowerFurnishings.visible=showLower;
+      for(const light of fixedShadows) light.shadow.needsUpdate=true;
+      moon.shadow.needsUpdate=true;
+    }
     const target=open?-Math.PI*.51:0;
     leaf.rotation.y=force?target:T.MathUtils.damp(leaf.rotation.y,target,7.8,dt);
     leaf.updateWorldMatrix(true,true);
@@ -653,7 +621,12 @@ export async function buildSoloWorld(scene) {
   }
   return {
     ruin,colliders,medkit,
-    takeMedkit(taken){tin.visible=!taken;},
+    takeMedkit(taken){
+      if(tin.visible===!taken) return;
+      tin.visible=!taken;
+      for(const light of fixedShadows) light.shadow.needsUpdate=true;
+      moon.shadow.needsUpdate=true;
+    },
     setDoor(value){
       open=value;
       if(!value){leaf.rotation.y=0;leaf.updateWorldMatrix(true,true);}

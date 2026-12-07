@@ -12,7 +12,7 @@ test("a crossing brushes one strip, then the free tip rebounds without disturbin
   t.after(() => previous ? Object.defineProperty(globalThis, "document", previous) : delete globalThis.document);
   const clips = [], scene = new Scene();
   const update = mountWorkshopCurtains(scene, (point,speed) => clips.push({point,speed}));
-  const strips = scene.getObjectByName("检修门帘");
+  const strips = scene.getObjectByName("Service bay curtain");
   function position(index, depth) {
     const matrix = new Matrix4();
     strips.getMatrixAt(index, matrix);

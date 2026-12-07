@@ -54,9 +54,9 @@ function letteredGlass() {
   g.closePath();
   g.fill();
   g.font = "bold 100px sans-serif";
-  g.fillText("撤离货梯", 204, 121);
+  g.fillText("FREIGHT LIFT", 201, 121, 530);
   g.font = "bold 34px monospace";
-  g.fillText("FREIGHT LIFT", 209, 171);
+  g.fillText("EVACUATION ROUTE", 209, 171);
   for (const x of [24, 744]) {
     for (const y of [23, 185]) {
       g.fillStyle = "#43483e";
@@ -81,7 +81,7 @@ export function mountEgressSigns(root) {
   const plates = new T.InstancedMesh(new T.PlaneGeometry(1.55, 0.42), face, mounts.length);
   const frames = new T.InstancedMesh(new T.BoxGeometry(1.62, 0.49, 0.085),
     new T.MeshStandardMaterial({ color: 0x343a35, metalness: 0.48, roughness: 0.64 }), mounts.length);
-  plates.name = "货梯疏散灯面";
+  plates.name = "Freight lift exit lights";
   const pose = new T.Matrix4();
   mounts.forEach(({ x, z, nx, nz }, index) => {
     pose.makeRotationY(Math.atan2(nx, nz));

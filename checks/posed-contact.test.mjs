@@ -164,7 +164,7 @@ test("呼号者佩戴的防护面具与两种帽子能挡住本体以外的射�
       gear = [];
     control.root.traverse((n) => {
       if (n.isMesh)
-        (n.name === "呼号者防护面具" || !n.isSkinnedMesh ? gear : skin).push(n);
+        (n.name === "Caller respirator" || !n.isSkinnedMesh ? gear : skin).push(n);
     });
     for (let i = 0; i < 15; i++) {
       advanceInfectedPose(e, 1 / 30, i / 30);

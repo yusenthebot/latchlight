@@ -55,7 +55,6 @@ async function loadRoom(urls, chapter = 1) {
   entered = true;
   let preparation, closeLoading;
   clearTimeout(timer);
-  document.documentElement.dataset.sceneFont = "";
   $("#foyer").remove();
   for (const id of ["coop-entry", "lan-entry", "controls", "sound"])
     document.getElementById(id).hidden = true;
@@ -152,7 +151,6 @@ if (menu || mode) {
     await check();
   }
 } else {
-  document.documentElement.dataset.sceneFont = "";
   $("#foyer").remove();
   // A solo-only server has no room endpoints. The LAN server hosts all three
   // modes on its own origin, including when its default port is occupied.

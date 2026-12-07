@@ -16,7 +16,7 @@ export function mountLift(root, panel) {
   const leaves = [];
   for (const side of [-1, 1]) {
     const leaf = new T.Group();
-    leaf.name = "货梯闸门 " + side;
+    leaf.name = "Lift gate " + side;
     const frame = (w, h, y, x = 0) => {
       const part = new T.Mesh(new T.BoxGeometry(w, h, 0.055), steel);
       part.position.set(x, y, 0);
@@ -40,7 +40,7 @@ export function mountLift(root, panel) {
     root.add(leaf);
     leaves.push(leaf);
   }
-  const entrance = panel("撤离货梯", "FREIGHT   /   LIFT", 1.72, 0.54);
+  const entrance = panel("FREIGHT LIFT", "EVACUATION   /   LOWER FLOOR", 1.72, 0.54);
   entrance.rotation.y = Math.PI;
   entrance.position.set(LIFT.x, 2.96, LIFT.front - 0.122);
   root.add(entrance);
@@ -55,7 +55,7 @@ export function mountLift(root, panel) {
     face.position.set(LIFT.x, y, z);
     root.add(face);
     if (!outside)
-      face.add(panel("人员检测", "01                 02", wide, 0.62));
+      face.add(panel("CREW PRESENT", "01                 02", wide, 0.62));
     const bulbs = [];
     for (let i = 0; i < 2; i++) {
       const mat = new T.MeshBasicMaterial({ color: 0x343e38 });
@@ -69,7 +69,7 @@ export function mountLift(root, panel) {
         outside ? -0.21 : -0.28,
         0.027,
       );
-      bulb.name = (outside ? "梯外" : "梯内") + "席位灯 " + i;
+      bulb.name = (outside ? "Outer" : "Inner") + " crew lamp " + i;
       bulbs.push(mat);
       face.add(bulb);
     }
@@ -80,7 +80,7 @@ export function mountLift(root, panel) {
   root.add(dial);
   const track = new T.Mesh(new T.BoxGeometry(0.07, 0.61, 0.04), steel);
   const needle = new T.Mesh(new T.BoxGeometry(0.15, 0.055, 0.052), brass);
-  needle.name = "货梯行程指针";
+  needle.name = "Lift travel indicator";
   needle.position.z = -0.029;
   dial.add(track, needle);
   const showShaft = mountLiftShaft(root, panel);

@@ -5,6 +5,34 @@ function blink(age) {
   return MathUtils.smoothstep(age, 0, .075) * (1 - MathUtils.smoothstep(age, .105, .258));
 }
 
+// The porter's separate face skin records the travel in each joint's local
+// coordinates, so breath and blinking also survive LAN pose reconstruction.
+export function porterExpression(body, id) {
+  const jaw = body.getObjectByName("PorterJaw");
+  if (!jaw) return null;
+  const lids = ["PorterLeftLid", "PorterRightLid"].map(name => body.getObjectByName(name));
+  return {
+    reset() {
+      for (const joint of [jaw, ...lids]) joint.position.set(0, 0, 0);
+    },
+    pose(state, inhale) {
+      const swing = state.attackLength > 0 && Number.isFinite(state.attackRemaining)
+        ? 1 - state.attackRemaining / state.attackLength : 0;
+      const phase = MathUtils.clamp(state.residentLunge?.phase ?? swing, 0, 1);
+      const gape = state.attacking ? .92 * Math.sin(Math.PI * phase) : 0;
+      const opening = state.down ? .18 : Math.max(.56 * inhale, gape);
+      jaw.position.fromArray(jaw.userData.openOffset).multiplyScalar(opening);
+      const blinkPhase = ((state.poseTime ?? 0) + id * .43 + .84) % 4.36;
+      for (let i = 0; i < lids.length; i++) {
+        const age = blinkPhase - i * .013;
+        const blinkAmount = state.attacking ? 0 : blink(age);
+        const closed = state.down ? .72 : Math.max(state.dazzled ? .64 : 0, blinkAmount);
+        lids[i].position.fromArray(lids[i].userData.closeOffset).multiplyScalar(closed);
+      }
+    },
+  };
+}
+
 function bindPair(left, right, axis) {
   if (!left || !right) return [];
   return [left, right].map(bone => ({

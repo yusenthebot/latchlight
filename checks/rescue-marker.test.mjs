@@ -13,12 +13,12 @@ const operator=await geometryGLTF("units/operator.glb");
 const {scene:beacon}=await geometryGLTF("units/rescue-beacon.glb");
 const create=(sleeveOnly=false)=>createAvatar(operator,new Group(),new Group(),{rescueBeacon:beacon,sleeveOnly});
 const base={x:1,y:0,z:-1,heading:0,vx:0,vz:0,pitch:0,fireEvent:0,hitEvent:0,down:true,prone:true,aid:0};
-const lamp=a=>a.root.getObjectByName("安全帽救援灯");
+const lamp=a=>a.root.getObjectByName("Helmet rescue lamp");
 
 test("the fitted guide follows the actual helmet and stays independent of the local working sleeve",()=>{
   const peer=create(),own=create(true);
   const lens=lamp(peer),local=lamp(own);
-  assert.equal(lens.parent.name,"救援信标固定座");
+  assert.equal(lens.parent.name,"Rescue beacon socket");
   assert.equal(lens.parent.parent.name,"Head");
   assert.notEqual(lens.material,local.material);
   assert.equal(lens.geometry,local.geometry);

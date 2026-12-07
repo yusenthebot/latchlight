@@ -39,7 +39,7 @@ const types = {
   ".png": "image/png",
   ".webp": "image/webp",
   ".svg": "image/svg+xml",
-  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
 };
 const licenseFiles = new Set([
   join(root, "node_modules/three/LICENSE"),
@@ -117,7 +117,8 @@ function launch() {
   if (process.argv.includes("--open-menu")) url.search = "?menu=1";
   else if (process.argv.includes("--open-solo")) url.search = "?solo=1";
   else if (lan && process.argv.includes("--open")) url.search = "?duel=1";
-  if (process.argv.includes("--lang=en")) url.searchParams.set("lang", "en");
+  const language = process.argv.find(arg => arg === "--lang=en" || arg === "--lang=zh");
+  if (language) url.searchParams.set("lang", language.slice("--lang=".length));
   console.log("Latchlight — local game / 本机游戏 " + url.href);
   if (lan) {
     console.log("LAN lobby / 局域网大厅", invite().map(address => address.replace("?duel=1", "?menu=1")).join("  "));

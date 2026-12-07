@@ -8,5 +8,5 @@
 *.png binary
 *.wav binary
 *.webp binary
-*.woff2 binary
+*.ttf binary
 *.mp4 binary

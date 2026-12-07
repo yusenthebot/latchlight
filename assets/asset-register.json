@@ -389,7 +389,7 @@
     "source": [],
     "files": {
       "east-inspection.webp": "415ce0132fda712d9482394f6d59d3d5ae5f0b105d2fa5b25292781595fcc4f6",
-      "quiet-bay.webp": "d81b2a302e6b8edd3af09feb6dfd6678d535069838399065f5c9f249194d6b3d",
+      "quiet-bay.webp": "d21db409d6b53ab3f85c53ecc62fa377025648e938799a00ae9fcedcfd6276b9",
       "wetness.jpg": "e0b536b5a358623f2fc2da8d360119ecf58104502df67453ea062af48598db64",
       "factory-floor-mask.webp": "c4e74f4847a6e285bcfaf409fdf569cb03d03caa11ea30d2ab46a48c0247b7b5"
     }
@@ -560,38 +560,38 @@
   },
   {
     "title": "FPS pistol animations and XD Mod.2",
-    "titleZh": "FPS pistol animations",
-    "creators": "Cransh, raimeiyonke, Rob Tuytel, Latchlight contributors",
+    "creators": "Cransh, raimeiyonke, Greg Zaal, Rico Cilliers, Rob Tuytel and Latchlight contributors",
     "license": "CC BY 4.0",
-    "notes": "Cransh authored the rig and animation. raimeiyonke authored the pistol. Latchlight rebuilt the gloves and sleeves with its own mesh and skinning and Rob Tuytel’s CC0 Brown Leather scan.",
-    "notesZh": "工程原创手套和袖子；皮革使用 Rob Tuytel 的 Brown Leather（CC0），已转为石墨灰。沿用合集骨架与动画。",
+    "notes": "Cransh authored the original animation and rig. raimeiyonke authored the sidearm. The weapon geometry, skeleton and animation tracks are preserved. Latchlight tailored the work gloves, indigo jacket and cuff meshes, fitted the photographed materials to their UVs and adapted the original prop finish. Denim Fabric 06, Fabric Leather 02 and Blue Metal Plate are CC0. The inventory paint and stitched panels are original to the game.",
     "source": [
       "https://sketchfab.com/3d-models/fps-pistol-animations-0d7a343dcb6f401197a73c91aee93f6d",
+      "https://sketchfab.com/3d-models/springfield-armory-xd-mod2-sub-compact-7e635c86995b4d27b76bfe3bb45e4bc1",
       "https://creativecommons.org/licenses/by/4.0/",
-      "https://polyhaven.com/a/brown_leather",
-      "https://polyhaven.com/license",
-      "https://sketchfab.com/3d-models/springfield-armory-xd-mod2-sub-compact-7e635c86995b4d27b76bfe3bb45e4bc1"
+      "https://polyhaven.com/a/denim_fabric_06",
+      "https://polyhaven.com/a/fabric_leather_02",
+      "https://polyhaven.com/a/blue_metal_plate",
+      "https://polyhaven.com/license"
     ],
     "files": {
-      "sidearm/field.glb": "5df3f9836b8b814d063a04d9aae95786d460d7f400097c3a30588f5a9b3280dc"
+      "sidearm/field.glb": "5df82305080a08c95136b1a9e98e79105078cd20e1f3661a779fdd4c9bbe5e0e"
     }
   },
   {
     "title": "FPS AK-74m animations and AK74M Assault Rifle",
-    "titleZh": "FPS AK-74m animations",
-    "creators": "Cransh, creationwasteland, Rob Tuytel, Latchlight contributors",
+    "creators": "Cransh, creationwasteland, Greg Zaal, Rico Cilliers, Rob Tuytel and Latchlight contributors",
     "license": "CC BY 4.0",
-    "notes": "Cransh authored the animated collection. creationwasteland authored the rifle. Meshes and textures were converted for the browser. Latchlight rebuilt both hands, gloves and sleeves, with a graphite adaptation of Rob Tuytel’s CC0 Brown Leather scan.",
-    "notesZh": "本作转换模型格式和贴图，保留合集骨架与动作，重新制作巡检手套、袖子和蒙皮。手套皮革采用 Rob Tuytel 的 Brown Leather（CC0），已转为石墨灰。",
+    "notes": "Cransh authored the original animation and rig. creationwasteland authored the rifle. The weapon geometry, skeleton and animation tracks are preserved. Latchlight tailored the work gloves, indigo jacket and cuff meshes, fitted the photographed materials to their UVs and adapted the original prop finish. Denim Fabric 06, Fabric Leather 02 and Blue Metal Plate are CC0. The inventory paint and stitched panels are original to the game.",
     "source": [
       "https://sketchfab.com/3d-models/fps-ak-74m-animations-94be8385c402474cacd39bc096c6ca14",
       "https://sketchfab.com/3d-models/ak74m-assault-rifle-8eea0d04d81b4476bb36bf7e6cfc389c",
       "https://creativecommons.org/licenses/by/4.0/",
-      "https://polyhaven.com/a/brown_leather",
+      "https://polyhaven.com/a/denim_fabric_06",
+      "https://polyhaven.com/a/fabric_leather_02",
+      "https://polyhaven.com/a/blue_metal_plate",
       "https://polyhaven.com/license"
     ],
     "files": {
-      "longarm/field.glb": "6cd256f9c845f5b17842b49bec482534d8f57225c6135797bb412a8485ce7169"
+      "longarm/field.glb": "60e9b831078677a648f2ac2c149136707b1799276d7532a2bda32ef01316737a"
     }
   },
   {
@@ -610,18 +610,25 @@
     }
   },
   {
-    "title": "Zombie Soldier",
-    "titleZh": "Zombie Soldier",
-    "creators": "Peter_D; animation by Latchlight contributors",
-    "license": "CC BY 4.0",
-    "notes": "Peter_D’s mesh, materials and rig with five original gameplay animations: idle, walk, run, lunge and fall.",
-    "notesZh": "保留原作者网格、材质与蒙皮。仅从静止骨架制作本作待机、步行、奔跑、扑击和倒地五段动作。模型附带的旧动作未随包提供。 扑击包含支撑腿承重、前脚跨出、落脚发力和回收。",
+    "title": "Night porter and Zombie Soldier",
+    "titleZh": "夜班门卫与 Zombie Soldier",
+    "creators": "Peter_D; Lee Perry-Smith / Infinite-Realities; Morgan McGuire and Guedis Cardenas (scan conversion); Keijiro Takahashi (texture packaging); MakeHuman (Data Collection AB, Joel Palmius, Jonas Hauquier); Rob Tuytel / Poly Haven; Latchlight contributors",
+    "license": "CC BY 4.0 (body), CC BY 3.0 (head scan), CC0 1.0 (eyes and fabric)",
+    "notes": "The existing body and animation clips remain. The Infinite 3D Head Scan was cropped, reduced, reshaped and fitted to the original neck. Its 4K skin and tangent detail were adapted for a fictional infected porter. New open sockets, animated lids, mouth, chipped teeth and scarf share the face skin. MakeHuman Brown supplies iris and sclera. Poly Haven Denim Fabric 02 supplies the scarf textile.",
+    "notesZh": "保留 Peter_D 身体和原动画。对 Infinite 扫描裁切、减面、改形，4K 肤色和法线重制为虚构感染者。另建眼窝、眼睑、口腔、残齿和围领，并对接原头颈骨。眼纹来自 MakeHuman Brown，围领织物来自 Poly Haven Denim Fabric 02。",
     "source": [
       "https://sketchfab.com/3d-models/zombie-soldier-176e930e63d144cc8f615b8dd3a8c74f",
-      "https://creativecommons.org/licenses/by/4.0/"
+      "https://creativecommons.org/licenses/by/4.0/",
+      "https://github.com/mrdoob/three.js/tree/r187/examples/models/gltf/LeePerrySmith",
+      "https://github.com/keijiro/InfiniteScan/tree/150b6c46ebb6a011b93ed2e0fee9b612df78281b/Assets/InfiniteScan",
+      "https://creativecommons.org/licenses/by/3.0/",
+      "https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/eyes/materials/brown.mhmat",
+      "https://polyhaven.com/a/denmin_fabric_02",
+      "https://polyhaven.com/license",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
     ],
     "files": {
-      "infected/peter_d/model.glb": "bd099aae9eff19e6f0bf2b4fb066604803c5bc08aa5124bf81b191066e423bc8"
+      "infected/peter_d/model.glb": "bd25ec522d754d06d38ce09d60dee2cda7f2465710bcb22de07b50234524e019"
     }
   },
   {
@@ -640,50 +647,54 @@
     }
   },
   {
-    "title": "Zeno Song and Echo Corridor Entry",
-    "titleZh": "芝诺宋与入口字库",
-    "creators": "Zeno Robotics, Noto Serif SC (Google), The Newsreader Project Authors, Latchlight contributors",
+    "title": "Barlow Semi Condensed",
+    "titleZh": "Barlow Semi Condensed 字体",
+    "creators": "The Barlow Project Authors / Jeremy Tribby",
     "license": "SIL OFL 1.1",
-    "notes": "Zeno Song derives from Noto Serif SC and Newsreader. Echo Corridor Entry, an independently named subset of Zeno Song 0.200, retains the variable weight axis. Copyright and license texts ship beside the fonts.",
-    "notesZh": "芝诺宋由 Noto Serif SC 与 Newsreader 衍生。入口字体 Echo Corridor Entry 在 0.200 版本基础上裁字并独立命名。两套字体随附上游版权与许可全文。",
+    "notes": "Unmodified Semi Condensed Semibold face used for the wordmark, counters and original facility lettering. The upstream OFL notice is included.",
+    "notesZh": "游戏字标、读数和自制场景标牌使用原版半粗字重，附带上游字体许可。",
     "source": [
-      "https://openfontlicense.org/open-font-license-official-text/"
+      "https://github.com/google/fonts/tree/main/ofl/barlowsemicondensed",
+      "https://tribby.com/fonts/barlow/"
     ],
     "files": {
-      "OFL-Newsreader.txt": "fdfad38143ec470553cae82a1e45320bdd1b9ec70415d37bd0171051d8a4ded8",
-      "OFL-NotoSerifSC.txt": "5e0da210fb04058a8c0087985d2d456b931c2579811a49655721d3cf0c36b6d6",
-      "ZenoSong.woff2": "6839909f0522be35a6e6ca5479d1024e25b40cc03d0c4a6b34f3145c7a86667d",
-      "entry.woff2": "7275b569d55871f577b0cc74d81e63f5b398d1d4733c62827267fae33537dbc6",
-      "OFL-EchoEntry.txt": "f5f23eb5d54e4c1c626c7efa8d9850f9b7e4cb6cf16500102c9d096053b8a14c"
+      "type/barlow-semi-condensed-semibold.ttf": "bd299f4bc5b44d30be8d42e9bad3a5df7d66af1cd55d0ed72a8b8916360a1424",
+      "type/OFL.txt": "186d750eb496a4c17a76385f82be6aea2ac1cf2de074a811d63786cf374ea73f"
     }
   },
   {
-    "title": "Rover maintenance illustration",
-    "titleZh": "巡灯车检修插图",
-    "creators": "Latchlight contributors",
-    "license": "MIT",
-    "notes": "Transparent render of the original four-wheel guide cart made for this release.",
-    "notesZh": "由公开版原创四轮巡灯车三维模型直接渲染，保留透明背景。",
-    "source": [],
+    "title": "Annex evacuation diagram and crew terminal",
+    "titleZh": "附楼疏散图与人员签到屏",
+    "creators": "Latchlight contributors; ambientCG (Paper 001)",
+    "license": "MIT / CC0 1.0",
+    "notes": "Original English evacuation plan derived from the playable annex floor plan, printed on an adaptation of ambientCG Paper 001. The duty desk terminal is original raster artwork.",
+    "notesZh": "参照游戏附楼平面重绘英文疏散图，在 ambientCG 的 Paper 001 纸面上排版。签到终端为本作原创。",
+    "source": [
+      "https://ambientcg.com/view?id=Paper001",
+      "https://docs.ambientcg.com/license/"
+    ],
     "files": {
-      "rover.png": "1cba2c5d917c6809eab4ff73adeb21f06ab7972929cde98306d5f022d7e45565"
+      "signs/annex-evacuation.webp": "8037349d38b89a8d0ccf326a3c4808520ca734240269eda1f60ee380b1c3b211",
+      "signs/crew-terminal.webp": "590aa0a1eef2e19957d1ffe0da401fd8db29d14acad79a1a3c7629c4c997b1e3"
     }
   },
   {
-    "title": "Common-room background",
-    "titleZh": "宿舍公共休息室",
+    "title": "Fire-door gameplay still",
+    "titleZh": "防火门实机镜头",
     "creators": "Latchlight contributors",
     "license": "Composite",
-    "notes": "Cropped in-game frame from Night Quarters showing the playable room, first-person rig and an infected resident.",
-    "notesZh": "从本作宿舍关卡实机裁出休息室，能看到巡检员的持械动作和感染者。",
+    "notes": "Frame 887 of the current single-take gameplay trailer. An infected resident approaches the bodycam under the fire-door sign. The menu photograph is the unlettered 1920 × 1080 frame.",
+    "notesZh": "取自本版一镜实机的第 887 帧。感染者从防火门后逼近镜头，标题界面采用这张 1920 × 1080 原始画幅。",
     "source": [
       "https://sketchfab.com/3d-models/fps-ak-74m-animations-94be8385c402474cacd39bc096c6ca14",
       "https://sketchfab.com/3d-models/ak74m-assault-rifle-8eea0d04d81b4476bb36bf7e6cfc389c",
       "https://sketchfab.com/3d-models/zombie-soldier-176e930e63d144cc8f615b8dd3a8c74f",
-      "https://sketchfab.com/3d-models/zombie-73ef58af341e46afba1da53366ed79cf"
+      "https://sketchfab.com/3d-models/zombie-73ef58af341e46afba1da53366ed79cf",
+      "https://github.com/mrdoob/three.js/tree/r187/examples/models/gltf/LeePerrySmith",
+      "https://polyhaven.com/a/peeling_painted_wall"
     ],
     "files": {
-      "foyer.jpg": "c036bbf5eb027e6014c84f75103fd87f607b2b9c07ce23e1318d6490cc12c8b6"
+      "foyer.jpg": "9fc15b6633b2c4d94ecf808ccaebd4724bc290475b892e10784edefb7eae4333"
     }
   },
   {
@@ -763,26 +774,30 @@
     "titleZh": "泵房回流操作图",
     "creators": "Latchlight contributors",
     "license": "MIT",
-    "notes": "Original bilingual layout over a project-generated illustration. Some original surface artwork was prepared with OpenAI ImageGen.",
-    "notesZh": "双人压阀和取包的无字图像由 ImageGen 生成。中英文操作说明另外编排，再烘焙为搪瓷牌纹理。",
+    "notes": "Original English layout over the project’s wordless maintenance illustration.",
+    "notesZh": "围绕本作原创检修插画重排的全英文搪瓷牌。",
     "source": [],
     "files": {
-      "pump-relief-sign/bypass.webp": "4c2d24704eea5fc80a2c6970bd681e232180c87ce07bda2a97685b06de7163f4"
+      "pump-relief-sign/bypass.webp": "6331528b57f3bef09fc76df996de232a3056244b0c8a1a79cb09401fcf54c5ce"
     }
   },
   {
     "title": "Night crew workwear",
     "titleZh": "夜班工装",
-    "creators": "Latchlight contributors, Peter_D, pxltiger",
-    "license": "CC BY 4.0",
-    "notes": "Original clothing and textile atlas fitted to the Peter_D and pxltiger rigs.",
-    "notesZh": "流水线反光背心、机修围裙与库房背心分别适配两套体型。工装共用本作绘制的材质，包含旧反光带、织物及袋口修线、皮围裙压折与机油擦痕。",
+    "creators": "Peter_D and Pxltiger (source body forms); Latchlight contributors (garments); Rob Tuytel / Poly Haven (Denim Fabric and Denim Fabric 02)",
+    "license": "CC BY 4.0 (body derivatives), CC0 1.0 (fabric)",
+    "notes": "Three fitted shift garments for two rigs. Replaced panel albedo, tangent normals and roughness with two measured Poly Haven textiles. Reflectors, seams, repairs and English work badges retain their original layout. All six patterns still share one material.",
+    "notesZh": "两套骨架共用三款工作服。面板采用两种 Poly Haven 织物实拍颜色、法线和粗糙度，保留反光带、原有缝线、补缀与英文员工标识。六个版型仍共用一套材质。",
     "source": [
       "https://sketchfab.com/3d-models/zombie-soldier-176e930e63d144cc8f615b8dd3a8c74f",
-      "https://sketchfab.com/3d-models/zombie-73ef58af341e46afba1da53366ed79cf"
+      "https://sketchfab.com/3d-models/zombie-73ef58af341e46afba1da53366ed79cf",
+      "https://polyhaven.com/a/denim_fabric",
+      "https://polyhaven.com/a/denmin_fabric_02",
+      "https://polyhaven.com/license",
+      "https://creativecommons.org/licenses/by/4.0/"
     ],
     "files": {
-      "infected-shift/workwear.glb": "a49d2981fe10d9de15566f9016affce45c030cc3bf6f8c86e134588901411885"
+      "infected-shift/workwear.glb": "f4aa3b6ca57c988d3026f80dc145b28f94ead29eb76757de1ed172d5b69115f7"
     }
   },
   {
@@ -838,7 +853,7 @@
     "notesZh": "备件库和转运厅共用四区信号盘。铸壳、灯圈、透镜和中英铭牌按实际门位排布，两端按队员报位和回应改变灯态。",
     "source": [],
     "files": {
-      "gate-annunciator/panel.glb": "3e087c7965e7e695ae6f12351091c8f81b702304d61979bebdb91554fff62438"
+      "gate-annunciator/panel.glb": "4b9fe9656da8f65053f828f574e5daf8cd247f6b644e6717b0e5df92a6f08e18"
     }
   },
   {
@@ -862,7 +877,7 @@
     "notesZh": "备件库和转运厅之间的检修廊内设整机。镀锌辊筒、固定支脚、传动机、两端接箱止挡和中英标牌共用本作纹理，筒面随箱程旋转。",
     "source": [],
     "files": {
-      "transfer-roller/line.glb": "b9b83d634260c4ccd143d7f42675acaea842f140ebb5e769a13db7077df4775a"
+      "transfer-roller/line.glb": "c7a5f1ffa138c4053a7514f7268c2e74db352cebd2eae5e3ac8a73a6c90a363d"
     }
   },
   {
@@ -1012,16 +1027,16 @@
     "titleZh": "三章行动记录照片",
     "creators": "Latchlight contributors",
     "license": "Composite",
-    "notes": "Gameplay images of the generator, recorder clasp and loading bay. The public journal crops focus on the equipment at each site.",
-    "notesZh": "以备用机组、记录箱和装卸棚为主体的实机照片。公开版重新取景，保留各处的任务设备。",
+    "notes": "Equipment and route details photographed in the current playable campaign.",
+    "notesZh": "在当前战役关卡重新拍摄的现场设备与动线细节。",
     "source": [
       "https://polyhaven.com/a/metal_toolbox",
       "https://polyhaven.com/a/portable_generator"
     ],
     "files": {
-      "debrief/chapter-1.webp": "acb68d92c803d9977fc65be17625333a958a56b81323a77d11ac9d0ccfa649bf",
-      "debrief/chapter-2.webp": "06dfe8f6cef1e87d164d22048ba75d1434326e3dbe7f27453d1a5d751aa96857",
-      "debrief/chapter-3.webp": "c064f1c6ffecd38fd952c3cb00ef9cfd8748faa4508d663649adb4b1ee192c4b"
+      "debrief/chapter-1.webp": "3bdaba02d601c50546c8642646410270076f93958074bd6621dc15337b09a19d",
+      "debrief/chapter-2.webp": "2d01f69757fbf4aebe0cac7caa7ad1d28f8404b0813cf3208ebae921888ab76e",
+      "debrief/chapter-3.webp": "b3d8058be7362467a66bf133874b1a9303d2200f1e4bd00d0db04865efda3264"
     }
   },
   {
@@ -1074,11 +1089,11 @@
     "titleZh": "北侧集合门 · 手摇电源与线路话机",
     "creators": "Latchlight contributors",
     "license": "MIT",
-    "notes": "Original hand generator, handset, cable, indicator lights and bilingual plate.",
-    "notesZh": "在 Blender 中按集合门既有两根门柱尺寸建模。铸壳、电压表、摇柄、听筒、卷线、双语铭牌、呼叫键和两枚回执灯均为本作制作。",
+    "notes": "Original hand generator, handset, cable and indicator lights with English equipment plates.",
+    "notesZh": "原创手摇供电机、线路话机、线缆、指示灯及英文设备铭牌。",
     "source": [],
     "files": {
-      "yard/gate-line.glb": "2e838d4c8bc518ffecc1e0ac4b979c7c4aa82977cc460c5d0002ea4865a7bac4"
+      "yard/gate-line.glb": "3568f80292fc16e5a491f644daf7bce2b73226f98a948b06bfe18d2e99859fcc"
     }
   },
   {
@@ -1086,17 +1101,17 @@
     "titleZh": "大厅三章简报照片",
     "creators": "Latchlight contributors",
     "license": "Composite",
-    "notes": "Three in-engine views of the backup generator, record case and muster gate. The recorder photograph was reframed for the public edition.",
-    "notesZh": "实机画面分别取自维修间、备件库和北侧集合门，保留三处任务设备的环境。",
+    "notes": "Three fresh in-engine location photographs of the standby generator, incident case and muster gate.",
+    "notesZh": "在当前关卡中重新拍摄的备用机组、记录箱与集合门。",
     "source": [
       "https://polyhaven.com/a/portable_generator",
       "https://polyhaven.com/a/metal_toolbox",
       "https://polyhaven.com/license"
     ],
     "files": {
-      "briefing/chapter-1.webp": "00238ec7c1ee32b530084aa62aa3182e13b2e97e2a9869ac4c169ced876c9796",
-      "briefing/chapter-2.webp": "36e21ddd91c0df4ffa5aaa72027810a46b0bf1f47f5ca888df18b993e21578fe",
-      "briefing/chapter-3.webp": "529bcdef0c5fdc21112e31ed266b0168632b4a599b9eb9cd3f8bbde45b0d5598"
+      "briefing/chapter-1.webp": "c7e18b48a2413e8b3cec37900c56d397c46d8d908f2b8067dbc3dabb3d4d098f",
+      "briefing/chapter-2.webp": "8ae29dc211bf07bac91b9727f4c076eef94b8e6cb496b9ddfd571a1d08e341cc",
+      "briefing/chapter-3.webp": "56321fcf7b84dd61e35569d48a1ad77ff835ae2d1ff5ffb30f585eb69b8009a0"
     }
   },
   {
@@ -1108,7 +1123,7 @@
     "notesZh": "在 Blender 中制作轴承支架、半卷电缆、刹盘、手摇曲柄和旧线盘。五组网格使用一份含颜色、法线与粗糙度的材质。",
     "source": [],
     "files": {
-      "cable-shop/winder.glb": "e15610ed30b2506fcf4a404e5b673055ebad3b0a4e131128c9af95ca6e27ac6c"
+      "cable-shop/winder.glb": "0222388c9679723b402c12fb29254ec87cd2de8dec14345d2486ff7c0a9594d5"
     }
   },
   {
@@ -1162,7 +1177,7 @@
     "notesZh": "按检修间既有门洞建模。双槽轮停靠在过梁北端，断开的吊耳仍挂在轨上。旧漆护板的擦痕和滚道磨亮处使用本作自制的颜色、金属度与粗糙度图。",
     "source": [],
     "files": {
-      "cable-shop/door-track.glb": "de1c8aaaaf3d3d6c58576b0d8896c60ae82b2830a15fa392010634fbbc8aacb4"
+      "cable-shop/door-track.glb": "4b1de874e0c8c76a0ba6fdfe54a0e05d0c6432edd09395c9be3efd9e6a03dab7"
     }
   },
   {
@@ -1174,7 +1189,7 @@
     "notesZh": "按原队员安全帽曲面设计前后导光窗、护桥、橡胶底脚、织带、紧固件和帽缘弹片。倒地发出琥珀双脉冲，搭档握稳后改为低亮青绿呼吸，复援完成后熄灭。",
     "source": [],
     "files": {
-      "units/rescue-beacon.glb": "fbfc7664ace2b2207dbe4940d33e688a1d1c37c2b8549e4f8f8afea6ec7b0f90"
+      "units/rescue-beacon.glb": "f2b0d33149cc41a0212ffc1af1e721f13a1f72c8f7f240fcb52aa905ced40a29"
     }
   },
   {
@@ -1195,13 +1210,16 @@
   {
     "title": "Inspection-lamp handoff card",
     "titleZh": "夜班巡检卡",
-    "creators": "Latchlight contributors",
-    "license": "MIT",
-    "notes": "Original bilingual text and layout on a project-generated blank-paper texture. Some original surface artwork was prepared with OpenAI ImageGen.",
-    "notesZh": "生成无字卡纸底纹后裁切，现场记录及中英文工作笔迹由本作撰写并排印。",
-    "source": [],
+    "creators": "Latchlight contributors; ambientCG (Paper 001)",
+    "license": "MIT / CC0 1.0",
+    "notes": "Original English shift log over the project’s blank card blended with ambientCG Paper 001. The handwritten warning appears as ink on the curved in-game card.",
+    "notesZh": "英文交班记录印在项目原空白卡片与 ambientCG Paper 001 混合的纸面上，贴合关卡中微微卷曲的纸张。",
+    "source": [
+      "https://ambientcg.com/view?id=Paper001",
+      "https://docs.ambientcg.com/license/"
+    ],
     "files": {
-      "shift-record/lamp-note.webp": "e3d94a262aa08fccdb1b328fd1cf19e212f2a0575d1ebae5e756b0c5de9a5d03"
+      "shift-record/lamp-note.webp": "80455283516545af358863c4a648d82b9c69145d54483f4d9bdabfb44df1e988"
     }
   },
   {
@@ -1325,6 +1343,171 @@
     "source": [],
     "files": {
       "fx/wound-liquid.js": "f838f3ff51e908e126e4293c35396696dd90c99b7f537347f8c62f11aba5e0b2"
+    }
+  },
+  {
+    "title": "Wheelchair 01",
+    "titleZh": "Wheelchair 01",
+    "creators": "Garreth Dean",
+    "license": "CC0 1.0",
+    "notes": "Removed redundant vertices, reduced the mesh and recompressed the registered material channels. The wheelchair sits in the common room in place of a duplicate armchair.",
+    "notesZh": "Removed redundant vertices, reduced the mesh and recompressed the registered material channels. The wheelchair sits in the common room in place of a duplicate armchair.",
+    "source": [
+      "https://polyhaven.com/a/wheelchair_01",
+      "https://polyhaven.com/license",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "quarters-furnishings/folding-wheelchair.glb": "fc28803d24ff88f07ff7063b6f48b1a43d137e397c365b6c0915e904a6a4285d"
+    }
+  },
+  {
+    "title": "Tool Cart",
+    "titleZh": "Tool Cart",
+    "creators": "Savva Zakharov",
+    "license": "CC0 1.0",
+    "notes": "Reduced and packed the original wheeled steel cart. Its two photographed trays replace the flat common-room counter.",
+    "notesZh": "Reduced and packed the original wheeled steel cart. Its two photographed trays replace the flat common-room counter.",
+    "source": [
+      "https://polyhaven.com/a/tool_cart",
+      "https://polyhaven.com/license",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "quarters-furnishings/service-cart.glb": "35ce4496eacefcf570933e1b8588ac1a41cb56ea76fa3270c2f143f17b4623c2"
+    }
+  },
+  {
+    "title": "Medical Box",
+    "titleZh": "Medical Box",
+    "creators": "Ulan Cabanilla",
+    "license": "CC0 1.0",
+    "notes": "Joined the static closed lid, handle, latch and case, retaining the English FIRST AID label. The original medkit interaction now removes this model.",
+    "notesZh": "Joined the static closed lid, handle, latch and case, retaining the English FIRST AID label. The original medkit interaction now removes this model.",
+    "source": [
+      "https://polyhaven.com/a/medical_box",
+      "https://polyhaven.com/license",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "quarters-furnishings/first-aid-case.glb": "c82c2ff774a566cfa04b8518daf259d6f9660ee26a47f0c28121907195ee5b3d"
+    }
+  },
+  {
+    "title": "Rubber Boots",
+    "titleZh": "Rubber Boots",
+    "creators": "L",
+    "license": "CC0 1.0",
+    "notes": "Selected only the muddy left and right boots, removed the clean duplicate pair, reduced the geometry and packed the photographed textures.",
+    "notesZh": "Selected only the muddy left and right boots, removed the clean duplicate pair, reduced the geometry and packed the photographed textures.",
+    "source": [
+      "https://polyhaven.com/a/rubber_boots",
+      "https://polyhaven.com/license",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "quarters-furnishings/work-boots.glb": "f243fb4bf982cdaf2a63d50c35521cd08a24dfbc93014253b97768c714630022"
+    }
+  },
+  {
+    "title": "Utility Box 02",
+    "titleZh": "Utility Box 02",
+    "creators": "James Ray Cock",
+    "license": "CC0 1.0",
+    "notes": "Reduced and packed the worn steel distribution cabinet and its original warning label for the lower stair wall.",
+    "notesZh": "Reduced and packed the worn steel distribution cabinet and its original warning label for the lower stair wall.",
+    "source": [
+      "https://polyhaven.com/a/utility_box_02",
+      "https://polyhaven.com/license",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "quarters-furnishings/switch-cabinet.glb": "c64b9c2434404939166767a8beea7938ff12b3ef21a34c8289c3cde61a230526"
+    }
+  },
+  {
+    "title": "Old Bed Frame",
+    "titleZh": "Old Bed Frame",
+    "creators": "Luca B",
+    "license": "CC0 1.0",
+    "notes": "Reduced the chipped tubular-frame geometry and packed the photographed material. Three separate cots reuse the same asset with original mattresses and cloth.",
+    "notesZh": "Reduced the chipped tubular-frame geometry and packed the photographed material. Three separate cots reuse the same asset with original mattresses and cloth.",
+    "source": [
+      "https://polyhaven.com/a/old_bed_frame",
+      "https://polyhaven.com/license",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "quarters-furnishings/steel-cot.glb": "e54664a84f957248a05a6c48cd8b576bab3256962198fd7d64cc58a9da112dcf"
+    }
+  },
+  {
+    "title": "Painted Wooden Bench",
+    "titleZh": "Painted Wooden Bench",
+    "creators": "Kirill Sannikov",
+    "license": "CC0 1.0",
+    "notes": "Cut away the broken back in Blender and capped its exposed ends, preserved the worn upper boards and lower shelf, and refitted the bench to the original passage and jump height.",
+    "notesZh": "Cut away the broken back in Blender and capped its exposed ends, preserved the worn upper boards and lower shelf, and refitted the bench to the original passage and jump height.",
+    "source": [
+      "https://polyhaven.com/a/painted_wooden_bench",
+      "https://polyhaven.com/license",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "quarters-furnishings/parcel-bench.glb": "6c4779c862626f76d7b6e32ac336acd3f8aca4f6b7e1fb1d702532d32c2d6951"
+    }
+  },
+  {
+    "title": "Vintage Telephone Wall Clock",
+    "titleZh": "Vintage Telephone Wall Clock",
+    "creators": "Adrian C",
+    "license": "CC0 1.0",
+    "notes": "Preserved the dial numerals, glazing and worn case. Restored the face from the 4K albedo and relettered its lighthouse inscription as the East Wing night clock. Reduced geometry and repacked the maps.",
+    "notesZh": "Preserved the dial numerals, glazing and worn case. Restored the face from the 4K albedo and relettered its lighthouse inscription as the East Wing night clock. Reduced geometry and repacked the maps.",
+    "source": [
+      "https://polyhaven.com/a/vintage_telephone_wall_clock",
+      "https://polyhaven.com/license",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "quarters-furnishings/call-clock.glb": "8a0c74c23d8765482e9ec40a71d6eb65d34d33907c42d7db1b7216ff7c27a092"
+    }
+  },
+  {
+    "title": "East Wing painted plaster",
+    "titleZh": "East Wing painted plaster",
+    "creators": "Dimitrios Savva, Amal Kumar",
+    "license": "CC0 1.0",
+    "notes": "The peeling-paint albedo, normal and roughness share one physically scaled projection. Original two-tone paint grading preserves the exposed substrate. Color staining also uses the Blue Plaster Weathered photograph.",
+    "notesZh": "The peeling-paint albedo, normal and roughness share one physically scaled projection. Original two-tone paint grading preserves the exposed substrate. Color staining also uses the Blue Plaster Weathered photograph.",
+    "source": [
+      "https://polyhaven.com/a/peeling_painted_wall",
+      "https://polyhaven.com/a/blue_plaster_weathered",
+      "https://polyhaven.com/license",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "quarters-furnishings/wall-color.webp": "71d4c937b8ad663b47b7b16014ea640173e36ebdce0574fe208b48ce383cb6f1",
+      "quarters-furnishings/wall-normal.webp": "e99d9515e3631ca727032b84877f0f5e6febdfb2f2934223f65a8143c5b4264a",
+      "quarters-furnishings/wall-rough.webp": "2eca2c60574bef095f25c5eb5ab1e315285772408dcd9ffbf0a4d4d0b6ff264c"
+    }
+  },
+  {
+    "title": "Rough Linen",
+    "titleZh": "Rough Linen",
+    "creators": "colormass (photography), Rico Cilliers (processing)",
+    "license": "CC0 1.0",
+    "notes": "The photographed weave was neutralized and repacked with its corresponding normal and roughness. It is used on original cloth shapes in the sleeping quarters and service cart.",
+    "notesZh": "The photographed weave was neutralized and repacked with its corresponding normal and roughness. It is used on original cloth shapes in the sleeping quarters and service cart.",
+    "source": [
+      "https://polyhaven.com/a/rough_linen",
+      "https://polyhaven.com/license",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "quarters-furnishings/linen-color.webp": "cd64075ae37188e05ff07cf7430e5d7a442874be565b0e8710fb751ce22e63d8",
+      "quarters-furnishings/linen-normal.webp": "d26cbcc334e84e72826cbd86d0c656f51cf628f523677aa5f7fa6a85e42ff49f",
+      "quarters-furnishings/linen-rough.webp": "009021358ac0b88516e4a787aebb67528d296d7ff132631611ed970e45036d29"
     }
   }
 ]

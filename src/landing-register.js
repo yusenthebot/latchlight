@@ -28,14 +28,14 @@ export function mountLandingRegisters(scene) {
   const housing = new T.BoxGeometry(1.04, 0.29, 0.055);
   const dial = new T.PlaneGeometry(1.0, 0.25);
   for (const [name, x, y, z, yaw] of [
-    ["楼下", 1.03, 1.66, -14.18, 0],
-    ["楼上", TERMINAL.x, TERMINAL.y + 0.88, TERMINAL.z, Math.PI],
+    ["Lower", 1.03, 1.66, -14.18, 0],
+    ["Upper", TERMINAL.x, TERMINAL.y + 0.88, TERMINAL.z, Math.PI],
   ]) {
     const rack = new T.Mesh(housing, frame);
     rack.position.set(x, y, z);
     rack.rotation.y = yaw;
     const display = new T.Mesh(dial, enamel);
-    display.name = name + "安全屋席位窗";
+    display.name = name + " safe room register";
     display.position.z = 0.029;
     rack.add(display);
     scene.add(rack);
@@ -48,9 +48,9 @@ export function mountLandingRegisters(scene) {
     g.fillRect(0, 0, face.width, face.height);
     g.fillStyle = "#e4dfc8";
     g.font = "bold 38px sans-serif";
-    g.fillText("到位", 21, 63);
+    g.fillText("CREW", 21, 63);
     g.font = "bold 17px monospace";
-    g.fillText("CREW IN", 22, 93);
+    g.fillText("PRESENT", 22, 93);
     for (let id = 0; id < 2; id++) {
       const x = 131 + id * 182;
       const lit = mask >= 0 && (mask & (1 << id));

@@ -167,8 +167,10 @@ try {
         if(trigger.automatic===on)return;
         finger(false);keyEvent("keydown","KeyB");keyEvent("keyup","KeyB");
       }
+      window.receiverOperating=()=>radioHeld;
       window.go=(goal,face,hold=false)=>{
-        let threatId=null, reaction=0;
+        let threatId=null, reaction=0, quietAtDesk=0;
+        window.receiverClear=false;
         window.drive=(dt)=>{
           peakDroplets=Math.max(peakDroplets, scene.getObjectByName("Infected impacts · droplets")?.count ?? 0);
           peakStains=Math.max(peakStains,scene.children.filter(m=>m.name==="Infected impacts · clothing" && m.visible && m.geometry.drawRange.count>0).length);
@@ -193,17 +195,25 @@ try {
           const route=walking?Math.atan2(player.x-next.x,player.z-next.z):yaw;
           let look=walking?route:face?Math.atan2(player.x-face.x,player.z-face.z):yaw;
           let tiltTarget=player.y>1.1&&player.y<2.95?.12:-.055;
+          const guarding=face===RADIO && nearHouse(player,RADIO,3.8);
           const candidates=combat.units.filter(u=>u.hp && !u.sleeping)
             .sort((a,b)=>a.root.position.distanceTo(camera.position)-b.root.position.distanceTo(camera.position));
           const threat=candidates.find(u=>{
             const p=u.avatar.volumes[1].pos;
             toActor.subVectors(p,camera.position);
             const range=toActor.length();
-            if(range>5.6 || Math.abs(difference(yaw,Math.atan2(-toActor.x,-toActor.z)))>1.16)return false;
+            // At the receiver, turn toward approaching footsteps behind the player.
+            // Solid walls still prevent the driver from acquiring or firing at a hidden resident.
+            const closeFootsteps=guarding && range<4.2 && Math.abs(u.root.position.y-player.y)<.65;
+            if(range>5.6 || (!closeFootsteps && Math.abs(difference(yaw,Math.atan2(-toActor.x,-toActor.z)))>1.16))return false;
             cameraCast.set(camera.position,toActor.normalize());
             cameraCast.near=.06;cameraCast.far=Math.max(.08,range-.09);
             return !cameraCast.intersectObjects(world.colliders,false).length;
           });
+          if(guarding){
+            quietAtDesk=arrived && !threat ? quietAtDesk+dt : 0;
+            window.receiverClear=quietAtDesk>.8;
+          }
           if(threat?.i!==threatId){threatId=threat?.i;reaction=0;holdTo=0;}
           let wantsFire=false;
           if(threat) {
@@ -325,7 +335,7 @@ try {
       await delay(380);
       const s=await read();
       if(i%15===0)console.log("route",target,s);
-      if(s.prompt===target){
+      if(s.prompt===target && (target!=="radio" || await page.evaluate(()=>window.receiverClear))){
         await page.evaluate(()=>stopDriver());
         return;
       }
@@ -342,12 +352,25 @@ try {
     await delay(2200);
     await page.evaluate(()=>stopDriver());
   }
-  await arrive({x:-4.1,z:4.9,y:3.1},"radio");
+  const receiver={x:-4.1,z:4.9,y:3.1};
+  await arrive(receiver,"radio");
   if(process.env.LATCHLIGHT_HOUSE_RADIO)await page.screenshot({path:process.env.LATCHLIGHT_HOUSE_RADIO});
   if(film)await delay(480);
-  await page.keyboard.down("KeyE");
-  await page.waitForFunction(()=>readHouse().mode==="win",null,{timeout:15000});
-  const win=await read();
+  let win;
+  for(let attempt=0;attempt<3;attempt++){
+    if(attempt)await arrive(receiver,"radio");
+    await page.keyboard.down("KeyE");
+    try {
+      await page.waitForFunction(()=>readHouse().mode!=="play" || !receiverOperating(),null,{timeout:8000});
+    } finally {
+      await page.keyboard.up("KeyE");
+    }
+    win=await read();
+    if(win.mode==="win")break;
+    assert.equal(win.mode,"play",JSON.stringify(win));
+    console.log("radio interrupted; returning to the desk",win.x,win.z,win.armor);
+  }
+  assert.equal(win.mode,"win","Receiver never completed: "+JSON.stringify(win));
   console.log("win",win);
   const blood=await page.evaluate(()=>impactSurfaces());
   console.log("scene-blood",JSON.stringify(blood));

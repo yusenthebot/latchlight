@@ -49,7 +49,7 @@ for (const [kind, rig] of infectionRigs.entries()) {
       kind,
     () => {
       const a = makeInfected(rig, kind);
-      assert.equal(a.root.getObjectByName("感染者贴地阴影"), undefined);
+      assert.equal(a.root.getObjectByName("Infected contact shadow"), undefined);
       const mesh = a.attachShadow(material);
       assert.equal(mesh, a.attachShadow(material));
       for (const yaw of [0, 1.45, -2.2]) {

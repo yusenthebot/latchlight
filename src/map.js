@@ -230,7 +230,7 @@ function drawFactoryGround(ctx, x, y, scale, label, guide) {
       ctx.restore();
     }
   }
-  ctx.font = "16px Zeno,serif";
+  ctx.font = "600 16px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.fillStyle = "#f1e8d4";
   for (const [name, l, r, n, s] of BAYS)

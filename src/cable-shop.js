@@ -38,8 +38,8 @@ export function buildCableShop({ scene, box, beam, surface, canvasTexture, floor
   const nameplate = canvasTexture(640,152,(g,width,height)=>{
     g.fillStyle="#333e3a";g.fillRect(0,0,width,height);
     g.strokeStyle="#9f9e85";g.lineWidth=3;g.strokeRect(7,7,width-14,height-14);
-    g.fillStyle="#ddd9bd";g.font="bold 64px sans-serif";g.fillText("电缆检修间",39,77);
-    g.font="34px sans-serif";g.fillText("CABLE SHOP",41,126);
+    g.fillStyle="#ddd9bd";g.font="bold 64px sans-serif";g.fillText("CABLE SHOP",39,77);
+    g.font="34px sans-serif";g.fillText("SERVICE ACCESS   /   C-04",41,126);
     for(const x of [17,width-17])for(const y of [17,height-17]) {
       g.fillStyle="#827f6d";g.beginPath();g.arc(x,y,3,0,Math.PI*2);g.fill();
     }

@@ -55,19 +55,19 @@ export function buildPumpRoom({scene, ruin, box, beam, put, surface, canvasTextu
       [outletX,3.34,pad.front+.085],[outletX,3.34,rear-.42]],.071),pipeline,0,0,0);
     beam([outletX,outletY,outletZ],[outletX,outletY,outletZ-.035],.111,steel);
   }
-  function plaque(zh,en,x,y,z,yaw) {
+  function plaque(title,subtitle,x,y,z,yaw) {
     const map = canvasTexture(768,212,(ctx,w,h)=>{
       ctx.fillStyle="#34463e";ctx.fillRect(0,0,w,h);
       ctx.strokeStyle="#c3c2a8";ctx.lineWidth=7;ctx.strokeRect(8,8,w-16,h-16);
-      ctx.fillStyle="#e0dbbd";ctx.font="bold 79px system-ui";ctx.fillText(zh,32,101,w-64);
-      ctx.font="43px monospace";ctx.fillText(en,34,166,w-68);
+      ctx.fillStyle="#e0dbbd";ctx.font="bold 79px system-ui";ctx.fillText(title,32,101,w-64);
+      ctx.font="43px monospace";ctx.fillText(subtitle,34,166,w-68);
     });
     surface(new T.MeshStandardMaterial({map,roughness:0.77}),1.52,.42,x,y,z,yaw);
   }
   const [west,east]=doors.map(([a,b])=>(a+b)/2);
-  for (const x of [west,east]) plaque("循环水泵房","COOLING PUMPS",x,3.00,front-0.116,Math.PI);
-  plaque("维修车间","WORKSHOP",west,3.00,front+0.116,0);
-  plaque("发电机房","POWER ROOM",east,3.00,front+0.116,0);
+  for (const x of [west,east]) plaque("COOLING PUMPS","CIRCULATION PLANT",x,3.00,front-0.116,Math.PI);
+  plaque("WORKSHOP","MAINTENANCE ACCESS",west,3.00,front+0.116,0);
+  plaque("POWER ROOM","STANDBY GENERATOR",east,3.00,front+0.116,0);
   const lampX=26.75, lampZ=9.27;
   box(lampX,3.49,lampZ,1.75,0.14,0.39,steel);
   const glass = new T.MeshStandardMaterial({color:0xb6b7aa,emissive:0xffe2bc,emissiveIntensity:2.8,roughness:0.52});

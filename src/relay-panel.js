@@ -27,7 +27,7 @@ export function stationFace(receiving) {
     }),
   );
   face.position.z = 0.049;
-  face.name = receiving ? "接收台联锁面板" : "交接位联锁面板";
+  face.name = receiving ? "Receiver interlock panel" : "Dock interlock panel";
   mesh.add(face);
   let shown = -1;
   function lamp(x, active, text) {
@@ -37,7 +37,7 @@ export function stationFace(receiving) {
     ctx.fillRect(x + 15, 225, 22, 48);
     ctx.fillStyle = active ? "#ffedc4" : "#b2b5a8";
     ctx.font = "bold 45px sans-serif";
-    ctx.fillText(text, x + 55, 264);
+    ctx.fillText(text, x + 55, 264, 330);
   }
   function update(docked, engaged, bars) {
     const code = Number(docked) + 2 * Number(engaged) + 4 * bars;
@@ -68,11 +68,11 @@ export function stationFace(receiving) {
       ctx.fillRect(51, 142, 86, 7);
     }
     ctx.fillStyle = "#ece8d4";
-    ctx.font = "bold 80px sans-serif";
-    ctx.fillText(receiving ? "接收台" : "交接位", 183, 120);
-    ctx.font = "bold 38px sans-serif";
+    ctx.font = "bold 60px sans-serif";
+    ctx.fillText(receiving ? "RECEIVER" : "DOCK", 183, 120, 385);
+    ctx.font = "bold 31px sans-serif";
     ctx.textAlign = "right";
-    ctx.fillText(bars === 5 ? "循亮牌去货梯" : receiving ? "压住手柄" : "放稳记录箱", 908, 118);
+    ctx.fillText(bars === 5 ? "FOLLOW EXIT LIGHTS" : receiving ? "HOLD THE LEVER" : "SEAT THE CASE", 908, 118, 322);
     ctx.textAlign = "left";
     ctx.font = "24px monospace";
     ctx.fillStyle = "#cbccbc";
@@ -83,11 +83,11 @@ export function stationFace(receiving) {
     );
     ctx.fillStyle = "#878c7c";
     ctx.fillRect(40, 184, 880, 3);
-    lamp(42, docked, docked ? "箱已就位" : "箱未就位");
-    lamp(515, engaged, engaged ? "台已接通" : "台未接通");
+    lamp(42, docked, docked ? "CASE SEATED" : "NO CASE");
+    lamp(515, engaged, engaged ? "LINK READY" : "LINK OPEN");
     ctx.fillStyle = "#d2d1bd";
     ctx.font = "bold 32px sans-serif";
-    ctx.fillText("移交", 45, 371);
+    ctx.fillText("LINK", 45, 371);
     for (let i = 0; i < 5; i++) {
       ctx.fillStyle = "#171b19";
       ctx.fillRect(165 + 151 * i, 325, 133, 53);

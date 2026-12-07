@@ -45,7 +45,7 @@ export function mountDispatch(root) {
       g.fillRect(14, 14, 868, 95);
       g.fillStyle = "#eee7cf";
       g.font = "bold 55px system-ui";
-      g.fillText(heading, 38, 83);
+      g.fillText(heading, 38, 83, 817);
       g.fillStyle = "#29332f";
       g.font = "bold 110px system-ui";
       g.fillText(large, 39, 260, 815);
@@ -63,7 +63,7 @@ export function mountDispatch(root) {
         g.lineWidth = 5;
         g.strokeRect(-105, -55, 209, 85);
         g.font = "bold 58px system-ui";
-        g.fillText(stamp, -90, 12);
+        g.fillText(stamp, -90, 12, 179);
         g.restore();
       }
       texture.needsUpdate = true;
@@ -76,16 +76,16 @@ export function mountDispatch(root) {
   board.rotation.y=rack.yaw+Math.PI;root.add(board);
   block(board,enamel,0.91,0.61,0.045,0,1.23,0);
   for(const x of [-0.3,0.3])block(board,iron,0.045,0.077,0.061,x,1.535,0);
-  const note = sheet(board, 0.86, 0.55, 0, 1.23, 0.024, "记录箱出库联");
+  const note = sheet(board, 0.86, 0.55, 0, 1.23, 0.024, "Case dispatch docket");
   const presses = ticketPresses.map(({ z, code }) => {
     const wall = new T.Group();
     wall.position.set(6.16, 1.32, z);
     wall.rotation.y = Math.PI / 2;
     root.add(wall);
     block(wall, enamel, 0.87, 0.81, 0.125, 0, 0, 0);
-    const paint = sheet(wall, 0.8, 0.52, 0, 0.105, 0.065, "收货库存根 " + code);
+    const paint = sheet(wall, 0.8, 0.52, 0, 0.105, 0.065, "Receiving counterfoil " + code);
     const lever = new T.Group();
-    lever.name = "销单压杆 " + code;
+    lever.name = "Dispatch press " + code;
     lever.position.set(0, -0.25, 0.11);
     wall.add(lever);
     block(lever, iron, 0.045, 0.035, 0.14, 0, 0, 0.06);
@@ -101,20 +101,20 @@ export function mountDispatch(root) {
       lastManifest = t.manifest;
       lastPosted = t.posted;
       const status =
-        t.posted === null ? "" : t.posted === t.manifest ? "已销" : "错票";
+        t.posted === null ? "" : t.posted === t.manifest ? "FILED" : "VOID";
       note(
-        "备件库　/　记录箱出库联",
-        "票号 " + ticketPresses[t.manifest].code,
-        "收货库西墙 · 压同号存根",
-        "未销单提箱，转运铃响",
+        "PARTS STORES  /  CASE DISPATCH",
+        "No. " + ticketPresses[t.manifest].code,
+        "Match the slip on Receiving’s west wall.",
+        "Moving an unfiled case trips the bell.",
         status,
       );
       presses.forEach(({ paint }, i) =>
         paint(
-          "收货库　/　销单台",
-          "存根 " + ticketPresses[i].code,
-          "对照备件库记录箱票号",
-          "每箱一联，错票仍会响铃",
+          "RECEIVING  /  DISPATCH PRESS",
+          "No. " + ticketPresses[i].code,
+          "Match the number on the case docket.",
+          "One slip per case. Check before pressing.",
           i === t.posted ? status : "",
         ),
       );

@@ -1,7 +1,7 @@
 import * as T from "three/webgpu";
 import { GALLERY, ROLLER } from "./transfer-gallery.js";
 
-function galleryPlaque(canvasTexture, chinese, english) {
+function galleryPlaque(canvasTexture, title, subtitle) {
   const map = canvasTexture(768, 192, (ctx, w, h) => {
     ctx.fillStyle = "#354443";
     ctx.fillRect(0, 0, w, h);
@@ -9,9 +9,9 @@ function galleryPlaque(canvasTexture, chinese, english) {
     ctx.fillRect(0, 0, 16, h);
     ctx.fillStyle = "#e5dec6";
     ctx.font = "bold 82px system-ui";
-    ctx.fillText(chinese, 41, 91, w - 80);
+    ctx.fillText(title, 41, 91, w - 80);
     ctx.font = "38px monospace";
-    ctx.fillText(english, 43, 159, w - 86);
+    ctx.fillText(subtitle, 43, 159, w - 86);
     for (const x of [28, w - 18]) for (const y of [15, h - 15]) {
       ctx.fillStyle = "#161d1b";
       ctx.beginPath();
@@ -58,8 +58,8 @@ export function buildServiceGallery({scene, ruin, slab, box, beam, surface, canv
       [right - .16, 2.625, railZ + .07 + i * .085], .032, cable);
   }
 
-  const entry = galleryPlaque(canvasTexture, "北侧检修廊", "NORTH SERVICE GALLERY");
-  const destinations = [["转运厅", "TRANSFER HALL"], ["备件库", "PARTS STORE"]];
+  const entry = galleryPlaque(canvasTexture, "SERVICE GALLERY", "NORTH ACCESS");
+  const destinations = [["TRANSFER HALL", "FREIGHT HANDOVER"], ["PARTS STORES", "MAINTENANCE STOCK"]];
   const stripe = new T.MeshStandardMaterial({map:floor.map, color:0xa89765, roughness:.95});
   for (const [n, [lo, hi]] of doors.entries()) {
     const x = (lo + hi) / 2;

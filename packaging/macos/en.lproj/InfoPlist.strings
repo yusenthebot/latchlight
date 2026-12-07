@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "Latchlight";
+"CFBundleName" = "Latchlight";
+"NSLocalNetworkUsageDescription" = "Let another player on your local network join the room you host.";

@@ -8,9 +8,9 @@ export async function loadNightShiftWardrobe(loader) {
   scene.add(mill.scene);
   // All six patterns share the same cloth. Keep the weave visible under the close shoulder light.
   const cloth = scene.getObjectByName("Workwear_0_0").material;
-  cloth.color.multiplyScalar(0.28);
+  cloth.color.multiplyScalar(0.62);
   cloth.metalness = 0;
-  cloth.roughness = 0.94;
+  cloth.roughness = 1;
   return scene;
 }
 

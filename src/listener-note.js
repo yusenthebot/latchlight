@@ -29,16 +29,13 @@ export function mountListenerNote(parent) {
   g.rotate(-.018);
   g.fillStyle="#594d3c";
   g.font="22px monospace";
-  g.fillText("备件领用联    /    STORES COPY",0,14);
+  g.fillText("REQUISITION    /    STORES COPY",0,14);
   g.fillRect(0,26,530,2);
   g.fillStyle="#302d26";
-  g.font='bold 57px "Kaiti SC",serif';
-  g.fillText("脚步放轻。",0,106);
-  g.font='42px "Kaiti SC",serif';
-  g.fillText("他听见就会跟过去。",0,165);
-  g.font="italic 33px Georgia,serif";
-  g.fillText("Tread softly.",0,221);
-  g.fillText("He follows the sound.",0,262);
+  g.font="italic bold 63px Georgia,serif";
+  g.fillText("Tread softly.", 0, 125, 530);
+  g.font="italic 42px Georgia,serif";
+  g.fillText("He follows the sound.", 0, 204, 530);
   g.restore();
   for(const [x,y,a] of [[71,28,-.24],[549,26,.19]]){
     g.save();g.translate(x,y);g.rotate(a);

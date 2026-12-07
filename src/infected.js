@@ -1,5 +1,5 @@
 import { infectedFingers } from "./infected-fingers.js";
-import { infectedEyes } from "./infected-eyes.js";
+import { infectedEyes, porterExpression } from "./infected-eyes.js";
 import { infectedClips } from "./infected-clips.js";
 import { braceSeconds, emptyBracePose, leftLeads, sampleBrace } from "./brace-step.js";
 import { measuredGait, deathBlendSeconds, impactBalanceSeconds, mateFallDuration, mateFallPause } from "./infected-state.js";
@@ -43,6 +43,7 @@ export async function loadInfected(withShunter = false) {
       model.scene.traverse((m) => {
         if (!m.isSkinnedMesh) return;
         const mat = m.material;
+        if (mat.userData.scannedResidentFace) return;
         const colors = m.geometry.getAttribute("color");
         if (index === 1 && colors) {
           for (let n = 0; n < colors.count; n++) {
@@ -95,6 +96,7 @@ export function makeInfected(
 ) {
   const root = new T.Group(),
     body = clone(asset.model);
+  const face = porterExpression(body, i);
   if (residence) finishResidenceSkin(body,asset.index);
   root.add(body);
   const mixer = new T.AnimationMixer(body),
@@ -159,7 +161,7 @@ export function makeInfected(
       geo.setAttribute("skinIndex", new T.Uint16BufferAttribute(indices, 4));
       geo.setAttribute("skinWeight", new T.Float32BufferAttribute(weights, 4));
       const mesh = new T.SkinnedMesh(geo, part.material);
-      mesh.name = "呼号者防护面具";
+      mesh.name = "Caller respirator";
       mesh.position.copy(anchor);
       mesh.rotation.x = -0.04;
       mesh.frustumCulled = false;
@@ -428,6 +430,7 @@ export function makeInfected(
   }
   function reset() {
     recoveryPose?.reset();
+    face?.reset();
     character?.reset();
     fingers.restore();
     eyes?.reset();
@@ -528,6 +531,7 @@ export function makeInfected(
     const regularBreath = breath.sample(state, flinch, onBreath);
     const inhale = state.listener === "search" && !state.down && !state.attacking && !flinch
       ? breathLevel(listenAge * listenerInhaleRate) : regularBreath;
+    face?.pose(state, inhale);
     ribcage.restore();
     if (!state.down) ground.standing();
     restPose = T.MathUtils.damp(

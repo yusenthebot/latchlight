@@ -30,7 +30,9 @@ export async function applyInfectedComplexion(root, sourceIndex) {
   if (!rig) return;
   const materials = new Set();
   root.traverse((mesh) => {
-    if (mesh.isSkinnedMesh) materials.add(mesh.material);
+    if (mesh.isSkinnedMesh && !mesh.material.userData.scannedResidentFace) {
+      materials.add(mesh.material);
+    }
   });
   const [color, surface] = await Promise.all(
     ["color", "surface"].map((kind) =>

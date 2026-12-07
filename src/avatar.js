@@ -40,7 +40,7 @@ export function createAvatar(
   left.add(palm);
   const pad = new T.Mesh(new T.BoxGeometry(0.165, 0.115, 0.026),
     new T.MeshStandardMaterial({color: 0x6a6451, roughness: 0.97}));
-  pad.name = "护甲修补垫";
+  pad.name = "Repair patch";
   const strap = new T.Mesh(new T.BoxGeometry(0.036, 0.125, 0.032),
     new T.MeshStandardMaterial({color: 0x373c32, roughness: 0.89}));
   strap.position.x = 0.04;
@@ -90,15 +90,15 @@ export function createAvatar(
   let lens;
   if (rescueBeacon) {
     const socket = rescueBeacon.clone();
-    socket.name = "救援信标固定座";
+    socket.name = "Rescue beacon socket";
     socket.position.set(0, .211, 0);
     socket.visible = !sleeveOnly;
     head.add(socket);
     const shell = socket.getObjectByName("BeaconHousing");
-    shell.name = "救援信标外壳与织带";
+    shell.name = "Rescue beacon housing and webbing";
     shell.castShadow = shell.receiveShadow = true;
     lens = socket.getObjectByName("BeaconGuide");
-    lens.name = "安全帽救援灯";
+    lens.name = "Helmet rescue lamp";
     lens.receiveShadow = true;
     // The two operator rigs share the hardware and maps but have independent light states.
     lens.material = lens.material.clone();
