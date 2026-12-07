@@ -1,44 +1,63 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Vector3 } from "three/webgpu";
+import { Quaternion, Vector3 } from "three/webgpu";
 import { makeInfected } from "../src/infected.js";
 import { advanceResidentLunge, handContact, interruptResidentLunge, lungePose, lungeReach,
   resolveResidentLunge, startResidentLunge, trimLungeAtPlayer } from "../src/resident-lunge.js";
 import { houseActorGround as terrain } from "../src/solo-actor-ground.js";
 import { houseFloor, moveHouse } from "../src/solo-layout.js";
+import { fireDoorAmbush } from "../src/solo-alert.js";
 import { infectionRigs } from "../tools/infected-rigs.mjs";
 
 const dt=1/60;
 const position=bone=>bone.getWorldPosition(new Vector3());
 
-function performLunge(asset,id,dodge) {
-  const actor=makeInfected(asset,id,null,false,null,false,terrain,true);
-  const start={x:-3.18,y:0,z:-.55};
+function performLunge(asset,id,dodge,door=false) {
+  const actor=makeInfected(asset,id,null,false,null,false,terrain,true,door);
+  const start=door ? {x:1.44,y:0,z:-2.59} : {x:-3.18,y:0,z:-.55};
   actor.root.position.copy(start);
   const player={x:start.x,y:0,z:start.z+1.95};
+  const target={...player,y:1.58};
   const hands=["left","right"].map(side=>actor.volumes.findLast(v=>v.part==="arm"&&v.side===side).end);
   const head=actor.volumes[0].bone;
+  const clear=door && actor.root.getObjectByName("PorterLeftEye");
   actor.update(dt,{speed:0,poseTime:0});
   const standing=position(head).y;
   const prior=hands.map(position);
-  const lunge=startResidentLunge(0);
+  const lunge=startResidentLunge(0,null,door);
   const events=[];
   let crouched=false, twoArms=false, closest=Infinity, stopY=standing;
-  for (let i=0;i<75;i++) {
+  let leading=0, handToLens=Infinity, contactPhase, gazeError=Infinity, afterContact=standing;
+  for (let i=0;i<100 && lunge.phase<1;i++) {
     if(dodge && lunge.phase>.19)player.x+=dt*2.55;
     const travel=trimLungeAtPlayer(actor.root.position,player,0,advanceResidentLunge(lunge,dt));
     actor.root.position.z+=travel;
     const stance=lungePose(lunge.phase,lunge.resolve==="miss");
+    const arrival=door && fireDoorAmbush(1+i*dt,.35+i*dt,actor.root.position,lunge);
+    const eye={...player,y:1.58};
+    if(arrival){arrival.target=eye;arrival.strikeTarget=target;}
     actor.update(dt,{
       speed:travel/dt,attacking:true,attackLength:lunge.duration,attackRemaining:(1-lunge.phase)*lunge.duration,
-      residentLunge:{...stance,forward:1,arm:0},poseTime:(i+1)*dt,
+      residentLunge:{...stance,forward:1,arm:0},doorAmbush:arrival,poseTime:(i+1)*dt,
     });
     const current=hands.map(position);
     const chest={...player,y:1.3};
     const touched=current.some((p,index)=>handContact(prior[index],p,chest));
     for (const [index,point] of current.entries())prior[index].copy(point);
     const resolved=resolveResidentLunge(lunge,touched);
-    if(resolved)events.push(resolved);
+    if(resolved){
+      events.push(resolved);
+      contactPhase=lunge.phase;
+      if (clear) {
+        const {gazeYawAxis,gazePitchAxis}=clear.userData;
+        const facing=new Vector3().crossVectors(new Vector3(...gazeYawAxis),new Vector3(...gazePitchAxis))
+          .applyQuaternion(clear.getWorldQuaternion(new Quaternion()));
+        gazeError=facing.angleTo(new Vector3().copy(eye).sub(position(clear)));
+      }
+    }
+    if(lunge.elapsed>.94 && lunge.elapsed<1.04) afterContact=Math.min(afterContact,position(head).y);
+    if(lunge.phase>.19 && lunge.phase<.34) leading=Math.max(leading,current[0].z-current[1].z);
+    for(const hand of current)handToLens=Math.min(handToLens,hand.distanceTo(eye));
     if(lunge.phase>.21 && lunge.phase<.26)
       crouched=position(head).y<standing-.21 && Math.abs(actor.root.position.z-start.z)<.001;
     if(lunge.phase>.56 && lunge.phase<.66)
@@ -46,7 +65,8 @@ function performLunge(asset,id,dodge) {
     if(lunge.phase>.71 && lunge.phase<.76)stopY=Math.min(stopY,position(head).y);
     closest=Math.min(closest,Math.hypot(actor.root.position.x-player.x,actor.root.position.z-player.z));
   }
-  return {events,crouched,twoArms,closest,stopY,standing,end:actor.root.position.z-start.z};
+  return {events,crouched,twoArms,closest,stopY,standing,leading,handToLens,contactPhase,
+    gazeError,afterContact,end:actor.root.position.z-start.z};
 }
 
 for (const [id,asset] of infectionRigs.entries()) {
@@ -58,6 +78,16 @@ for (const [id,asset] of infectionRigs.entries()) {
     assert.ok(dodge.stopY<dodge.standing-.30);
   });
 }
+
+test("the fire-door porter leads with one hand, lands below the lens once and misses a sidestep",()=>{
+  const same=performLunge(infectionRigs[0],4,false,true);
+  const evade=performLunge(infectionRigs[0],4,true,true);
+  assert.deepEqual(same.events,["hit"]);
+  assert.deepEqual(evade.events,["miss"]);
+  assert.ok(same.contactPhase>=.46 && same.contactPhase<=.66);
+  assert.ok(same.leading>.17 && same.handToLens>.20);
+  assert.ok(same.gazeError<.19 && same.afterContact<same.standing-.23);
+});
 
 test("closed door and stair rail keep the body on its original side",()=>{
   const project=({point,yaw,open})=>{

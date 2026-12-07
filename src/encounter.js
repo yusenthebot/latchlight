@@ -1,5 +1,5 @@
 import { houseActorGround } from "./solo-actor-ground.js";
-import { advanceHouseStage, crowdLoad, houseAmbush, houseHears, houseRestPose, houseShoulder, rushPose } from "./solo-alert.js";
+import { advanceHouseStage, crowdLoad, fireDoorAmbush, houseAmbush, houseHears, houseRestPose, houseShoulder, rushPose } from "./solo-alert.js";
 import { advanceCrowdGait } from "./infected-state.js";
 import { goggleView } from "./goggle-view.js";
 import { advanceDoorwayBrake, doorwayPace } from "./doorway-crowd.js";
@@ -35,7 +35,7 @@ export async function createEncounter(scene, world, audio, maps) {
   const playerSpace = {hp:1,root:{position:playerGround}};
   let stage = 0, doorOpen = false;
   const units = SPAWNS.map((spec, i) => {
-    const avatar = makeInfected(models[i % models.length], i, null, false, null, false, houseActorGround, true),
+    const avatar = makeInfected(models[i % models.length], i, null, false, null, false, houseActorGround, true, spec.ambush === "door"),
       root = avatar.root;
     const skin = [];
     root.traverse(node => { if (node.isSkinnedMesh) skin.push(node); });
@@ -94,6 +94,7 @@ export async function createEncounter(scene, world, audio, maps) {
         stir: 0,
         delay: 0,
         roundedCorner: false,
+        spentDoorStrike: false,
         exposedAge: 0,
         pathAge: 0,
         next: null,
@@ -114,7 +115,8 @@ export async function createEncounter(scene, world, audio, maps) {
       u.root.position.set(u.spec.x, u.spec.y, u.spec.z);
       u.root.rotation.set(0, u.spec.yaw ?? 0.72 * u.i, 0);
       u.target.copy(u.root.position);
-      u.avatar.update(.001, {speed:0,down:false,sleeping:true,yardLurker:true,roomRest:houseRestPose(u.i,true,0)});
+      u.avatar.update(.001, {speed:0,down:false,sleeping:true,yardLurker:true,roomRest:houseRestPose(u.i,true,0),
+        doorAmbush:u.spec.ambush==="door" ? fireDoorAmbush(0,0,u.root.position) : null});
     }
   }
   const wallContacts=[];
@@ -375,7 +377,7 @@ export async function createEncounter(scene, world, audio, maps) {
         u.dormantAge += dt;
         if (u.dormantAge >= (distance < 6 ? .049 : .12)) {
           u.avatar.update(u.dormantAge, {speed:0,down:false,sleeping:true,yardLurker:true,poseTime:time,
-            roomRest:houseRestPose(u.i,true,0)});
+            roomRest:houseRestPose(u.i,true,0),doorAmbush:u.spec.ambush==="door" ? fireDoorAmbush(0,0,p) : null});
           u.dormantAge = 0;
         }
         continue;
@@ -387,6 +389,7 @@ export async function createEncounter(scene, world, audio, maps) {
       if (cue && priorStir < cue.stepAt && u.stir >= cue.stepAt && !u.stun)
         audio.houseRush?.(p, cue.side, u.spec.ambush);
       const rush = cue && u.stir < 1.8 ? rushPose(cue, u.stir, distance, u.visible) : null;
+      const atFireDoor = u.spec.ambush==="door" && !u.spentDoorStrike && u.stir<2.08;
       const readyToLunge = cue ? u.stir > .57 && u.exposedAge >= .20 : u.stir > .68;
       let preparing = active && readyToLunge && !u.lunge && !recovering && !u.stun && u.visible &&
         u.cool<.22 && distance < lungeReach(injuries) && Math.abs(playerGround.y-p.y) < .48;
@@ -401,7 +404,11 @@ export async function createEncounter(scene, world, audio, maps) {
         u.root.rotation.y = turnIntoSwipe(u.root.rotation.y, facing, dt);
         turningToSwipe = u.root.rotation.y !== facing;
         if (!u.cool && u.speed < 1.38 && !turningToSwipe) {
-          u.lunge=startResidentLunge(facing,injuries);
+          u.lunge=startResidentLunge(facing,injuries,atFireDoor);
+          if (atFireDoor) {
+            u.spentDoorStrike=true;
+            u.lunge.strikeTarget=new T.Vector3().copy(eye);
+          }
           u.swipeMissed = false;
           u.swipeResolved = false;
           for (const hand of u.hands) hand.bone.getWorldPosition(hand.prior);
@@ -442,7 +449,7 @@ export async function createEncounter(scene, world, audio, maps) {
         attackPose=lungePose(u.lunge.phase,u.swipeMissed,frame.room);
         attackPose.forward=frame.room;
         attackPose.arm=injuries?.arm ?? 0;
-        u.wind=(1-u.lunge.phase)*u.lunge.duration;
+        u.wind=u.lunge.duration-u.lunge.elapsed;
       } else speed = carryResident(u,wishX,wishZ,dt,u.stun || recovering ? "hit" : pursuing ? "chase" : "plant");
       if (pursuing && speed < .13 && pathPace > .46 && dt > 0) {
         const side = u.i % 2 ? 1 : -1;
@@ -453,6 +460,12 @@ export async function createEncounter(scene, world, audio, maps) {
       if (pursuing) u.root.rotation.y = chaseHeading(u.root.rotation.y,p.x-oldX,p.z-oldZ,rush ? dt*1.5 : dt);
       u.speed = speed;
       const audible = distance < 11 && audio.playing && audio.enabled;
+      const doorAmbush = (atFireDoor || u.lunge?.fireDoor) && !u.recovery && !u.stun
+        ? fireDoorAmbush(u.stir,u.exposedAge,p,u.lunge) : null;
+      if (doorAmbush) {
+        if (u.visible) doorAmbush.target=eye;
+        doorAmbush.strikeTarget=u.lunge?.strikeTarget;
+      }
       u.doorwayBrake = doorwayBrake;
       u.shoulderPass = houseShoulder(u, units, time, active && !u.stun && !attack && speed > .32, clearNeighbor);
       const landing = u.avatar.update(dt, {
@@ -460,6 +473,7 @@ export async function createEncounter(scene, world, audio, maps) {
         shoulderPass: u.shoulderPass,
         yardLurker: u.stir < .72 && !rush,
         houseRush: rush,
+        doorAmbush,
         roomRest: houseRestPose(u.i,false,u.stir),
         residentRecovery:u.recovery,
         stirAge: u.stir,
@@ -468,9 +482,9 @@ export async function createEncounter(scene, world, audio, maps) {
         poseTime: time, breathOrigin: 0,
         speed,
         wounded: Math.max(injuries?.limp ?? 0, injuries?.load ?? 0, injuries?.arm ?? 0)>.12,
-        gaze: active ? lookAlong(u.root.rotation.y, u.target.x - p.x, u.target.z - p.z) : 0,
+        gaze: active ? lookAlong(u.root.rotation.y, u.target.x - p.x, u.target.z - p.z)*(doorAmbush?.neck ?? 1) : 0,
         noiseAge: u.noticeAge,
-        noiseSide: u.noticeSide,
+        noiseSide: doorAmbush ? 0 : u.noticeSide,
         attacking: attack,
         swipeMissed: attack && u.swipeMissed,
         attackLength:u.lunge?.duration,

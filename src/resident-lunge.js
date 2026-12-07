@@ -6,6 +6,7 @@ const smooth = (a,b,value) => {
 
 export const LUNGE_CONTACT_FROM = .46;
 export const LUNGE_CONTACT_TO = .66;
+const doorFollowThrough = .45;
 
 // A landed grab displaces the player through the normal room collision path.
 // Integrating the decaying velocity keeps a shove consistent across refresh rates.
@@ -32,18 +33,31 @@ export function lungeReach(injuries) {
   return 2.20 - .34*(injuries?.limp ?? 0) - .18*(injuries?.arm ?? 0);
 }
 
-export function startResidentLunge(yaw, injuries) {
+export function startResidentLunge(yaw, injuries, fireDoor=false) {
   const limp=injuries?.limp ?? 0;
   return {
-    yaw, phase:0, duration:1.11+.15*limp, distance:1.06-.32*limp,
+    yaw, phase:0, elapsed:0, duration:(fireDoor ? 1.01+doorFollowThrough : 1.11)+.15*limp, distance:1.06-.32*limp, fireDoor,
     resolve:null, check:false, bruised:0,
   };
 }
 
 export function advanceResidentLunge(lunge, dt) {
   const before=lunge.phase;
-  const phase=lunge.phase=Math.min(1,before+dt/lunge.duration);
-  const travel=(smooth(.27,.57,phase)-smooth(.27,.57,before))*lunge.distance*(1-.42*lunge.bruised);
+  const elapsed=lunge.elapsed=Math.min(lunge.duration,lunge.elapsed+dt);
+  let phase=elapsed/lunge.duration;
+  if (lunge.fireDoor) {
+    const drive=lunge.duration-doorFollowThrough;
+    const endOfContact=LUNGE_CONTACT_TO*drive;
+    // Keep the launch and contact sharp. Only redistribute the last third
+    // of the clip over the longer off-balance step.
+    phase=elapsed<=endOfContact ? elapsed/drive
+      : LUNGE_CONTACT_TO+(1-LUNGE_CONTACT_TO)*(elapsed-endOfContact)/(lunge.duration-endOfContact);
+  }
+  lunge.phase=elapsed>=lunge.duration ? 1 : phase;
+  // The porter is already loaded against the jamb. His rear foot lets go
+  // sooner, while the same collision-checked contact window stays in force.
+  const start=lunge.fireDoor ? .20 : .27, end=lunge.fireDoor ? .53 : .57;
+  const travel=(smooth(start,end,phase)-smooth(start,end,before))*lunge.distance*(1-.42*lunge.bruised);
   lunge.check=before<=LUNGE_CONTACT_TO && phase>=LUNGE_CONTACT_FROM;
   return travel;
 }

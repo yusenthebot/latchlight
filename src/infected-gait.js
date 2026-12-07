@@ -28,7 +28,7 @@ function anatomicalAxes(bone) {
   };
 }
 
-export function infectedGait(id, spine, head, armBones, residence = false) {
+export function infectedGait(id, spine, head, armBones, residence = false, doorNeck = null) {
   const guard = variant(id + 1, .61803398875) > .5 ? 1 : -1;
   const stoop = .075 + .14 * variant(id + 1, .41421356237);
   const roll = .035 + .11 * variant(id + 1, .75487766625);
@@ -39,9 +39,13 @@ export function infectedGait(id, spine, head, armBones, residence = false) {
   const phaseOffset = variant(id + 1, .61803398875);
   const cadence = .965 + .07 * variant(id + 1, .41421356237);
   let restoreArms = false;
+  const neckRest = new Quaternion();
+  let neckTurned = false;
   let tracking = false, priorPhase = 0, take = id % 3;
 
   function restore() {
+    if (neckTurned) doorNeck.quaternion.copy(neckRest);
+    neckTurned = false;
     if (restoreArms) for (const arm of arms) arm.bone.quaternion.copy(arm.base);
     restoreArms = false;
   }
@@ -212,6 +216,45 @@ export function infectedGait(id, spine, head, armBones, residence = false) {
     head.rotateOnAxis(skull.roll, side * .11 * load);
   }
 
+  function atFireDoor(door) {
+    const {cover, peek, phase} = door;
+    const hook=loadAndRelease(phase,.08,.30,.44,.64);
+    const rebound=door.stagger;
+    // Keep a side to the wall. The neck unwinds to the sound before the
+    // chest can square up; the free shoulder passes the jaw on the rebound.
+    spine.rotateOnAxis(torso.pitch,.40*cover+.10*hook+.31*rebound);
+    spine.rotateOnAxis(torso.roll,.27*cover-.24*hook+.39*rebound);
+    spine.rotateOnAxis(torso.twist,-.37*cover+.41*hook-.31*rebound);
+    head.rotateOnAxis(skull.roll,-.14*cover+.16*peek-.21*hook+.19*rebound);
+    head.rotateOnAxis(skull.pitch,-.20*cover-.10*peek-.17*hook+.14*rebound);
+  }
+  const eyePoint = new Vector3(), beam = new Vector3();
+  const skullFrame = new Quaternion(), correction = new Quaternion(), blend = new Quaternion();
+  const skullFront = new Vector3().crossVectors(skull.pitch,skull.twist);
+  const sight = doorNeck && (head.getObjectByName("PorterLeftEye") ?? head);
+  function turnSight(joint, target, limit, weight) {
+    sight.getWorldPosition(eyePoint);
+    eyePoint.subVectors(target,eyePoint).normalize();
+    beam.copy(skullFront).applyQuaternion(head.getWorldQuaternion(skullFrame));
+    const angle=beam.angleTo(eyePoint);
+    if (angle<.001) return;
+    correction.setFromUnitVectors(beam,eyePoint);
+    blend.identity().slerp(correction,weight*Math.min(1,limit/angle));
+    joint.parent.getWorldQuaternion(skullFrame);
+    correction.copy(skullFrame).invert().multiply(blend).multiply(skullFrame);
+    joint.quaternion.premultiply(correction);
+  }
+  function trackDoorTarget(door) {
+    if (!sight || !door.target || !door.neck) return;
+    const weight=door.neck*door.strength;
+    // Preserve the jaw's cant. Share the head turn over both cervical joints
+    // while the rear shoulder continues across underneath it on contact.
+    neckRest.copy(doorNeck.quaternion);
+    neckTurned=true;
+    turnSight(doorNeck,door.target,.49,weight*.83);
+    turnSight(head,door.target,.98,weight);
+  }
+
   // A nearby noise interrupts the step. The skull turns first, then the ribs
   // follow. Both rotations unwind as the worker pivots into its search.
   function turnToNoise(age, side, strength) {
@@ -314,5 +357,5 @@ export function infectedGait(id, spine, head, armBones, residence = false) {
     tracking = false;
     take = id % 3;
   }
-  return { phaseOffset, cadence, pose, carryWeight, takeImpact, missRecovery, checkStride, pounce, catchBalance, slipShoulder, bank, pivot, throughHatch, noticeFall, turnToNoise, riseFromCover, waitInRoom, listen, restore, footfall, reset };
+  return { phaseOffset, cadence, pose, carryWeight, takeImpact, missRecovery, checkStride, pounce, catchBalance, slipShoulder, bank, pivot, throughHatch, atFireDoor, trackDoorTarget, noticeFall, turnToNoise, riseFromCover, waitInRoom, listen, restore, footfall, reset };
 }

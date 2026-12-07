@@ -68,14 +68,14 @@ export const FURNITURE = [
 ];
 function spawn(x,z,stage,upper=false, ambush) {
   const position={x,y:upper?RISE:0,z};
-  const lookAt=ambush==="door" ? {x:1.48,z:-1.93} :
+  const lookAt=ambush==="door" ? {x:1.48,z:-2.04} :
     ambush==="stair" ? {x:3.76,z:-3.72} :
     stage===0 ? START : stage===1 ? DOOR : stage===2 ? {x:4.2,z:-3.2} : {x:1.45,z:-3.25};
   return {...position,stage,ambush,name:houseArea(position),yaw:Math.atan2(lookAt.x-x,lookAt.z-z)};
 }
 export const SPAWNS = [
   spawn(-4.36,1.93,0), spawn(-2.82,-.70,0), spawn(.80,1.70,0),
-  spawn(-2.45,-3.01,1), spawn(.26,-1.95,1,false,"door"), spawn(4.57,4.80,1),
+  spawn(-2.45,-3.01,1), spawn(.06,-2.05,1,false,"door"), spawn(4.57,4.80,1),
   spawn(-1.60,-5.78,2,true), spawn(2.35,-3.72,2,true,"stair"),
   spawn(-3.57,-1.35,3,true), spawn(1.87,1.05,3,true), spawn(-3.95,5.85,3,true),
 ];

@@ -10,6 +10,7 @@ import { fitListenerDressing } from "./listener-dressing.js";
 import { infectedGait, shoulderPassWeight } from "./infected-gait.js";
 import { fallGround } from "./fall-ground.js";
 import { residentPose } from "./resident-pose.js";
+import { fireDoorArmBarrier } from "./solo-alert.js";
 import { residentCharacter } from "./resident-character.js";
 import { applyInfectedComplexion, finishResidenceSkin } from "./infected-complexion.js";
 import { loadNightShiftWardrobe, loadYardWardrobe, fitGrinderGoggles, fitNightShiftWardrobe } from "./infected-wardrobe.js";
@@ -81,7 +82,7 @@ export async function loadInfected(withShunter = false) {
     }),
   );
 }
-const bindBounds = new WeakMap();
+const bindBounds = new WeakMap(), fireDoorBounds = new WeakMap();
 const fallDuration = 1.22;
 const swipePlantPhase = .315 / .64;
 export function makeInfected(
@@ -93,9 +94,16 @@ export function makeInfected(
   shunter = false,
   terrain = null,
   residence = false,
+  atFireDoor = false,
 ) {
   const root = new T.Group(),
     body = clone(asset.model);
+  const doorFace = body.getObjectByName("DoorPorterFace");
+  const doorPorter = residence && atFireDoor;
+  if (doorFace) {
+    const unused = doorPorter ? body.getObjectByName("Porter_face") : doorFace;
+    unused?.removeFromParent();
+  }
   const face = porterExpression(body, i);
   if (residence) finishResidenceSkin(body,asset.index);
   root.add(body);
@@ -111,10 +119,11 @@ export function makeInfected(
       m.skeleton.update();
     }
   });
-  let bounds = bindBounds.get(asset.model);
+  const boundsCache = doorPorter ? fireDoorBounds : bindBounds;
+  let bounds = boundsCache.get(asset.model);
   if (!bounds) {
     bounds = new T.Box3().setFromObject(body, true);
-    bindBounds.set(asset.model, bounds);
+    boundsCache.set(asset.model, bounds);
   }
   const scale = infectedHeight(i) / (bounds.max.y - bounds.min.y);
   body.scale.multiplyScalar(scale);
@@ -172,7 +181,7 @@ export function makeInfected(
     });
   }
   fitGrinderGoggles(asset.goggles, head, asset.index, i, caller, dressing);
-  const headwear = i === 3 ? asset.outfit : i === 4 ? asset.helmet : null;
+  const headwear = i === 3 ? asset.outfit : i === 4 && !doorPorter ? asset.helmet : null;
   if (head && headwear) {
     // Fit the headgear in model space, then keep that bind pose on the animated skull.
     root.updateMatrixWorld(true);
@@ -256,7 +265,7 @@ export function makeInfected(
   const gait = infectedGait(i, spine, head, [
     {bone:named(/^LeftArm$/, /LArmUpperarm$/), side:1},
     {bone:named(/^RightArm$/, /RArmUpperarm$/), side:-1},
-  ], residence);
+  ], residence, doorPorter ? named(/^Neck$/) : null);
   const fingers = infectedFingers(bones, asset.index);
   const eyes = infectedEyes(i, named(/HeadLEyelid$/), named(/HeadREyelid$/),
     named(/^Base_HumanLEye$/), named(/^Base_HumanHeadREye$/));
@@ -284,9 +293,14 @@ export function makeInfected(
     const sign = side === "left" ? 1 : -1;
     if (residence) {
       const leg = volumes.find(v=>v.part==="leg" && v.side===side);
-      if (leg?.end) roomHands.push({
-        side,knee:leg.end,hip:leg.bone,wrist:fore.end,chain:legContact(upper.bone,fore.bone,fore.end),
-      });
+      if (leg?.end) {
+        const prefix=fore.end.name;
+        roomHands.push({
+          side,knee:leg.end,hip:leg.bone,wrist:fore.end,chain:legContact(upper.bone,fore.bone,fore.end),
+          jamb:doorPorter ? {shoulder:upper.bone,elbow:fore.bone,chain:legContact(upper.bone,fore.bone,fore.end),
+            digits:bones.filter(b=>b.name.startsWith(prefix) && b!==fore.end)} : null,
+        });
+      }
     }
     gestureArms.push({
       joint: upper.bone, end: fore.bone, sign,
@@ -316,9 +330,47 @@ export function makeInfected(
   const armTurn = new T.Quaternion(),
     armParent = new T.Quaternion(),
     armBlend = new T.Quaternion();
+  const jambWrist=doorPorter && named(/^RightHand$/), jambFinger=doorPorter && named(/^RightHandMiddle2$/);
+  const alongJamb=new T.Vector3(1,-.22,-.09).normalize();
+  function alignJambHand(grip) {
+    if (!jambFinger) return;
+    jambWrist.getWorldPosition(armStart);
+    jambFinger.getWorldPosition(armDir).sub(armStart).normalize();
+    armTurn.setFromUnitVectors(armDir,alongJamb);
+    armBlend.identity().slerp(armTurn,grip);
+    jambWrist.parent.getWorldQuaternion(armParent);
+    armTurn.copy(armParent).invert().multiply(armBlend).multiply(armParent);
+    jambWrist.quaternion.premultiply(armTurn);
+  }
   const handTarget = new T.Vector3(), thighTarget = new T.Vector3();
+  const offHand = new T.Vector3();
+  const palm = new T.Vector3(), elbow = new T.Vector3(), shoulder = new T.Vector3(), finger = new T.Vector3();
+  function clearDoorFrame(hand) {
+    const {jamb,wrist}=hand;
+    wrist.getWorldPosition(palm);
+    jamb.elbow.getWorldPosition(elbow);
+    jamb.shoulder.getWorldPosition(shoulder);
+    const wall=fireDoorArmBarrier(shoulder,elbow,palm,root.position.y);
+    if (!wall) return;
+    // The IK preserves wrist orientation. Reserve room for the actual curled
+    // or extended knuckles, including the skin past the distal finger joints.
+    let depth=wall.edge+.052-palm.dot(wall.normal);
+    for (const digit of jamb.digits) {
+      digit.getWorldPosition(finger);
+      depth=Math.max(depth,wall.edge+.034-finger.dot(wall.normal));
+    }
+    if (depth<=0 && wall.penetration(elbow)<=0) return;
+    handTarget.copy(palm).addScaledVector(wall.normal,Math.max(0,depth));
+    jamb.chain.capture();
+    jamb.chain.pin(handTarget,1,null,wall);
+  }
+  function atJamb(target,door) {
+    return target.set(door.gripX,root.position.y+1.17+.12*door.peek,door.gripZ);
+  }
   const recoveryPose = residence && terrain ? residentPose(root,body,hips,spine,head,feet,roomHands,terrain) : null;
   const pounceArm = new T.Vector3(), pounceFeet = new Map();
+  const doorHeel = new T.Vector3(), doorLanding = new T.Vector3();
+  let lastDoorPhase = Infinity;
   let armsRaised = false;
   function aimArm(arm, direction, weight) {
     arm.base.copy(arm.joint.quaternion);
@@ -333,7 +385,7 @@ export function makeInfected(
     arm.raised = true;
     armsRaised = true;
   }
-  function posePounce(lunge) {
+  function posePounce(lunge,door) {
     const {load,launch,reach,catchStep,forward,arm:injury}=lunge;
     const lead = asset.index===0 ? "left" : "right";
     const sin=Math.sin(root.rotation.y), cos=Math.cos(root.rotation.y);
@@ -341,7 +393,9 @@ export function makeInfected(
       if (!pounceFeet.has(side)) pounceFeet.set(side,new T.Vector3());
       pounceFeet.get(side).copy(foot.capture());
     }
-    body.position.y -= .225*load+.17*launch+.25*catchStep;
+    const phase=door?.phase;
+    if (door && phase < lastDoorPhase) doorHeel.copy(pounceFeet.get("right"));
+    body.position.y -= .225*load+.17*launch+.25*catchStep+.12*(door?.stagger ?? 0);
     gait.pounce(lunge,lead==="left" ? 1 : -1);
     for (const [side,foot] of feet) {
       const front = side===lead;
@@ -356,7 +410,23 @@ export function makeInfected(
         floor=oldFloor;
       }
       const natural=point.y-oldFloor;
-      const lift=(front ? .161 : .127)*launch;
+      let lift=(front ? .161 : .127)*launch;
+      if (door) {
+        if (front) {
+          lift=.18*T.MathUtils.smoothstep(phase,.14,.34)*(1-T.MathUtils.smoothstep(phase,.38,.51));
+          if (phase>=.49 && (lastDoorPhase<.49 || phase<lastDoorPhase)) doorLanding.set(point.x+dx,0,point.z+dz);
+          if (phase>=.49) {
+            const plant=1-T.MathUtils.smoothstep(phase,.62,.83);
+            dx=T.MathUtils.lerp(dx,doorLanding.x-point.x,plant);
+            dz=T.MathUtils.lerp(dz,doorLanding.z-point.z,plant);
+          }
+        } else {
+          const toe=1-T.MathUtils.smoothstep(phase,.23,.40);
+          dx=T.MathUtils.lerp(dx,doorHeel.x-point.x,toe);
+          dz=T.MathUtils.lerp(dz,doorHeel.z-point.z,toe);
+          lift=.14*T.MathUtils.smoothstep(phase,.41,.57)*(1-T.MathUtils.smoothstep(phase,.64,.83));
+        }
+      }
       const y=floor+Math.max(.068,natural)+lift;
       foot.apply(true,dx,y-point.y,dz,false,(x,z)=>terrain.surfaceAt(x,z,root.position.y)+.078);
     }
@@ -373,6 +443,40 @@ export function makeInfected(
       pounceArm.lerp(arm.soreDir,guarded).normalize();
       const weight=Math.min(.98,reachLoad+catchLoad+.31*load+.77*fold);
       aimArm(arm,pounceArm,weight);
+    }
+    if (door) {
+      lastDoorPhase=phase;
+      // Aim for the shoulder seen at commitment. A sidestep leaves the arm
+      // reaching into empty space. The other hand tears off the jamb later.
+      for (const hand of roomHands) {
+        const leading=hand.side==="left";
+        const extension=leading
+          ? T.MathUtils.smootherstep(phase,.10,.37)*(1-T.MathUtils.smoothstep(phase,.56,.78))
+          : T.MathUtils.smootherstep(phase,.34,.59)*(1-T.MathUtils.smoothstep(phase,.68,.90));
+        const aim=door.strikeTarget;
+        if (!aim) continue;
+        const side=leading ? .13 : -.22, short=leading ? .19 : .24;
+        handTarget.set(aim.x+side*cos-short*sin,aim.y-(leading ? .29 : .44),aim.z-side*sin-short*cos);
+        let weight=extension;
+        if (!leading) {
+          const clutch=T.MathUtils.smoothstep(phase,.025,.15)*(1-T.MathUtils.smoothstep(phase,.32,.53));
+          offHand.set(root.position.x-.23*cos+.09*sin,root.position.y+1.08,root.position.z+.23*sin+.09*cos);
+          handTarget.lerp(offHand,clutch);
+          handTarget.lerp(atJamb(offHand,door),door.grip);
+          weight=Math.max(weight,clutch,door.grip);
+        }
+        if (door.stagger) {
+          const spread=leading ? .34 : -.47, ahead=leading ? .28 : .13;
+          offHand.set(root.position.x+spread*cos+ahead*sin,root.position.y+(leading ? .90 : .70),
+            root.position.z-spread*sin+ahead*cos);
+          handTarget.lerp(offHand,door.stagger);
+          weight=Math.max(weight,door.stagger*.9);
+        }
+        if (!weight) continue;
+        hand.chain.capture();
+        hand.chain.pin(handTarget,forward*weight*(1-.40*injury),null,door.insideJamb);
+        if (!leading && door.grip) alignJambHand(door.grip);
+      }
     }
   }
   const bracePose = emptyBracePose();
@@ -429,6 +533,7 @@ export function makeInfected(
     armsRaised = false;
   }
   function reset() {
+    lastDoorPhase=Infinity;
     recoveryPose?.reset();
     face?.reset();
     character?.reset();
@@ -442,7 +547,7 @@ export function makeInfected(
     swipeProgress = 0;
     settled = false;
     for (const foot of feet.values()) foot.restore();
-    for (const hand of roomHands) hand.chain.restore();
+    for (const hand of roomHands) { hand.jamb?.chain.restore(); hand.chain.restore(); }
     restPose = glarePose = 0;
     if (base) {
       spine.quaternion.copy(base[0]);
@@ -531,7 +636,6 @@ export function makeInfected(
     const regularBreath = breath.sample(state, flinch, onBreath);
     const inhale = state.listener === "search" && !state.down && !state.attacking && !flinch
       ? breathLevel(listenAge * listenerInhaleRate) : regularBreath;
-    face?.pose(state, inhale);
     ribcage.restore();
     if (!state.down) ground.standing();
     restPose = T.MathUtils.damp(
@@ -557,7 +661,7 @@ export function makeInfected(
     }
     settled = false;
     for (const foot of feet.values()) foot.restore();
-    for (const hand of roomHands) hand.chain.restore();
+    for (const hand of roomHands) { hand.jamb?.chain.restore(); hand.chain.restore(); }
     recoveryPose?.restore();
     if (base) {
       spine.quaternion.copy(base[0]);
@@ -598,6 +702,8 @@ export function makeInfected(
         a.time = elapsed * a.timeScale;
         if (elapsed > 0.12 && state.clipBlend === undefined) clips.start(key, poseTime, true);
       }
+      if (state.doorAmbush)
+        a.time=Math.max(0,state.doorAmbush.phase*a.getClip().duration-dt*a.timeScale);
     } else if (key === "walk" || key === "run")
       a.timeScale = T.MathUtils.clamp(
         ((residence ? filteredSpeed : state.speed) * gait.cadence * infectedHeight(asset.index)) /
@@ -773,7 +879,13 @@ export function makeInfected(
     let loadedKnees = false;
     const rush = state.houseRush;
     const roomRest = residence && state.roomRest;
-    if (!residentRecovery && roomRest && !state.down && !state.attacking && !groundStep && !bracing) {
+    const door = doorPorter && state.doorAmbush;
+    if (door && door.cover && !residentRecovery && !state.attacking && !groundStep && !bracing) {
+      loadedKnees = true;
+      for (const foot of feet.values()) foot.capture();
+      body.position.y -= .30*door.crouch;
+      for (const foot of feet.values()) foot.apply(true);
+    } else if (!residentRecovery && roomRest && !state.down && !state.attacking && !groundStep && !bracing) {
       const {kind, attention} = roomRest;
       const release = impact ? 1-T.MathUtils.smootherstep(hitAgeLocal,.02,.28) : 1;
       const load = roomRest.load*release;
@@ -797,7 +909,7 @@ export function makeInfected(
         hand.chain.capture();
         hand.chain.pin(handTarget,load*(bentOver && hand.side==="left" ? .78 : 1));
       }
-    } else if (!residentRecovery && rush?.windup && !state.attacking && !groundStep && !bracing) {
+    } else if (!door && !residentRecovery && rush?.windup && !state.attacking && !groundStep && !bracing) {
       const load = rush.windup * (1-flinch);
       if (state.speed < .15) {
         loadedKnees = true;
@@ -823,15 +935,24 @@ export function makeInfected(
       !(state.entrySide && state.entryAge < 1.18));
     corner.orient(gait, 1-flinch);
     if (plant) corner.pose(plant,body,gait,1-flinch);
-    if (!residentRecovery && rush && !state.attacking && !groundStep && !bracing && !flinch) {
+    if (!door && !residentRecovery && rush && !state.attacking && !groundStep && !bracing && !flinch) {
       // Lead with one shoulder through the opening, then catch the forward load.
       if (rush.drive > 0) gait.throughHatch(rush.side,.52*rush.drive,.36*rush.drive);
       if (rush.brake > 0) gait.checkStride(.86*rush.brake);
       for (const arm of gestureArms) if (arm.sign === rush.side)
         aimArm(arm,arm.guardDir,Math.max(.62*rush.drive,.76*rush.brake));
     }
+    if (door && !residentRecovery && !state.down) gait.atFireDoor(door);
     if (residence && terrain && state.residentLunge && !state.down && !residentRecovery)
-      posePounce(state.residentLunge);
+      posePounce(state.residentLunge,door);
+    else lastDoorPhase=Infinity;
+    if (door?.grip>.001 && !residentRecovery && !state.down && !state.attacking) {
+      const hand=roomHands.find(h=>h.side==="right");
+      hand.chain.capture();
+      hand.chain.pin(atJamb(handTarget,door),door.grip,null,door.insideJamb);
+      alignJambHand(door.grip);
+    }
+    if (door && !residentRecovery && !state.down) gait.trackDoorTarget(door);
     const passing = state.shoulderPass;
     // A worker may stop halfway through the brush. The host stamps the release
     // during that stop, so let an already-loaded shoulder finish over idle.
@@ -878,6 +999,8 @@ export function makeInfected(
       for (const foot of feet.values()) foot.apply(true);
     }
     const caught = recoveryPose?.pose(residentRecovery,state.down ? fallAge : Infinity);
+    if (doorPorter && !residentRecovery && !state.down && (state.attacking || !door))
+      for (const hand of roomHands) clearDoorFrame(hand);
     // Store only an unmoving, fully blended pose, after any last hit reaction.
     settled =
       !!terminal &&
@@ -890,6 +1013,7 @@ export function makeInfected(
     if (settled) settledWorld.copy(root.matrixWorld);
     flinch = Math.max(0, flinch - dt * 3.2);
     hitAgeLocal += dt;
+    face?.pose(state, inhale);
     root.updateMatrixWorld(true);
     const landing = state.down && key === "death"
       ? ground.settle(state.fallAge ?? a.time / a.timeScale, state.hydrate, fallDuration, settled)

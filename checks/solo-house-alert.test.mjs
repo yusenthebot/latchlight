@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Box3, Ray, Vector3 } from "three/webgpu";
-import { advanceHouseStage, crowdLoad, houseAmbush, houseHears, rushPose } from "../src/solo-alert.js";
-import { RISE, START, SPAWNS, WALLS, houseFloor, houseNext, moveHouse } from "../src/solo-layout.js";
+import { advanceHouseStage, crowdLoad, fireDoorAmbush, fireDoorArmBarrier, houseAmbush, houseHears, rushPose } from "../src/solo-alert.js";
+import { DOOR, RISE, START, SPAWNS, WALLS, houseFloor, houseNext, moveHouse } from "../src/solo-layout.js";
 
 test("the sleeping groups release at the fire door, stair bend, and upstairs hall", () => {
   assert.deepEqual([0,1,2,3].map(stage=>SPAWNS.filter(u=>u.stage===stage).length),[3,3,2,3]);
@@ -38,6 +38,31 @@ test("both leads wait behind masonry and have a direct path to emerge", () => {
     moveHouse(pos,cue.corner.x-pos.x,cue.corner.z-pos.z,{doorOpen:true});
     assert.ok(Math.hypot(pos.x-cue.corner.x,pos.z-cue.corner.z)<.02, kind+" has space to step");
   }
+});
+
+test("the concealed porter feels the inside wall, acquires sight before his neck turns, and releases the jamb",()=>{
+  const home=SPAWNS.find(u=>u.ambush==="door");
+  const inside=fireDoorAmbush(0,0,home);
+  assert.ok(inside.grip===1 && inside.crouch===1 && !inside.lock);
+  const wall=WALLS.find(w=>w.id==="fire-wall");
+  assert.ok(inside.gripX<DOOR.x-DOOR.w/2 && inside.gripZ<wall.z-wall.d/2-.08);
+  const edge={x:.83,z:-1.95};
+  const hidden=fireDoorAmbush(.8,0,edge);
+  const glimpse=fireDoorAmbush(.8,.09,edge);
+  assert.ok(hidden.peek>.9 && hidden.lock===0);
+  assert.ok(glimpse.lock>0 && glimpse.neck===0);
+  assert.equal(fireDoorAmbush(.9,.30,edge).neck,1);
+  assert.equal(fireDoorAmbush(.95,.36,edge,{phase:.35}).grip,0);
+  assert.equal(fireDoorAmbush(2.1,0,edge),null);
+  assert.equal(fireDoorAmbush(1.94,.3,edge,{phase:1}),null);
+});
+
+test("the first-floor fire wall cannot bend a wrist in the room above it",()=>{
+  const shoulder=new Vector3(.95,4.35,-1.62), elbow=new Vector3(.71,4.10,-1.60);
+  const wrist=new Vector3(.58,3.90,-1.64);
+  assert.equal(fireDoorArmBarrier(shoulder,elbow,wrist,RISE),null);
+  for(const joint of [shoulder,elbow,wrist]) joint.y-=RISE;
+  assert.ok(fireDoorArmBarrier(shoulder,elbow,wrist,0));
 });
 
 test("the approach loads, accelerates, and brakes when it sees the player within reach", () => {

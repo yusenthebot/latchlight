@@ -5,30 +5,83 @@ function blink(age) {
   return MathUtils.smoothstep(age, 0, .075) * (1 - MathUtils.smoothstep(age, .105, .258));
 }
 
+function porterGaze(body) {
+  if (!body.getObjectByName("DoorPorterFace")) return null;
+  const eyes=["PorterLeftEye","PorterRightEye"].map(name=>body.getObjectByName(name));
+  if (eyes.some(eye=>!eye)) return null;
+  const frame=new Quaternion(), direction=new Vector3();
+  const joints=eyes.map(eye=>{
+    const yaw=new Vector3().fromArray(eye.userData.gazeYawAxis);
+    const pitch=new Vector3().fromArray(eye.userData.gazePitchAxis);
+    return {eye, yaw, pitch, front:new Vector3().crossVectors(yaw,pitch), rest:eye.quaternion.clone()};
+  });
+  function reset() {
+    for (const joint of joints) joint.eye.quaternion.copy(joint.rest);
+  }
+  function pose(door) {
+    reset();
+    if (!door) return;
+    for (const [index,joint] of joints.entries()) {
+      const {eye, yaw, pitch, front}=joint;
+      const clear=index===0;
+      let horizontal=clear ? -.38 : .30, vertical=clear ? -.17 : .10;
+      if (door.target && door.lock) {
+        eye.getWorldPosition(direction);
+        direction.subVectors(door.target,direction).applyQuaternion(eye.getWorldQuaternion(frame).invert());
+        const x=-direction.dot(pitch), z=direction.dot(front);
+        const targetYaw=MathUtils.clamp(Math.atan2(x,z),-.64,.64);
+        const targetPitch=MathUtils.clamp(Math.atan2(direction.dot(yaw),Math.hypot(x,z)),-.39,.40);
+        const fixation=door.lock*(clear ? 1 : .13*door.neck);
+        horizontal=MathUtils.lerp(horizontal,targetYaw,fixation);
+        vertical=MathUtils.lerp(vertical,targetPitch,fixation);
+      }
+      eye.rotateOnAxis(yaw,horizontal*door.strength);
+      eye.rotateOnAxis(pitch,vertical*door.strength);
+    }
+  }
+  return {pose, reset};
+}
+
 // The porter's separate face skin records the travel in each joint's local
 // coordinates, so breath and blinking also survive LAN pose reconstruction.
 export function porterExpression(body, id) {
   const jaw = body.getObjectByName("PorterJaw");
   if (!jaw) return null;
   const lids = ["PorterLeftLid", "PorterRightLid"].map(name => body.getObjectByName(name));
+  const gaze = porterGaze(body);
   return {
     reset() {
       for (const joint of [jaw, ...lids]) joint.position.set(0, 0, 0);
+      gaze?.reset();
     },
     pose(state, inhale) {
       const swing = state.attackLength > 0 && Number.isFinite(state.attackRemaining)
         ? 1 - state.attackRemaining / state.attackLength : 0;
-      const phase = MathUtils.clamp(state.residentLunge?.phase ?? swing, 0, 1);
+      const phase = MathUtils.clamp(state.doorAmbush?.phase ?? state.residentLunge?.phase ?? swing, 0, 1);
       const gape = state.attacking ? .92 * Math.sin(Math.PI * phase) : 0;
-      const opening = state.down ? .18 : Math.max(.56 * inhale, gape);
+      const door=state.doorAmbush;
+      let opening = state.down ? .18 : Math.max(.56 * inhale, gape);
+      if (door && !state.down) {
+        const release=MathUtils.smootherstep(phase,.105,.35)*(1-MathUtils.smoothstep(phase,.49,.67));
+        const slack=MathUtils.smoothstep(phase,.59,.72)*(1-MathUtils.smoothstep(phase,.80,.96));
+        const drag=.27+.19*inhale+.14*(1-door.lock)+1.24*release+.35*slack;
+        opening=MathUtils.lerp(opening,drag,door.strength);
+      }
       jaw.position.fromArray(jaw.userData.openOffset).multiplyScalar(opening);
       const blinkPhase = ((state.poseTime ?? 0) + id * .43 + .84) % 4.36;
       for (let i = 0; i < lids.length; i++) {
         const age = blinkPhase - i * .013;
         const blinkAmount = state.attacking ? 0 : blink(age);
-        const closed = state.down ? .72 : Math.max(state.dazzled ? .64 : 0, blinkAmount);
+        let closed = state.down ? .72 : Math.max(state.dazzled ? .64 : 0, blinkAmount);
+        if (door && !state.down) {
+          // The imported lid names follow screen-left and screen-right. The
+          // porter's clear anatomical left eye lies under PorterRightLid.
+          const lid=i===0 ? .43+.15*(1-door.lock) : .37*(1-door.lock);
+          closed=MathUtils.lerp(closed,lid,door.strength);
+        }
         lids[i].position.fromArray(lids[i].userData.closeOffset).multiplyScalar(closed);
       }
+      gaze?.pose(!state.down && door);
     },
   };
 }

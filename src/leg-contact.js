@@ -21,7 +21,23 @@ export function legContact(thigh, calf, foot) {
     turn = new Quaternion(),
     orientation = new Quaternion(),
     plantOrientation = new Quaternion();
+  const vertical = new Vector3(0,1,0);
   let applied = false;
+  // Rotate the bend about the shoulder-to-wrist (or hip-to-ankle) line.
+  // This moves an elbow off a wall without stretching its pinned hand.
+  function clearBend(normal, depth, along, bend) {
+    up.copy(normal).addScaledVector(axis,-axis.dot(normal));
+    const span = up.length();
+    if (span <= .01 || depth <= 0) return;
+    up.divideScalar(span);
+    const previousDot = pole.dot(up);
+    const raised = Math.min(1,previousDot+depth/(bend*span));
+    around.copy(pole).addScaledVector(up,-previousDot);
+    if (around.lengthSq()<1e-8) around.crossVectors(axis,up);
+    around.normalize();
+    pole.copy(up).multiplyScalar(raised).addScaledVector(around,Math.sqrt(Math.max(0,1-raised*raised)));
+    desiredKnee.copy(hip).addScaledVector(axis,along).addScaledVector(pole,bend);
+  }
   function aim(joint, child, target) {
     joint.getWorldPosition(from);
     child.getWorldPosition(to).sub(from);
@@ -40,12 +56,12 @@ export function legContact(thigh, calf, foot) {
       return previous;
     },
     get orientation() { return orientation; },
-    pin(anchor, weight, kneeFloor) {
+    pin(anchor, weight, kneeFloor, bendPlane) {
       if (anchor.rotation) orientation.slerp(plantOrientation.fromArray(anchor.rotation),weight);
       this.apply(true,(anchor.x-previous.x)*weight,(anchor.y-previous.y)*weight,
-        (anchor.z-previous.z)*weight,false,kneeFloor);
+        (anchor.z-previous.z)*weight,false,kneeFloor,bendPlane);
     },
-    apply(support, dx = 0, lift = 0, dz = 0, followFloor = true, kneeFloor) {
+    apply(support, dx = 0, lift = 0, dz = 0, followFloor = true, kneeFloor, bendPlane) {
       thigh.getWorldPosition(hip);
       calf.getWorldPosition(knee);
       foot.getWorldPosition(ankle);
@@ -78,25 +94,13 @@ export function legContact(thigh, calf, foot) {
         .copy(hip)
         .addScaledVector(axis, along)
         .addScaledVector(pole,bend);
-      if (kneeFloor && bend > .001) {
-        // Raise the bend plane while retaining thigh and calf lengths. The
-        // reachable floor contact is solved around the hip-to-shoe axis.
-        up.set(0,1,0).addScaledVector(axis,-axis.y);
-        const span = up.length();
-        if (span > .01) {
-          up.divideScalar(span);
-          for (let step=0;step<2;step++) {
-            const minimum = kneeFloor(desiredKnee.x,desiredKnee.z);
-            if (desiredKnee.y >= minimum) break;
-            const previousDot = pole.dot(up);
-            const lift = Math.min(1,previousDot+(minimum-desiredKnee.y)/(bend*span));
-            around.copy(pole).addScaledVector(up,-previousDot);
-            if (around.lengthSq()<1e-8) around.crossVectors(axis,up);
-            around.normalize();
-            pole.copy(up).multiplyScalar(lift).addScaledVector(around,Math.sqrt(Math.max(0,1-lift*lift)));
-            desiredKnee.copy(hip).addScaledVector(axis,along).addScaledVector(pole,bend);
-          }
+      if (bend > .001) {
+        if (kneeFloor) for (let step=0;step<2;step++) {
+          const gap=kneeFloor(desiredKnee.x,desiredKnee.z)-desiredKnee.y;
+          if (gap<=0) break;
+          clearBend(vertical,gap,along,bend);
         }
+        if (bendPlane) clearBend(bendPlane.normal,bendPlane.penetration(desiredKnee),along,bend);
       }
       aim(thigh, calf, desiredKnee);
       aim(calf, foot, goal);

@@ -614,8 +614,8 @@
     "titleZh": "夜班门卫与 Zombie Soldier",
     "creators": "Peter_D; Lee Perry-Smith / Infinite-Realities; Morgan McGuire and Guedis Cardenas (scan conversion); Keijiro Takahashi (texture packaging); MakeHuman (Data Collection AB, Joel Palmius, Jonas Hauquier); Rob Tuytel / Poly Haven; Latchlight contributors",
     "license": "CC BY 4.0 (body), CC BY 3.0 (head scan), CC0 1.0 (eyes and fabric)",
-    "notes": "The existing body and animation clips remain. The Infinite 3D Head Scan was cropped, reduced, reshaped and fitted to the original neck. Its 4K skin and tangent detail were adapted for a fictional infected porter. New open sockets, animated lids, mouth, chipped teeth and scarf share the face skin. MakeHuman Brown supplies iris and sclera. Poly Haven Denim Fabric 02 supplies the scarf textile.",
-    "notesZh": "保留 Peter_D 身体和原动画。对 Infinite 扫描裁切、减面、改形，4K 肤色和法线重制为虚构感染者。另建眼窝、眼睑、口腔、残齿和围领，并对接原头颈骨。眼纹来自 MakeHuman Brown，围领织物来自 Poly Haven Denim Fabric 02。",
+    "notes": "The porters use the reduced Infinite 3D Head Scan on the original Peter_D body and clips. The fire-door resident has a separately sculpted, asymmetric face, fitted upper and lower teeth, and articulated cloudy and clear eyes. Its complexion combines the 4K scan with remapped areas of the Peter_D face. MakeHuman Brown supplies the iris and sclera. The facial skin, lids, mouth and Rob Tuytel’s Denim Fabric 02 collar share one material per resident.",
+    "notesZh": "门卫采用减面后的 Infinite 扫描头与 Peter_D 身体、原动画。防火门后的感染者有独立塑形的偏斜脸、上下齿列，浊眼和清眼均可转动；肤色结合 4K 扫描和重新映射的 Peter_D 脸部局部。眼纹来自 MakeHuman Brown，围领织物来自 Rob Tuytel 的 Denim Fabric 02。每个角色的眼睛、脸、口腔和围领共用一种材质。",
     "source": [
       "https://sketchfab.com/3d-models/zombie-soldier-176e930e63d144cc8f615b8dd3a8c74f",
       "https://creativecommons.org/licenses/by/4.0/",
@@ -628,7 +628,7 @@
       "https://creativecommons.org/publicdomain/zero/1.0/"
     ],
     "files": {
-      "infected/peter_d/model.glb": "bd25ec522d754d06d38ce09d60dee2cda7f2465710bcb22de07b50234524e019"
+      "infected/peter_d/model.glb": "19256536012f6e41ece0640fe25112e6ed0d893808f3ebfbcb758d3e72371fd4"
     }
   },
   {

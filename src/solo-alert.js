@@ -1,4 +1,4 @@
-import { STAIRS, RISE } from "./solo-layout.js";
+import { DOOR, STAIRS, RISE, WALLS } from "./solo-layout.js";
 
 // All residents occupy their hiding places from the first frame. A cue starts
 // their authored rise before pursuit, so a doorway never creates a visible body.
@@ -11,13 +11,62 @@ export function advanceHouseStage(stage, doorOpen, player, rise) {
 }
 
 export const houseAmbush = {
-  door: { stepAt:.22, side:1, stride:3.18, corner:{x:1.44, y:0, z:-1.94} },
+  door: { stepAt:.22, side:1, stride:3.18, corner:{x:1.44, y:0, z:-2.04} },
   stair: { stepAt:.17, side:-1, stride:3.10, corner:{x:3.77, y:RISE, z:-3.72} },
 };
 
 function smooth(from, to, value) {
   const x=Math.max(0,Math.min(1,(value-from)/(to-from)));
   return x*x*(3-2*x);
+}
+
+// The hand runs along the inside face of the masonry until it finds the jamb.
+// Sight, rather than elapsed time alone, releases the stare from that surface.
+const insideJamb = {
+  normal:{x:0,y:0,z:-1},
+  penetration(point) {
+    return point.x < DOOR.x-DOOR.w/2+.14 ? point.z-(DOOR.z-.15) : 0;
+  },
+};
+
+// Keep a continuous path from shoulder to knuckles through the opening. If
+// the shoulder is still behind a wall face, the entire arm stays on that face.
+const fireWall=WALLS.find(wall=>wall.id==="fire-wall");
+const jambEdge=fireWall.x+fireWall.w/2;
+const wallBase=fireWall.y-fireWall.h/2, wallTop=fireWall.y+fireWall.h/2;
+function armBarrier(x,z,edge) {
+  return {normal:{x,y:0,z}, edge, penetration(p){return edge+.085-(p.x*x+p.z*z);}};
+}
+const throughOpening=armBarrier(1,0,jambEdge);
+const kitchenSide=armBarrier(0,-1,-(fireWall.z-fireWall.d/2));
+const hallSide=armBarrier(0,1,fireWall.z+fireWall.d/2);
+export function fireDoorArmBarrier(shoulder,elbow,wrist,floorY) {
+  if (floorY>=wallTop || Math.min(shoulder.y,elbow.y,wrist.y)>=wallTop ||
+      Math.max(shoulder.y,elbow.y,wrist.y)<=wallBase) return null;
+  if (Math.min(shoulder.x,elbow.x,wrist.x)>jambEdge+.28 ||
+      Math.max(shoulder.z,elbow.z,wrist.z)<DOOR.z-.31 ||
+      Math.min(shoulder.z,elbow.z,wrist.z)>DOOR.z+.31) return null;
+  if (shoulder.x>jambEdge+.04 || Math.abs(shoulder.z-DOOR.z)<.095) return throughOpening;
+  return shoulder.z<DOOR.z ? kitchenSide : hallSide;
+}
+export function fireDoorAmbush(age, seen, position, lunge) {
+  const phase = lunge?.phase ?? 0;
+  const cover = lunge ? 1-smooth(.065,.30,phase) : 1-smooth(1.55,2.08,age);
+  const strength = lunge ? 1-smooth(.81,1,phase) : cover;
+  if (strength <= 0) return null;
+  const lock = smooth(.045,.17,seen);
+  const jamb = DOOR.x - DOOR.w/2;
+  const gripX = Math.min(jamb+.13,position.x+.39);
+  return {
+    phase, cover, strength, lock,
+    stagger: smooth(.52,.70,phase)*(1-smooth(.83,1,phase)),
+    crouch: cover*(.66+.34*(1-smooth(.28,.78,age))),
+    peek: smooth(.16,.66,age)*cover,
+    grip: cover*(1-smooth(jamb+.26,jamb+.55,position.x))*(1-.16*lock),
+    gripX, insideJamb,
+    gripZ: DOOR.z-.195+.075*smooth(jamb+.01,jamb+.13,gripX),
+    neck: smooth(.095,.29,seen),
+  };
 }
 
 export function houseRestPose(id, sleeping, age) {
