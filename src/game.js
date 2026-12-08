@@ -143,7 +143,8 @@ const clock = (t) =>
   String(Math.floor(t / 60)).padStart(2, "0") +
   ":" +
   String(Math.floor(t % 60)).padStart(2, "0");
-let lampOn = true, doorOpen = false, doorUnbolted = false, medTaken = false, radioHeld = false, tuning = 0;
+let lampOn = true, doorOpen = false, doorUnbolted = false, medTaken = false;
+let radioHeld = false, radioContacted = false, tuning = 0;
 let height = 0, lift = 0, grounded = true;
 let actualLean = 0, eInteracting = false, nextHUD = 0;
 let magUntil = 0, exertion = 0;
@@ -254,12 +255,17 @@ function interact(target) {
     message("伤口已包扎", "First aid applied");
   } else if (target === "radio" && trigger.state === "ready") {
     radioHeld = true;
+    radioContacted = false;
     trigger.transition("radio",weaponTime);
     aim = false;
     const radio = world.archRoot?.getObjectByName("Hero_DutyRadio");
-    const dial = radio?.localToWorld(new T.Vector3(.195, .104, -.018))
-      ?? new T.Vector3(RADIO.x + .079, RADIO.y + .913, RADIO.z - .17);
-    rig.triggerInteraction("radio", dial, () => audio.latch());
+    // m1_hero_props places the TUNE cap at Blender (.200, .180, .100).
+    const dial = point => radio?.localToWorld(point.set(.200, .100, -.180))
+      ?? point.set(-4.542395, RADIO.y + .93, 4.493731);
+    rig.triggerInteraction("radio", dial, () => {
+      radioContacted = true;
+      audio.latch();
+    });
   }
 }
 function swingDoor(action) {
@@ -350,7 +356,7 @@ function reset() {
   lampOn = true;
   height = lift = tuning = 0;
   grounded = true;
-  medTaken = radioHeld = doorUnbolted = doorOpen = audio.doorOpen = eInteracting = false;
+  medTaken = radioHeld = radioContacted = doorUnbolted = doorOpen = audio.doorOpen = eInteracting = false;
   cracked = false;
   ballastLevel = 0;
   world?.setDoor(false, true);
@@ -440,10 +446,10 @@ function useDragControls() {
 }
 function releaseRadio(toCombat = false) {
   if (!radioHeld && trigger.state !== "radio") return;
-  radioHeld = false;
+  radioHeld = radioContacted = false;
   tuning = 0;
+  rig.cancelInteraction();
   if (toCombat) {
-    rig.cancelInteraction();
     trigger.transition("ready",weaponTime);
   } else {
     trigger.transition("draw",weaponTime,.18);
@@ -480,7 +486,7 @@ function finish() {
 function equip(index) {
   if (slot === index || mode !== "play") return;
   inhibitTrigger();
-  radioHeld = false;
+  radioHeld = radioContacted = false;
   tuning = 0;
   reserve[slot] = rounds;
   slot = index;
@@ -558,7 +564,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyR" && !e.repeat) {
     if (rounds < LOADOUT[slot].capacity && ["ready","fire"].includes(trigger.state)) {
       inhibitTrigger();
-      radioHeld = false;
+      radioHeld = radioContacted = false;
       tuning = 0;
       refill = LOADOUT[slot].refill;
       trigger.transition("reload",weaponTime,refill);
@@ -1090,7 +1096,7 @@ async function run() {
           delete magHud.dataset.show;
         }
         if (radioHeld && actionTarget() !== "radio") releaseRadio();
-        const receiving = radioHeld && keys.has("KeyE");
+        const receiving = radioHeld && radioContacted && keys.has("KeyE");
         tuning = receiving ? tuning + dt : 0;
         if (now >= nextHUD) {
           nextHUD = now + 90;

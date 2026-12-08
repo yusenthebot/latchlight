@@ -17,6 +17,7 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
   const ragdolls = createRagdollWorld(world);
   const fx = createParticles(scene, maps);
   const wounds = createSoloWoundFx(scene, world);
+  units.forEach(actor => wounds.prepare(actor));
   const marks = createImpactMarks(scene, world.ruin.plaster);
   const shots = [];
   const line = new Raycaster();
@@ -121,7 +122,8 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
       const injury = director.hit(target, contact, shot.direction, rifle, event => {
         Object.assign(event, { exitPoint: clearExit ? exit : null, shot: shot.emission });
         wounds.emit(contact.point, shot.direction, contact.normal, event.part, event.dead, null,
-          { ...event, actor: target, localPoint, localNormal });
+          { ...event, actor: target, bone: contact.capsule.impulseBone ?? contact.capsule.bone,
+            exitNormal: contact.exitNormal, localPoint, localNormal });
       });
       if (audio.houseImpact) audio.houseImpact(contact.point, injury.part, injury.dead, false, injury);
       else audio.bodyImpact(contact.point, injury.dead, injury.part);

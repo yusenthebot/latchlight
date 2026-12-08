@@ -4,7 +4,8 @@ import test from "node:test";
 import * as T from "three/webgpu";
 import { adaptSensorGain, bodycamSmear, createBodycamOptics, filterBodycam } from "../src/postfx-bodycam.js";
 import { heroWoundUniforms, upgradeHeroMaterials } from "../src/character-shaders.js";
-import { createSoloBloodV2 } from "../src/solo-blood-v2.js";
+import { createHeroWoundSpots, createSoloBloodV2 } from "../src/solo-blood-v2.js";
+import { traceHeroCapsule } from "../src/solo-hero-physics.js";
 
 test("bodycam smear has a deadband and reacts to whip, sprint, and recoil", () => {
   const still = { yaw: 0, pitch: .0003, roll: 0, x: 0, y: 0, z: 0, kick: 0,
@@ -38,22 +39,29 @@ test("depth strength respects the actual rig ADS threshold and disables on pause
   assert.equal(rig.shoot, shoot);
 });
 
-test("the iris reaches 95 percent of a bright step at 0.9 s with smooth recovery", () => {
+test("the iris settles after a metered breaker ignition ramp within 0.90 s", () => {
   const start = 1.72, target = .79;
-  let gain = start;
+  let gain = start, measured = start;
   for (let frame = 0; frame < 54; frame++) {
-    const next = adaptSensorGain(gain, target, 1 / 60);
-    assert.ok(next < gain && next > target);
+    // The ballast takes 0.14 s to ignite and another 0.32 s to ramp up.
+    // Poll every three frames and make the HDR result available a frame later.
+    if (frame % 3 === 1) {
+      const lit = T.MathUtils.smoothstep((frame - 1) / 60, .14, .46);
+      measured = T.MathUtils.lerp(start, target, lit);
+    }
+    const next = adaptSensorGain(gain, measured, 1 / 60);
+    assert.ok(next <= gain && next > target);
+    assert.ok(gain - next < .12 * (start - target));
+    if (frame === 27) assert.ok(next > target + .20 * (start - target));
     gain = next;
   }
-  assert.ok(Math.abs((gain - target) / (start - target) - .05) < 1e-6);
+  assert.ok((gain - target) / (start - target) <= .05);
   assert.ok(adaptSensorGain(target, start, .90) < start - .20);
   assert.equal(adaptSensorGain(gain, target, 0), gain);
 });
 
-function woundFixture(name, z) {
+function woundFixture(name, z, geometry = new T.PlaneGeometry(2, 2, 2, 2)) {
   const actor = { root: new T.Group(), meshes: [] };
-  const geometry = new T.PlaneGeometry(2, 2, 2, 2);
   const vertices = geometry.attributes.position.count;
   geometry.setAttribute("skinIndex", new T.Uint16BufferAttribute(new Uint16Array(vertices * 4), 4));
   const weights = new Float32Array(vertices * 4);
@@ -70,6 +78,58 @@ function woundFixture(name, z) {
   upgradeHeroMaterials(actor.root);
   return { actor, mesh, bone, spots: heroWoundUniforms(mesh) };
 }
+
+test("pose-inverse projection keeps lateral and descending head entries and exits in separate slots", () => {
+  const { actor, mesh, bone, spots } = woundFixture("Hero_Skin", -.30);
+  const wounds = createHeroWoundSpots();
+  wounds.prepare(actor);
+  mesh.raycast = () => assert.fail("wounds must not raycast the animated skin");
+  actor.root.position.set(.7, 1.1, -.24);
+  bone.position.set(-.18, .23, .12);
+  bone.rotation.set(.24, -.35, .13);
+  actor.root.updateMatrixWorld(true);
+  const toWorld = rest => {
+    mesh.applyBoneTransform(0, rest);
+    return mesh.localToWorld(rest);
+  };
+  const center = toWorld(new T.Vector3());
+  const capsule = { a: center, b: center, radius: .104, part: "head" };
+  for (const direction of [new T.Vector3(1, 0, 0), new T.Vector3(0, -1, 1).normalize()]) {
+    const ray = new T.Ray(center.clone().addScaledVector(direction, -.80), direction);
+    const hit = traceHeroCapsule(ray, capsule, 2);
+    assert.ok(hit.exitPoint && hit.point.distanceTo(hit.exitPoint) > .20);
+    assert.ok(wounds.stamp(actor, hit.point, hit.normal, "head", false, bone));
+    assert.ok(wounds.stamp(actor, hit.exitPoint, hit.exitNormal, "head", true, bone));
+    const active = spots.normals.array.flatMap(({ w }, i) => w ? [i] : []);
+    assert.deepEqual(active, [0, 1]);
+    assert.equal(spots.normals.array[0].w, .94);
+    assert.equal(spots.normals.array[1].w, .82);
+    const [entry, exit] = active.map(i => {
+      const { x, y, z } = spots.centers.array[i];
+      return toWorld(new T.Vector3(x, y, z));
+    });
+    assert.ok(entry.distanceTo(hit.point) < 1e-8);
+    assert.ok(exit.distanceTo(hit.exitPoint) < 1e-8);
+    assert.ok(spots.normals.array[0].dot(spots.normals.array[1]) < 0);
+    wounds.reset();
+  }
+});
+
+test("oversized head hit capsules project onto opposite sides of the rest skin envelope", () => {
+  const { actor, mesh, bone, spots } = woundFixture("Hero_Skin", -.2, new T.SphereGeometry(.10, 16, 12));
+  bone.name = "Head";
+  actor.head = bone;
+  const wounds = createHeroWoundSpots();
+  wounds.prepare(actor);
+  const front = new T.Vector3(0, 0, 1), back = front.clone().negate();
+  const center = mesh.getWorldPosition(new T.Vector3());
+  assert.ok(wounds.stamp(actor, center.clone().addScaledVector(front, .17), front, "head", false, bone));
+  assert.ok(wounds.stamp(actor, center.clone().addScaledVector(back, .17), back, "head", true, bone));
+  assert.ok(Math.abs(spots.centers.array[0].z - .10) < .002);
+  assert.ok(Math.abs(spots.centers.array[1].z + .10) < .002);
+  assert.equal(spots.normals.array[0].w, .94);
+  assert.equal(spots.normals.array[1].w, .82);
+});
 
 test("hit events accumulate up to four rest-space wounds per actor and Replay wipes every pool", () => {
   const scene = new T.Scene();

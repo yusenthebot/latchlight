@@ -543,7 +543,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false, 
     if (aspect!==camera.aspect || Math.abs(fov-camera.fov)>.002) {
       camera.aspect=aspect; camera.fov=fov; camera.updateProjectionMatrix();
     }
-    if (gesture && worldEye) arms[weapon].pose(gesture, worldEye);
+    if (gesture && worldEye && arms[weapon].pose(gesture, worldEye)) interactions.confirmRadioContact();
   }
   function refill(duration) {
     interactions?.cancel(true);

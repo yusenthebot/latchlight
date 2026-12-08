@@ -50,12 +50,12 @@ export function createExposureMeter(renderer, worldTexture) {
   material.fragmentNode = vec4(average, hot, 0, 1);
   const quad = new QuadMesh(material);
   let next = 0, pending = false, unavailable = false, disposed = false;
-  let desired, samples = 0, lastSample;
+  let desired, samples = 0, lastSample, fastUntil = 0;
 
   return {
     sample(now) {
       if (pending || unavailable || disposed || now < next) return;
-      next = now + 125;
+      next = now + (now < fastUntil ? 45 : 125);
       const previous = renderer.getRenderTarget();
       const face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
       try {
@@ -67,8 +67,10 @@ export function createExposureMeter(renderer, worldTexture) {
       pending = true;
       renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height).then(pixels => {
         if (!disposed) {
-          desired = exposureTarget(pixels);
-          if (desired !== undefined) {
+          const measured = exposureTarget(pixels);
+          if (measured !== undefined) {
+            if (desired !== undefined && Math.abs(measured - desired) > .11) fastUntil = Math.max(fastUntil, now + 240);
+            desired = measured;
             samples++;
             lastSample = now;
           }
@@ -79,6 +81,10 @@ export function createExposureMeter(renderer, worldTexture) {
         pending = false;
         if (disposed) target.dispose();
       });
+    },
+    powerChanged(now) {
+      next = now;
+      fastUntil = now + 900;
     },
     desired(now, baseline) {
       return lastSample !== undefined && now - lastSample < 800 ? desired : baseline;

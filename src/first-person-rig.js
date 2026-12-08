@@ -41,8 +41,10 @@ export function createSupportArm(root, sidearm = false) {
   const forearm = root.getObjectByName(sidearm ? "Forearm_L_04" : "Forearm_L");
   const wrist = root.getObjectByName(sidearm ? "Hand_L_016" : "Hand_L");
   const fingers = [];
+  let indexTip;
   wrist.traverse(bone => {
-    const match = /^Bone_L\.(\d+)(?:_\d+)?$/.exec(bone.name);
+    if (/^Bone_L\.?011(?:_\d+)?_end(?:_\d+)?$/.test(bone.name)) indexTip = bone;
+    const match = /^Bone_L\.?(\d+)(?:_\d+)?$/.exec(bone.name);
     const joint = Number(match?.[1]);
     if (joint > 0) fingers.push({ bone, joint });
   });
@@ -52,6 +54,7 @@ export function createSupportArm(root, sidearm = false) {
   let modified = false;
   const shoulder = new Vector3(), elbow = new Vector3(), grip = new Vector3();
   const target = new Vector3(), bend = new Vector3(), reach = new Vector3();
+  const control = new Vector3(), tip = new Vector3();
   const reachRay = new Vector3(), wristOffset = new Vector3(), reachCenter = new Vector3();
   const shoulderShift = new Vector3();
   const nextElbow = new Vector3(), direction = new Vector3(), desired = new Vector3(), lowerDirection = new Vector3();
@@ -89,6 +92,7 @@ export function createSupportArm(root, sidearm = false) {
     forearm.getWorldPosition(elbow);
     wrist.getWorldPosition(grip);
     const { kind, weight, stroke } = gesture;
+    const radio = kind === "radio";
     const finish = handPoses[kind];
     dorsal.fromArray(finish.dorsal);
     fingertip.fromArray(finish.fingers);
@@ -106,23 +110,45 @@ export function createSupportArm(root, sidearm = false) {
       Math.min(-.018, -.205 - shoulder.z)).multiplyScalar(weight);
     shoulder.add(shoulderShift);
     elbow.add(shoulderShift);
-    upper.parent.worldToLocal(upper.position.copy(shoulder));
-
     wristOffset.copy(fingertip).multiplyScalar(-finish.wrist).addScaledVector(dorsal, .027);
     if (kind === "door") wristOffset.z -= .06 * stroke;
     if (kind === "breaker") wristOffset.y -= .054;
-    // At the far edge of the use radius stay on the same sightline to the
-    // control, while keeping wrist and elbow within the animated arm's reach.
-    reachRay.copy(target).normalize();
-    reachCenter.copy(shoulder).sub(wristOffset);
     const maxReach = (upperLength + foreLength) * .993;
-    const alongRay = reachCenter.dot(reachRay);
-    const toEdge = maxReach ** 2 - reachCenter.lengthSq() + alongRay ** 2;
-    const maxDepth = alongRay + Math.sqrt(Math.max(0, toEdge));
-    if (maxDepth > 0 && target.lengthSq() > maxDepth ** 2) target.copy(reachRay).multiplyScalar(maxDepth);
+    control.copy(target);
+    if (radio && indexTip) {
+      // Pose the hand first, then solve the wrist from the index pad.
+      // The hand control has its own parent, independent of the sleeve bones.
+      wrist.parent.getWorldQuaternion(parentRotation).invert();
+      wrist.quaternion.slerp(localRotation.copy(wristRotation).premultiply(parentRotation), weight);
+      curlFingers(finish, weight);
+      indexTip.getWorldPosition(tip);
+      wristOffset.subVectors(grip, tip);
+    } else if (!radio) {
+      // Stay on the fixture's sightline at the edge of its reach.
+      reachRay.copy(target).normalize();
+      reachCenter.copy(shoulder).sub(wristOffset);
+      const alongRay = reachCenter.dot(reachRay);
+      const toEdge = maxReach ** 2 - reachCenter.lengthSq() + alongRay ** 2;
+      const maxDepth = alongRay + Math.sqrt(Math.max(0, toEdge));
+      if (maxDepth > 0 && target.lengthSq() > maxDepth ** 2) target.copy(reachRay).multiplyScalar(maxDepth);
+    }
     target.add(wristOffset);
     target.lerp(grip, 1 - weight);
     target.y -= .053 * Math.sin(Math.PI * weight);
+
+    if (radio) {
+      // Follow the hand with the shoulder as the operator leans over the desk.
+      // The upper and lower arm retain their animated lengths.
+      reach.subVectors(target, shoulder);
+      const excess = reach.length() - maxReach;
+      if (excess > 0) {
+        reach.setLength(excess);
+        shoulder.add(reach);
+        elbow.add(reach);
+        shoulderShift.add(reach);
+      }
+    }
+    upper.parent.worldToLocal(upper.position.copy(shoulder));
 
     reach.subVectors(target, shoulder);
     const distance = MathUtils.clamp(reach.length(), Math.abs(upperLength - foreLength) + .001,
@@ -142,8 +168,16 @@ export function createSupportArm(root, sidearm = false) {
     rotateLimb(forearm, lowerDirection, desired.subVectors(target, nextElbow));
 
     wrist.parent.worldToLocal(wrist.position.copy(target));
-    wrist.parent.getWorldQuaternion(parentRotation).invert();
-    wrist.quaternion.slerp(wristRotation.premultiply(parentRotation), weight);
+    if (!radio || !indexTip) {
+      wrist.parent.getWorldQuaternion(parentRotation).invert();
+      wrist.quaternion.slerp(wristRotation.premultiply(parentRotation), weight);
+      curlFingers(finish, weight);
+    }
+    if (radio && indexTip) return indexTip.getWorldPosition(tip).distanceToSquared(control) < .035 ** 2;
+    return false;
+  }
+
+  function curlFingers(finish, weight) {
     for (const { bone, joint } of fingers) {
       if (joint <= 20 && joint % 4 === 0) continue;
       // Relax the distal segments into a push, or curl around the breaker/dial.

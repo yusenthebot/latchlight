@@ -151,9 +151,9 @@ export const heroWoundSlotCount = 4;
 const woundUniforms = new WeakMap();
 export const heroWoundUniforms = mesh => woundUniforms.get(mesh);
 
-function addWounds(material, spots) {
-  // Capture the unskinned vertex attribute. The hit triangles are mapped back
-  // to this space once, so the wound sticks through animation and ragdoll.
+function addWounds(material, spots, hair = false) {
+  // The struck bone maps the contacts into this unskinned position attribute
+  // so the wounds follow the character through animation and ragdoll.
   const rest = positionGeometry.toVarying("v_woundRestPosition");
   const wound = Fn(() => {
     const mask = float(0).toVar();
@@ -164,16 +164,30 @@ function addWounds(material, spots) {
         const depth = delta.dot(normal.xyz).toVar();
         const edge = delta.x.mul(13).add(delta.y.mul(7)).sin()
           .mul(delta.z.mul(16).sub(delta.y.mul(9)).sin()).mul(.11).add(.96);
-        const shape = delta.dot(delta).add(depth.mul(depth).mul(7)).sqrt().mul(edge);
+        const shape = delta.dot(delta).add(depth.mul(depth).mul(hair ? .35 : 2)).sqrt().mul(edge);
         mask.assign(mask.max(shape.smoothstep(.19, 1).oneMinus().mul(normal.w)));
       }
     });
     return mask;
   })().toVar();
   const base = vec4(material.colorNode ?? materialColor);
-  const wet = base.rgb.mul(vec3(.48, .16, .18)).add(vec3(.016, .00038, .00064));
+  const wet = base.rgb.mul(vec3(.48, .16, .18)).add(vec3(hair ? .052 : .016, .00038, .00064));
   material.colorNode = vec4(mix(base.rgb, wet, wound), base.a);
   material.roughnessNode = mix(material.roughnessNode ?? materialRoughness, .12, wound);
+}
+
+const woundedHair = new WeakSet();
+
+export function linkHeroHairWounds(meshes, headSkin, spots) {
+  for (const mesh of meshes) {
+    // The hair and opaque hair cap cover the scalp in the shared bind space.
+    if (!mesh.bindMatrix.equals(headSkin.bindMatrix)) continue;
+    for (const material of [mesh.material].flat()) {
+      if (!/_Hair(?:_Cap)?$/i.test(material.name) || woundedHair.has(material)) continue;
+      addWounds(material, spots, true);
+      woundedHair.add(material);
+    }
+  }
 }
 
 const upgrades = [

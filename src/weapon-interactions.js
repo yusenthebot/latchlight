@@ -3,7 +3,7 @@ import { MathUtils, Vector3 } from "three/webgpu";
 const gestures = {
   breaker: { duration: .55, contact: .17, release: .33 },
   door: { duration: .42, contact: .13, release: .23 },
-  radio: { duration: .65, contact: .23, release: .46 },
+  radio: { duration: Infinity, contact: .19, release: .46 },
 };
 
 export function createWeaponInteractions() {
@@ -36,17 +36,20 @@ export function createWeaponInteractions() {
       if (!action) return null;
       elapsed += dt;
       const { duration, contact: touch, release } = gestures[action.kind];
-      if (elapsed >= touch) contact();
+      if (elapsed >= touch && action.kind !== "radio") contact();
       if (elapsed >= duration) {
         cancel();
         return null;
       }
       action.weight = elapsed < touch
         ? MathUtils.smoothstep(elapsed, 0, touch)
-        : 1 - MathUtils.smoothstep(elapsed, release, duration);
+        : action.kind === "radio" ? 1 : 1 - MathUtils.smoothstep(elapsed, release, duration);
       action.stroke = MathUtils.smoothstep(elapsed, touch, release) * action.direction;
       action.point = typeof action.target === "function" ? action.target(point) : action.target;
       return action;
+    },
+    confirmRadioContact() {
+      if (action?.kind === "radio" && elapsed >= gestures.radio.contact) contact();
     },
     cancel,
     reset: cancel,

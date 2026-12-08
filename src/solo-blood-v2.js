@@ -1,5 +1,5 @@
 import * as T from "three/webgpu";
-import { heroClothMaterial, heroSkinMaterial, heroWoundSlotCount, heroWoundUniforms } from "./character-shaders.js";
+import { heroSkinMaterial, heroWoundSlotCount, heroWoundUniforms, linkHeroHairWounds } from "./character-shaders.js";
 import { sprayMistMap } from "./solo-blood-art.js";
 import { createBloodMarks } from "./solo-blood-marks.js";
 
@@ -13,42 +13,112 @@ export function woundScale(part, downed) {
   return mass * (downed ? 1.12 : 1);
 }
 
+// Build a rest-space head envelope from the skin controlled by the head bone.
+// The hit capsule is deliberately wider than the visible head, so its contacts
+// are mapped radially onto this envelope before the shader shades the skin.
+function headEnvelope(geometry, headIndex) {
+  const { position, skinIndex, skinWeight } = geometry.attributes;
+  const bounds = new T.Box3(), point = new T.Vector3();
+  if (!skinIndex || !skinWeight) return null;
+  for (let i = 0; i < position.count; i++) {
+    let influence = 0;
+    for (let j = 0; j < 4; j++) {
+      if (skinIndex.getComponent(i, j) === headIndex) influence += skinWeight.getComponent(i, j);
+    }
+    if (influence >= .5) bounds.expandByPoint(point.fromBufferAttribute(position, i));
+  }
+  if (bounds.isEmpty()) return null;
+  // The head bone also weights the base of the neck, which sits under the
+  // collar. Fit the envelope to the exposed skull above that transition.
+  bounds.min.y += (bounds.max.y - bounds.min.y) * .15;
+  const radius = bounds.getSize(new T.Vector3()).multiplyScalar(.5);
+  if (Math.min(radius.x, radius.y, radius.z) <= .001) return null;
+  return { center: bounds.getCenter(new T.Vector3()), radius };
+}
+
 export function createHeroWoundSpots() {
   const states = new Map();
-  const ray = new T.Raycaster(), intersections = [];
-  const center = new T.Vector3(), normal = new T.Vector3(), scale = new T.Vector3();
+  const bindings = new WeakMap();
+  const center = new T.Vector3(), normal = new T.Vector3(), candidate = new T.Vector3(), bonePosition = new T.Vector3();
+  const projected = new T.Matrix4(), toRest = new T.Matrix4(), inverse = new T.Matrix4();
+  const worldToBone = new T.Matrix4(), normalMatrix = new T.Matrix3();
 
-  function stamp(actor, point, outward, part, exit = false) {
-    const meshes = actor?.meshes;
-    if (!meshes || !outward.lengthSq()) return null;
-    ray.ray.origin.copy(point).addScaledVector(outward, .23);
-    ray.ray.direction.copy(outward).negate();
-    ray.near = .015;
-    ray.far = .53;
-    intersections.length = 0;
-    const hit = ray.intersectObjects(meshes, false, intersections).find(({ object, face, barycoord }) => {
-      if (!face || !barycoord || !heroWoundUniforms(object)) return false;
-      const material = Array.isArray(object.material) ? object.material[face.materialIndex] : object.material;
-      return heroSkinMaterial.test(material.name) || heroClothMaterial.test(material.name);
-    });
-    if (!hit) return null;
-    const { object, face: { a, b, c }, barycoord } = hit;
-    const { position, normal: restNormal } = object.geometry.attributes;
-    T.Triangle.getInterpolatedAttribute(position, a, b, c, barycoord, center);
-    T.Triangle.getInterpolatedAttribute(restNormal, a, b, c, barycoord, normal).normalize();
-    const uniforms = heroWoundUniforms(object);
+  function prepare(actor) {
+    if (bindings.has(actor)) return bindings.get(actor);
+    const byBone = new Map();
+    for (const mesh of actor.meshes ?? (actor.isSkinnedMesh ? [actor] : [])) {
+      const uniforms = heroWoundUniforms(mesh);
+      if (!uniforms || !mesh.skeleton) continue;
+      const skin = [mesh.material].flat().some(material => heroSkinMaterial.test(material.name));
+      const inverseBind = mesh.bindMatrix.clone().invert();
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      const bounds = mesh.geometry.boundingBox;
+      mesh.skeleton.bones.forEach((bone, index) => {
+        const restFromBone = inverseBind.clone().multiply(mesh.skeleton.boneInverses[index].clone().invert());
+        const head = skin && /head$/i.test(bone.name) ? headEnvelope(mesh.geometry, index) : null;
+        if (!byBone.has(bone)) byBone.set(bone, []);
+        byBone.get(bone).push({ mesh, uniforms, bounds, restFromBone, head });
+      });
+    }
+    const head = byBone.get(actor.head)?.find(receiver => receiver.head);
+    if (head) linkHeroHairWounds(actor.meshes, head.mesh, head.uniforms);
+    bindings.set(actor, byBone);
+    return byBone;
+  }
+
+  function stamp(actor, point, outward, part, exit = false, bone) {
+    if (!actor || !outward.lengthSq()) return false;
+    const byBone = prepare(actor);
+    if (!byBone.has(bone)) {
+      // Fixture and compatibility callers can omit the struck bone.
+      let distance = Infinity;
+      for (const joint of byBone.keys()) {
+        const nearby = bonePosition.setFromMatrixPosition(joint.matrixWorld).distanceToSquared(point);
+        if (nearby >= distance) continue;
+        bone = joint;
+        distance = nearby;
+      }
+    }
+    const receivers = byBone.get(bone);
+    if (!receivers) return false;
+    worldToBone.copy(bone.matrixWorld).invert();
+    let receiver, distance = Infinity;
+    for (const item of receivers) {
+      // Invert the bind-matrix skinning chain for the struck bone. For an
+      // attached skeleton, the mesh world transform and bind inverse cancel.
+      const { mesh, restFromBone } = item;
+      projected.multiplyMatrices(restFromBone, worldToBone);
+      if (mesh.bindMode !== T.AttachedBindMode) {
+        projected.multiply(inverse.copy(mesh.bindMatrixInverse).invert());
+        projected.multiply(inverse.copy(mesh.matrixWorld).invert());
+      }
+      candidate.copy(point).applyMatrix4(projected);
+      const gap = item.bounds.distanceToPoint(candidate) + (part === "head" && !item.head ? .15 : 0);
+      if (gap >= distance) continue;
+      receiver = item;
+      distance = gap;
+      center.copy(candidate);
+      toRest.copy(projected);
+    }
+    if (!receiver) return false;
+    const { uniforms, head } = receiver;
+    if (part === "head" && head) {
+      candidate.copy(center).sub(head.center).divide(head.radius);
+      if (candidate.lengthSq() > 1e-8) center.copy(candidate.normalize().multiply(head.radius).add(head.center));
+    }
+    normal.copy(outward).applyNormalMatrix(normalMatrix.getNormalMatrix(toRest));
     const size = part === "head" ? .066 : part === "torso" || part === "chest" ? .115 : .079;
-    const inverseRadius = object.getWorldScale(scale).length() / (Math.sqrt(3) * size * (exit ? 1.18 : 1));
+    const inverseRadius = 1 / (toRest.getMaxScaleOnAxis() * size * (exit ? 1.18 : 1));
     let state = states.get(actor);
     if (!state) {
       state = { next: 0, slots: Array(heroWoundSlotCount).fill(null) };
       states.set(actor, state);
     }
-    const nearby = state.slots.findIndex((receiver, i) => receiver === uniforms &&
+    const nearby = state.slots.findIndex((slot, i) => slot?.uniforms === uniforms && slot.exit === exit &&
       center.distanceToSquared(uniforms.centers.array[i]) * inverseRadius ** 2 < .24 ** 2 &&
       normal.dot(uniforms.normals.array[i]) > .65);
     const slot = nearby >= 0 ? nearby : state.next++ % heroWoundSlotCount;
-    const previous = state.slots[slot];
+    const previous = state.slots[slot]?.uniforms;
     if (previous && previous !== uniforms) {
       previous.centers.array[slot].set(0, 0, 0, 0);
       previous.normals.array[slot].set(0, 0, 0, 0);
@@ -58,13 +128,13 @@ export function createHeroWoundSpots() {
     uniforms.centers.array[slot].set(center.x, center.y, center.z, inverseRadius);
     uniforms.normals.array[slot].set(normal.x, normal.y, normal.z, weight);
     uniforms.enabled.value = 1;
-    state.slots[slot] = uniforms;
-    return hit.point;
+    state.slots[slot] = { uniforms, exit };
+    return true;
   }
 
   function reset() {
     for (const { slots } of states.values()) {
-      for (const spot of new Set(slots)) {
+      for (const spot of new Set(slots.map(slot => slot?.uniforms))) {
         if (!spot) continue;
         spot.enabled.value = 0;
         for (const center of spot.centers.array) center.set(0, 0, 0, 0);
@@ -73,7 +143,7 @@ export function createHeroWoundSpots() {
     }
     states.clear();
   }
-  return { stamp, reset };
+  return { prepare, stamp, reset };
 }
 
 // The receiver owns its material and the choice of actor-local or bone-local
@@ -253,7 +323,7 @@ export function createSoloBloodV2(scene, world, random = Math.random) {
   const ray = new T.Raycaster(), contacts = [];
   const facing = new T.Vector3(), travel = new T.Vector3(), start = new T.Vector3();
   const localPoint = new T.Vector3(), localNormal = new T.Vector3(), inverse = new T.Matrix4();
-  const reverse = new T.Vector3(), normalMatrix = new T.Matrix3();
+  const normalMatrix = new T.Matrix3();
   function surfaceAt(point, direction, range) {
     ray.set(point,direction);
     ray.near = .002;
@@ -262,30 +332,15 @@ export function createSoloBloodV2(scene, world, random = Math.random) {
     return ray.intersectObjects(world.nearbyWalls?.(ray) ?? world.colliders,false,contacts)[0];
   }
   const droplets = createBallisticDrops(scene, random, surfaceAt, marks);
-  // Round 2 only supplies an entry triangle. Confirm an opposing surface
-  // with a reverse cast through the same receiver, bounded by nearby cover.
-  function legacyExit(point, direction, skin, part) {
-    if (!skin?.isSkinnedMesh) return null;
-    const limit = part === "torso" ? .58 : .34;
-    const wall = surfaceAt(point,direction,limit);
-    const reach = (wall?.distance ?? limit)-.003;
-    if (reach < .045) return null;
-    ray.set(start.copy(point).addScaledVector(direction,reach),reverse.copy(direction).negate());
-    ray.near = 0;
-    ray.far = reach-.035;
-    contacts.length = 0;
-    const exit = ray.intersectObject(skin,false,contacts)[0];
-    return exit?.point ?? null;
-  }
   function emit(point, incoming, surfaceNormal, part, downed, surface, injury) {
     travel.copy(incoming).normalize();
     facing.copy(travel).negate();
     if (surfaceNormal?.dot(facing) > .1) facing.lerp(surfaceNormal,.38).normalize();
     const scale = woundScale(part,downed);
     const actor = injury?.actor ?? surface?.object;
-    const entry = spots.stamp(actor, point, facing, part);
-    mist.emit(entry ?? point, facing, scale);
-    droplets.emit(entry ?? point, facing, scale);
+    const entry = spots.stamp(actor, point, surfaceNormal ?? facing, part, false, injury?.bone);
+    mist.emit(point, facing, scale);
+    droplets.emit(point, facing, scale);
     if (!entry && surface?.object && surfaceNormal && !injury?.actor) {
       inverse.copy(surface.object.matrixWorld).invert();
       localPoint.copy(point).applyMatrix4(inverse);
@@ -294,12 +349,12 @@ export function createSoloBloodV2(scene, world, random = Math.random) {
     } else if (!entry && injury?.localPoint && injury?.localNormal) {
       applyActorBloodSoak(actor,injury.localPoint,injury.localNormal);
     }
-    let exit = injury?.exitPoint ?? legacyExit(point,travel,surface?.object,part);
+    const exit = injury?.exitPoint;
     if (!exit) return;
     const thickness = start.subVectors(exit,point).dot(travel);
     if (thickness <= .004) return;
-    if (injury?.exitPoint && surfaceAt(point,travel,thickness-.003)) return;
-    exit = spots.stamp(actor, exit, travel, part, true) ?? exit;
+    if (surfaceAt(point,travel,thickness-.003)) return;
+    spots.stamp(actor, exit, injury.exitNormal ?? travel, part, true, injury.bone);
     mist.emit(exit, travel, .77*scale, true);
     const hit = surfaceAt(start.copy(exit).addScaledVector(travel,.005),travel,downed ? 2.8 : 1.85);
     if (hit?.face) {
@@ -345,7 +400,7 @@ export function createSoloBloodV2(scene, world, random = Math.random) {
     floor.userData.surface = "stone";
     floor.position.copy(point).addScaledVector(up,-.36);
     floor.updateMatrixWorld(true);
-    for (const [surface,direction] of [[wall,reverse.set(0,0,-1)],[floor,down]]) {
+    for (const [surface,direction] of [[wall,facing.set(0,0,-1)],[floor,down]]) {
       ray.set(point,direction); ray.near = 0; ray.far = 1;
       const hit = ray.intersectObject(surface)[0];
       if (hit?.face) marks.add(hit,.28,0,.10,"spray",direction);
@@ -358,5 +413,5 @@ export function createSoloBloodV2(scene, world, random = Math.random) {
   }
   scene.userData.warmBlood = warm;
   scene.userData.resetBlood = reset;
-  return { emit, settle, update, reset, warm };
+  return { prepare: spots.prepare, emit, settle, update, reset, warm };
 }

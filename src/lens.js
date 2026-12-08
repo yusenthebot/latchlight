@@ -127,6 +127,7 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
   }));
   const render = pipeline.render.bind(pipeline), dispose = pipeline.dispose.bind(pipeline);
   let last, meterFrame = false, yaw = camera.rotation.y, pitch = camera.rotation.x;
+  let powered = options.readPowerState?.();
   pipeline.render = () => {
     const now = performance.now();
     const active = document.body.dataset.mode === "play";
@@ -144,7 +145,14 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
     iso.value = sensorIsoForGain(gain.value);
     scatter?.update();
     exterior?.update?.();
-    if (options.readPowerState) options.levelGI?.setPowerState(options.readPowerState(), dt);
+    if (options.readPowerState) {
+      const power = options.readPowerState();
+      if (power !== powered) {
+        powered = power;
+        meter.powerChanged(now);
+      }
+      options.levelGI?.setPowerState(power, dt);
+    }
     render();
     if (meterFrame && active && !flashFrame && shotExposure.value > .97) meter.sample(now);
     meterFrame = false;

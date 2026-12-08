@@ -145,6 +145,18 @@ try {
     assert(source.includes(anchor));
     await route.fulfill({response,body:source.replace(anchor,anchor+"\n  window.activeWeaponGesture = () => action?.kind ?? null;")});
   });
+  if(m3Audit) await page.route("**/src/solo-blood-v2.js",async route=>{
+    const response=await route.fetch(), source=await response.text();
+    const anchor="  return { prepare, stamp, reset };";
+    assert(source.includes(anchor));
+    await route.fulfill({response,body:source.replace(anchor,`  return { prepare, reset, stamp(...args) {
+    const start = performance.now();
+    const result = stamp(...args);
+    const duration = performance.now() - start;
+    if (result) (window.m3WoundTimings ??= []).push(duration);
+    return result;
+  } };`)});
+  });
   if(process.env.LATCHLIGHT_HOUSE_CHECK_SCALE)await page.route("**/src/lens.js",async r=>{
     const res=await r.fetch(),src=await res.text(),anchor="  return { seed, exposure, shotExposure, pipeline,";
     assert.ok(src.includes(anchor));
@@ -188,6 +200,8 @@ try {
         const total=sorted.reduce((ms,frame)=>ms+frame.ms,0);
         return {reached:upperReached,samples:sorted.length,meanFps:total?1000*sorted.length/total:null,
           p95Ms:sorted[Math.ceil(sorted.length*.95)-1]?.ms,
+          missedSlots:sorted.reduce((slots,frame)=>slots+Math.max(0,Math.round(frame.ms*60/1000)-1),0),
+          threeSlotHitches:sorted.filter(frame=>Math.round(frame.ms*60/1000)>=3).length,
           worst:sorted.at(-1)};
       };
       window.routeFrameSummary=()=>{
@@ -613,7 +627,10 @@ try {
             reaction+=dt;
             if(reaction>.18){
               const range=Math.hypot(threat.root.position.x-player.x, threat.root.position.z-player.z);
-              keepDistance=range<1.15;
+              // Once the timed climb ends, keep the test driver out of the
+              // landing corner if the resident survives the first exchange.
+              const protectRoute=${m3Audit} && upperReached;
+              keepDistance=range<(protectRoute?1.45:1.15);
               const region=threat.spec.role==="hero_downstairs"?"Head":"Chest";
               const volume=threat.volumes.find(v=>v.region===region);
               rig.projectShot(camera,driveMuzzle,driveBore);
@@ -628,7 +645,7 @@ try {
               look=cantReach ? bearing : yaw+T.MathUtils.clamp(horizontal,-.45,.45);
               tiltTarget=T.MathUtils.clamp(pitch+vertical,-1.30,1.30);
               canAim=clearFrom(driveMuzzle,p) && !cantReach;
-              trapped=keepDistance && cantReach;
+              trapped=keepDistance && (cantReach || protectRoute && !canAim);
               if(!rounds&&!refill){finger(false);keyEvent("keydown","KeyR");keyEvent("keyup","KeyR");}
               if(doorOpen && !contactsFromLunges && baitId===undefined){
                 baitId=threat.id;baitExpires=elapsed+1.8;
@@ -636,7 +653,7 @@ try {
               const wait=${Boolean(film)} && !contactsFromLunges && threat.id===baitId && elapsed<baitExpires;
               if(canAim && reaction>.21 && Math.abs(horizontal)<.078 && Math.abs(vertical)<.074 &&
                 elapsed>=nextPull && !refill && !wait) {
-                setAuto(doorOpen && range<1.4 && !stairDone);
+                setAuto(doorOpen && range<1.4 && (!stairDone || protectRoute));
                 wantsFire=true;
                 holdTo=trigger.automatic?elapsed+.29:0;
                 nextPull=elapsed+(trigger.automatic?.43:.34);
@@ -688,6 +705,7 @@ try {
       window.readM3ReplayState=()=>({
         gesture:window.activeWeaponGesture(),
         radioHeld,
+        radioContacted,
         wounds:combat.units.map(actor=>actor.meshes.reduce((count,mesh)=>{
           const wound=heroWoundUniforms(mesh);
           return count+(wound?.enabled.value ? wound.normals.array.filter(slot=>slot.w>0).length : 0);
@@ -1006,6 +1024,14 @@ try {
     assert.ok(frames.fps>=60,JSON.stringify(frames));
   }
   assert.ok(upperFrames.reached && upperFrames.samples>0);
+  if(m3Audit) {
+    const projection=await page.evaluate(()=>window.m3WoundTimings);
+    assert(projection?.length>0);
+    assert(Math.max(...projection)<.5,JSON.stringify(projection));
+    console.log("m3-wound-projection-ms",JSON.stringify({max:Math.max(...projection),samples:projection}));
+    assert.equal(upperFrames.threeSlotHitches,0,JSON.stringify(upperFrames));
+    assert(upperFrames.worst.ms<=1000/30+.2,JSON.stringify(upperFrames));
+  }
   if(upperFrameLimit)assert.ok(upperFrames.worst.ms<upperFrameLimit,
     "Upper-floor frame budget exceeded: "+JSON.stringify(upperFrames.worst));
   const blood=await page.evaluate(()=>impactSurfaces());
@@ -1058,7 +1084,7 @@ try {
   assert.ok(await page.evaluate(()=>cleanQuarters()));
   if(m3Audit){
     const replay=await page.evaluate(()=>readM3ReplayState());
-    assert.deepEqual(replay,{gesture:null,radioHeld:false,wounds:[0,0],ragdolls:0,decals:0,particles:0});
+    assert.deepEqual(replay,{gesture:null,radioHeld:false,radioContacted:false,wounds:[0,0],ragdolls:0,decals:0,particles:0});
     console.log("m3-replay",JSON.stringify({before:preReplay,after:replay}));
   }
   if (audioReport) {

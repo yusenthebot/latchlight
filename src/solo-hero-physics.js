@@ -44,10 +44,15 @@ export function traceHeroCapsule(ray, capsule, limit) {
   }
   if (!Number.isFinite(nearest) || nearest > limit) return null;
   const point = ray.at(nearest, new Vector3());
-  const axial = length2 ? clamp(offset.subVectors(point, a).dot(along) / length2, 0, 1) : 0;
-  const normal = point.clone().sub(center.copy(a).addScaledVector(along, axial)).normalize();
-  const exitPoint = farthest - nearest > .004 ? ray.at(farthest, new Vector3()) : null;
-  return { capsule, point, normal, exitPoint, distance: nearest, directness: clamp(-normal.dot(ray.direction), 0, 1) };
+  function surfaceNormal(at) {
+    const axial = length2 ? clamp(offset.subVectors(at, a).dot(along) / length2, 0, 1) : 0;
+    return at.clone().sub(center.copy(a).addScaledVector(along, axial)).normalize();
+  }
+  const normal = surfaceNormal(point);
+  const thickness = capsule.part === "head" ? .08 : capsule.part === "torso" ? .14 : .035;
+  const exitPoint = farthest - nearest >= thickness ? ray.at(farthest, new Vector3()) : null;
+  return { capsule, point, normal, exitPoint, exitNormal: exitPoint && surfaceNormal(exitPoint),
+    distance: nearest, directness: clamp(-normal.dot(ray.direction), 0, 1) };
 }
 
 export function newHeroTrauma() {

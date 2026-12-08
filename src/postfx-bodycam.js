@@ -9,8 +9,9 @@ export function adsDepthStrength(ads) {
 }
 
 export function adaptSensorGain(current, target, dt) {
-  // Reach 95% of a bright step in 0.90 seconds. Opening the iris is slower.
-  const rate = target < current ? Math.log(20) / .90 : 1.55;
+  // Reserve part of the live reaction for ballast ignition and asynchronous
+  // metering. Opening the iris in low light remains slower.
+  const rate = target < current ? Math.log(20) / .32 : 1.55;
   return current + (target - current) * -Math.expm1(-rate * Math.max(0, dt));
 }
 

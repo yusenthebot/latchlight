@@ -100,7 +100,7 @@ test("ADS centers both landmarks without changing the captured bore's sight zero
 });
 
 test("each environmental interaction reaches contact exactly once and returns to grip", () => {
-  for (const [kind, duration, contact] of [["breaker", .55, .17], ["door", .42, .13], ["radio", .65, .23]]) {
+  for (const [kind, duration, contact] of [["breaker", .55, .17], ["door", .42, .13]]) {
     const actions = createWeaponInteractions();
     const target = new Vector3(1, 2, 3);
     let commits = 0;
@@ -116,6 +116,23 @@ test("each environmental interaction reaches contact exactly once and returns to
     assert.equal(actions.active, null);
     assert.equal(commits, 1);
   }
+});
+
+test("radio tuning waits for IK contact and keeps its grasp until released", () => {
+  const actions = createWeaponInteractions();
+  let contacts = 0;
+  actions.trigger("radio", new Vector3(), () => contacts++);
+  actions.advance(.17);
+  actions.confirmRadioContact();
+  assert.equal(contacts, 0);
+  actions.advance(.03);
+  assert.equal(contacts, 0);
+  actions.confirmRadioContact();
+  assert.equal(contacts, 1);
+  assert.equal(actions.advance(1.3).weight, 1);
+  actions.confirmRadioContact();
+  assert.equal(contacts, 1);
+  assert.equal(actions.advance(0, true), null);
 });
 
 test("combat releases the support arm immediately and Replay drops queued changes", () => {
