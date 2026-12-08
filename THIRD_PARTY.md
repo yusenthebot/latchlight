@@ -33,6 +33,31 @@ The porter’s scarf and work clothes use Rob Tuytel’s CC0 Denim Fabric and De
 
 The evacuation plan and inspection-lamp note use ambientCG’s *Paper 001*, combined with original English artwork. This CC0 material is listed by its creator as an approximation. 英文疏散图及巡检交班条采用 ambientCG 的 Paper 001 纸张材质，结合项目原创排字和痕迹。[Paper 001](https://ambientcg.com/view?id=Paper001) · [ambientCG license](https://docs.ambientcg.com/license/)
 
+## Night Quarters field recordings / 夜班宿舍实录拟音
+
+These edits use Freesound high-quality previews released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The two impulse responses retain their measured early reflections. 游戏内拟音由实录编辑制作，两段空间脉冲响应保留实测早期反射。
+
+- `puddle-a.wav`, `puddle-b.wav` · patchytherat / Freesound. [Puddle footsteps](https://freesound.org/people/patchytherat/sounds/531566/)
+- `metal-step-a.wav`, `metal-step-b.wav`, `metal-step-c.wav` · IENBA / Freesound. [Footsteps on Metal](https://freesound.org/people/IENBA/sounds/698697/)
+- `glass-crunch.wav` · Soup_UnderScore / Freesound. [Heavy Boots Crushing Glass on Tiled Floor SFX](https://freesound.org/people/Soup_UnderScore/sounds/708023/)
+- `door-latch.wav` · timonunderwater / Freesound. [School Door With Metal Latch Inside](https://freesound.org/people/timonunderwater/sounds/532788/)
+- `door-rattle.wav` · kyles / Freesound. [Door Wood Metal Latch Grab Unlock Rattle](https://freesound.org/people/kyles/sounds/452603/)
+- `door-creak.wav` · LampEight / Freesound. [Door Close Heavy Metal Glass Slow Creak Seal Theatre](https://freesound.org/people/LampEight/sounds/402459/)
+- `door-slam.wav` · kyles / Freesound. [Door Metal Big Heavy Close Kinda Slam Thud Echo Offmic](https://freesound.org/people/kyles/sounds/406197/)
+- `cloth-a.wav`, `cloth-b.wav` · zazz.sound.design / Freesound. [Cloth Rustle 2](https://freesound.org/people/zazz.sound.design/sounds/435290/)
+- `cloth-c.wav` · zazz.sound.design / Freesound. [Cloth Rustle 1](https://freesound.org/people/zazz.sound.design/sounds/435291/)
+- `breath-calm.wav` · ShaneF91 / Freesound. [Heavy Breathing 1](https://freesound.org/people/ShaneF91/sounds/386573/)
+- `breath-panic.wav` · perspektywa_tn / Freesound. [Heavy Breathing Female](https://freesound.org/people/perspektywa_tn/sounds/844097/)
+- `ballast-starter.wav` · EverydaySounds / Freesound. [Faulty Fluorescent Light Starter & Hum](https://freesound.org/people/EverydaySounds/sounds/125064/)
+- `ballast-hum.wav` · kyles / Freesound. [Neon Tube Fluorescent Light Hum CU2](https://freesound.org/people/kyles/sounds/454098/)
+- `ceiling-thud.wav` · Osvoldon / Freesound. [Big Structure Collision Heard From Inside](https://freesound.org/people/Osvoldon/sounds/653294/)
+- `metal-drag.wav` · kyles / Freesound. [Crowbar Metal Drag on Concrete Scrape](https://freesound.org/people/kyles/sounds/452587/)
+- `cart-roll.wav` · AcousticEel / Freesound. [Rolling Metal Cart/Table](https://freesound.org/people/AcousticEel/sounds/877756/)
+- `cart-squeak.wav` · reconsider59 / Freesound. [Noisy Rolling Metal Cart on Rubber Wheels](https://freesound.org/people/reconsider59/sounds/397994/)
+- `cardboard-drop.wav` · VSokorelos / Freesound. [Cardboard Box Drop](https://freesound.org/people/VSokorelos/sounds/346169/)
+- `corridor-ir.wav` · LewisEmmott5 / Freesound. [Small Corridor IR](https://freesound.org/people/LewisEmmott5/sounds/732030/)
+- `stair-ir.wav` · djericmark / Freesound. [GARAGE 0.78s CORRIDOR-STAIRS IR REVERB](https://freesound.org/people/djericmark/sounds/732132/)
+
 ## Fonts / 字体
 
 Barlow Semi Condensed Semibold by Jeremy Tribby and the Barlow Project Authors is distributed unchanged under SIL OFL 1.1. It appears in the interface and on original facility signs. 界面及设施标牌采用 Jeremy Tribby 与 Barlow 项目作者的原版字体，随游戏附上完整许可。[Font and authors](https://github.com/google/fonts/tree/main/ofl/barlowsemicondensed) · [SIL Open Font License](assets/type/OFL.txt)

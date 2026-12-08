@@ -1,3 +1,53 @@
+import { isFootstep } from "./interaction-bus.js";
+
+const clip = name => "cc0-foley/" + name;
+const take = (name, level, cutoff, pitch = 1) => [clip(name + ".wav"), level, pitch, cutoff, 0];
+const clothing = [take("cloth-a", .20, 6900), take("cloth-b", .20, 6900), take("cloth-c", .20, 6900)];
+const recordedFeet = {
+  wet: [take("puddle-a", .57, 9100), take("puddle-b", .57, 9100)],
+  metal: [take("metal-step-a", .44, 9700), take("metal-step-b", .44, 9700), take("metal-step-c", .44, 9700)],
+  debris: [take("glass-crunch", .46, 8700), take("glass-crunch", .43, 7600, .94)],
+};
+const recordedContacts = {
+  "door-latch": take("door-latch", .53, 7800),
+  "door-creak": take("door-creak", .37, 6100),
+  "door-rattle": take("door-rattle", .31, 3900),
+  "door-shudder": take("door-rattle", .45, 6200, .95),
+  "door-slam": take("door-slam", .79, 7800),
+  "cart-roll": take("cart-roll", .40, 5600),
+  "cart-squeak": take("cart-squeak", .35, 6400),
+  "cart-scrape": take("metal-drag", .56, 6900),
+  "ballast-arc": take("ballast-starter", .37, 8700),
+  "ceiling-thud": take("ceiling-thud", .60, 720),
+  "ceiling-drag": take("metal-drag", .48, 1200),
+  "lamp-sway": take("door-rattle", .17, 6600, 1.12),
+};
+const clutter = {
+  metal: take("metal-step-b", .45, 7700, 1.11),
+  glass: take("glass-crunch", .48, 9000, 1.08),
+  cardboard: take("cardboard-drop", .53, 4800),
+  wood: ["impact_wood_medium_001.ogg", .44, 1, 4600, 0],
+  debris: take("glass-crunch", .36, 5400, .89),
+};
+export const recordedRoomFiles = {
+  corridor: clip("corridor-ir.wav"),
+  stairwell: clip("stair-ir.wav"),
+};
+export const recordedHum = clip("ballast-hum.wav");
+export const recordedBreath = {
+  calm: clip("breath-calm.wav"),
+  panic: clip("breath-panic.wav"),
+};
+export const recordedCloth = clothing[0][0];
+export const recordedFiles = [...new Set([
+  ...Object.values(recordedFeet).flat().map(([name]) => name),
+  ...Object.values(recordedContacts).map(([name]) => name),
+  ...clothing.map(([name]) => name),
+  ...Object.values(recordedRoomFiles),
+  ...Object.values(recordedBreath),
+  recordedHum, clutter.cardboard[0],
+])];
+
 const foley = {
   concrete: ["footstep_concrete_000.ogg", "footstep_concrete_001.ogg", "footstep_concrete_002.ogg"],
   tile: ["StoneL1.ogg", "StoneR2.ogg", "StoneL3.ogg", "StoneR1.ogg"],
@@ -39,25 +89,43 @@ const mechanical = {
     ["footstep_concrete_002.ogg", .32, .84, 3900, .049]],
 };
 
-export function indoorContactTakes({ id, surface, type, intensity, local }, mix) {
+export function indoorContactTakes({ id, surface, type, intensity, local }, mix, available = () => true) {
   const variant = id * 0.61803398875 % 1;
   const jitter = (variant - .5) * .12;
+  const choose = bank => {
+    const files = bank?.filter(([name]) => available(name));
+    return files?.[Math.floor(variant * files.length)];
+  };
   let takes;
-  if (type === "footstep") {
-    const [level, cutoff, pitch] = sole[surface], bank = foley[surface];
-    takes = [[bank[Math.floor(variant * bank.length)], level, pitch, cutoff, 0],
+  if (isFootstep(type)) {
+    const material = type === "puddle-step" ? "wet" : type === "metal-step" ? "metal" :
+      type === "debris-crunch" ? "debris" : surface;
+    const recorded = choose(recordedFeet[material]);
+    const [level, cutoff, pitch] = sole[material] ?? sole.tile, bank = foley[material] ?? foley.tile;
+    takes = recorded ? [recorded] : [[bank[Math.floor(variant * bank.length)], level, pitch, cutoff, 0],
       ["impact_soft_medium_001.ogg", .15 + .13 * intensity, .78, 920, .009]];
-    if (local && intensity > .72) takes.push([cloth[id % cloth.length], .10, .94, 3650, .026]);
+    if (local && intensity > .72) {
+      const swish = choose(clothing);
+      takes.push(swish ? [swish[0], .10, 1, 6800, .026] : [cloth[id % cloth.length], .10, .94, 3650, .026]);
+    }
   } else if (type === "gear-rustle" || type === "wall-brush") {
-    takes = [[cloth[id % cloth.length], type === "gear-rustle" ? .16 : .22, 1, 4850, 0]];
+    takes = [choose(clothing) ?? [cloth[id % cloth.length], type === "gear-rustle" ? .16 : .22, 1, 4850, 0]];
+  } else if (type === "clutter-bounce") {
+    const track = clutter[surface] ?? clutter.debris;
+    takes = available(track[0]) ? [track] : [[surface === "metal" ? "impact_metal_medium_001.ogg" :
+      "impact_soft_medium_001.ogg", .42, 1, 4800, 0]];
   } else {
-    takes = mechanical[type] ?? [];
+    const track = recordedContacts[type];
+    const fallback = { "door-shudder": "door-rattle", "cart-roll": "cart-squeak",
+      "lamp-sway": "door-rattle", "ceiling-drag": "pipe-creak", "ceiling-thud": "infected-stumble" };
+    takes = track && available(track[0]) ? [track] : mechanical[fallback[type] ?? type] ?? [];
   }
-  if (mix.occludedBy === "slab" && (type === "footstep" || type === "infected-stumble")) {
-    takes = [...takes, ["impact_soft_heavy_000.ogg", .49, .84, 250, .008],
+  if (mix.occludedBy === "slab" && (isFootstep(type) || type === "infected-stumble")) {
+    takes = [...takes, [available(clip("ceiling-thud.wav")) ? clip("ceiling-thud.wav") :
+      "impact_soft_heavy_000.ogg", .49, .92, 250, .008, 0, .65],
       ["yard-chain.wav", .16, .91, 1700, .035, .105, .17, true]];
   }
   return takes.map(([name, level, pitch, cutoff, delay, offset, duration, radiated]) =>
     ({ name, level: level * intensity, pitch: pitch + jitter, cutoff: cutoff * (1 + jitter),
-      delay, offset, duration, radiated }));
+      delay, offset, duration, radiated, close: clothing.some(([file]) => name === file) || name.startsWith("house-weave-") }));
 }

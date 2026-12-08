@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { indoorContactTakes } from "../src/acoustics-foley.js";
+import { indoorContactTakes, recordedFiles, recordedRoomFiles } from "../src/acoustics-foley.js";
+import { existsSync } from "node:fs";
 import { createIndoorReturns, indoorImpulse } from "../src/acoustics-impulse.js";
 import { orientListener, spatialPath } from "../src/acoustics-playback.js";
 import { FieldAudio } from "../src/audio.js";
@@ -30,6 +31,25 @@ test("the real fire-door aperture transmits a continuous shut, ajar and open pro
     const b = houseSoundRoute(ear, room, i / 100);
     assert(b.gain > a.gain && b.cutoff > a.cutoff);
     assert(b.gain - a.gain < .012 && b.cutoff / a.cutoff < 1.06);
+  }
+});
+
+test("physics and surface contacts select shipped recordings with per-clip fallback", () => {
+  assert(recordedFiles.every(name => existsSync(new URL("../assets/audio/" + name, import.meta.url))));
+  assert.deepEqual(Object.keys(recordedRoomFiles), ["corridor", "stairwell"]);
+  const contacts = [
+    ["puddle-step", "wet"], ["metal-step", "metal"], ["debris-crunch", "debris"],
+    ["door-latch", "metal"], ["door-creak", "metal"], ["door-shudder", "metal"],
+    ["door-slam", "metal"], ["cart-roll", "metal"], ["cart-scrape", "metal"],
+    ["cart-squeak", "metal"], ["clutter-bounce", "cardboard"], ["lamp-sway", "metal"],
+    ["ballast-arc", "metal"], ["ceiling-thud", "concrete"], ["ceiling-drag", "metal"],
+  ];
+  for (const [type, surface] of contacts) {
+    const event = { id: 2, type, surface, intensity: 1 };
+    const [recorded] = indoorContactTakes(event, {});
+    assert(recordedFiles.includes(recorded.name), type);
+    const fallback = indoorContactTakes(event, {}, name => !name.startsWith("cc0-foley/"));
+    assert(fallback.length && fallback.every(take => !take.name.startsWith("cc0-foley/")), type);
   }
 });
 

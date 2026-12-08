@@ -4,7 +4,7 @@ import * as T from "three/webgpu";
 import { createElectrical } from "./electrical.js";
 import { floorAt } from "./route.js";
 
-import { fracturePane, paneCoverage, paneUV, pieceAt } from "./pane-fracture.js";
+import { fracturePane, paneCoverage, paneUV, pieceAt, shardLandingTime } from "./pane-fracture.js";
 
 function drawPane(pane) {
   const { texture, pieces, missing } = pane;
@@ -206,11 +206,80 @@ export function createWreckage(scene, groundAt = floorAt) {
   function placeShard({ mesh, age, origin, direction, spin }) {
     // All panes are outside the west windows. A fragment comes to rest on the floor below.
     const floor = groundAt(origin.x, origin.z, origin.y) + 0.009;
-    const landing = (Math.sqrt(0.25 ** 2 + 18.4 * Math.max(0, origin.y-floor)) - 0.25) / 9.2;
+    const landing = shardLandingTime(origin.y - floor);
     const t = Math.min(age, landing);
     mesh.position.set(origin.x + direction * 0.42 * t, origin.y - 0.25*t - 4.6*t*t, origin.z);
     if (age >= landing) mesh.rotation.set(-Math.PI/2, 0, spin*t*0.65);
     else mesh.rotation.set(0, Math.PI/2 + spin*t, spin*t*0.65);
+  }
+  function glassUnderfoot(point) {
+    return looseGlass.some(({ mesh, age, origin }) =>
+      age >= shardLandingTime(origin.y - mesh.position.y) &&
+      Math.abs(point.y - mesh.position.y) < .16 &&
+      Math.hypot(point.x - mesh.position.x, point.z - mesh.position.z) < .32);
+  }
+  function doorDust(point, intensity, eventId) {
+    if (intensity < .27) return;
+    debris(vec(point.x, point.y, point.z), vec(0, -.32, 0), "plaster", intensity * .62, eventId);
+  }
+  // Small interactive dressing for the existing records room and fire vestibule.
+  // The scanned chair, toolbox and cartons are bound where their models are mounted.
+  function dressPhysics(physics) {
+    const steel = new T.MeshStandardMaterial({ color: 0x585b52, metalness: .58, roughness: .7, side: T.DoubleSide });
+    const paper = new T.MeshStandardMaterial({ color: 0xa69975, roughness: .85 });
+    const rubber = new T.MeshStandardMaterial({ color: 0x20201c, roughness: .86 });
+    const amber = new T.MeshStandardMaterial({ color: 0x534123, metalness: .12, roughness: .29 });
+    const mesh = (geometry, material, y) => {
+      const part = new T.Mesh(geometry, material);
+      part.position.y = y;
+      part.castShadow = part.receiveShadow = true;
+      part.layers.enable(1);
+      return part;
+    };
+    function prop(name, surface, mass, [x, z], pieces, angle = 0) {
+      const root = new T.Group();
+      root.name = name;
+      root.position.set(x, .005, z);
+      root.rotation.y = angle;
+      for (const part of pieces) {
+        part.userData.surface = surface === "cardboard" ? "wood" : surface === "glass" ? "glass" : surface;
+        root.add(part);
+      }
+      scene.add(root);
+      physics.bindClutter(root, { material: surface, mass });
+    }
+    const clip = mesh(new T.BoxGeometry(.07, .015, .029), steel, .017);
+    clip.position.z = -.146;
+    prop("Dropped records clipboard", "wood", .44, [-1.39, 1.14], [
+      mesh(new T.BoxGeometry(.235, .013, .334), rubber, .008),
+      mesh(new T.BoxGeometry(.218, .003, .291), paper, .016),
+      clip,
+    ], -.57);
+    prop("Empty steel waste bin", "metal", 2.2, [-3.36, 1.74], [
+      mesh(new T.CylinderGeometry(.14, .113, .31, 22, 1, true), steel, .16),
+      mesh(new T.CylinderGeometry(.114, .114, .012, 22), rubber, .017),
+      mesh(new T.TorusGeometry(.138, .007, 6, 22).rotateX(-Math.PI / 2), steel, .316),
+    ]);
+    const can = mesh(new T.CylinderGeometry(.034, .034, .107, 18).rotateZ(Math.PI / 2), steel, .034);
+    prop("Discarded drink can", "metal", .15, [1.34, 2.32], [can], .28);
+    const bottleGeometry = new T.LatheGeometry([
+      [0, 0], [.032, 0], [.037, .012], [.037, .163], [.017, .195], [.015, .221], [.019, .224], [.019, .231],
+    ].map(([x, y]) => new T.Vector2(x, y)), 18).rotateZ(Math.PI / 2);
+    const bottle = mesh(bottleGeometry, amber, .038);
+    bottle.position.x = .115;
+    prop("Discarded glass bottle", "glass", .38, [-.43, -2.47], [bottle], -.29);
+    for (const [i, x, z] of [[0, -.58, -2.63], [1, .12, -2.8], [2, 2.68, 2.39]]) {
+      const chunk = fragmentGeometry().scale(.15, .092, .12);
+      prop("Loose plaster " + i, "debris", .34, [x, z], [mesh(chunk, paper, .034)], .48 + i);
+    }
+    const cable = new T.Group();
+    cable.name = "Loose return-pipe cable";
+    cable.position.set(-.39, 2.71, -.05);
+    const curve = new T.CatmullRomCurve3([[0, 0, 0], [-.04, -.14, .04], [.04, -.34, .035],
+      [.11, -.57, -.01], [.125, -.63, -.045]].map(p => new T.Vector3(...p)));
+    cable.add(mesh(new T.TubeGeometry(curve, 16, .009, 6), rubber, 0));
+    scene.add(cable);
+    physics.bindFixture(cable, { length: .61 });
   }
   function updateShards(dt, time) {
     for (let i = looseGlass.length - 1; i >= 0; i--) {
@@ -578,8 +647,11 @@ export function createWreckage(scene, groundAt = floorAt) {
       electric.trace(start, end, audio, age, contacts);
     },
     dress,
+    dressPhysics,
     update,
     debris,
+    doorDust,
+    glassUnderfoot,
     reset,
     eject(p, right) {
       const v = right.clone().multiplyScalar(1.1 + Math.random() * 0.55);

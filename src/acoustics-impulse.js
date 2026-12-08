@@ -32,13 +32,37 @@ export function indoorImpulse(ctx, zone) {
   return buffer;
 }
 
-export function createIndoorReturns(ctx, input, output) {
+// Preserve the measured timing at the device rate and match the wet energy of
+// the existing returns. The direct attack is already in the HRTF path.
+export function measuredIndoorImpulse(ctx, recording) {
+  const ratio = recording.sampleRate / ctx.sampleRate;
+  const length = Math.round(recording.length / ratio);
+  const result = ctx.createBuffer(recording.numberOfChannels, length, ctx.sampleRate);
+  let energy = 0;
+  for (let channel = 0; channel < recording.numberOfChannels; channel++) {
+    const raw = recording.getChannelData(channel), out = result.getChannelData(channel);
+    for (let i = 0; i < out.length; i++) {
+      const at = i * ratio, a = Math.floor(at), left = raw[a] ?? 0, right = raw[a + 1] ?? 0;
+      // Suppress the straight-path impulse while retaining nearby slap reflections.
+      out[i] = (left + (at - a) * (right - left)) * Math.min(1, i / (.011 * ctx.sampleRate));
+      energy += out[i] ** 2;
+    }
+  }
+  const gain = .36 / Math.sqrt(Math.max(energy / recording.numberOfChannels, .0001));
+  for (let channel = 0; channel < recording.numberOfChannels; channel++) {
+    const out = result.getChannelData(channel);
+    for (let i = 0; i < out.length; i++) out[i] *= gain;
+  }
+  return result;
+}
+
+export function createIndoorReturns(ctx, input, output, recordings = {}) {
   return Object.fromEntries(Object.entries(PROFILES).map(([zone, { send }]) => {
     const control = ctx.createGain(), convolver = ctx.createConvolver();
     control.gain.value = 0;
     convolver.normalize = false;
-    convolver.buffer = indoorImpulse(ctx, zone);
+    convolver.buffer = recordings[zone] ? measuredIndoorImpulse(ctx, recordings[zone]) : indoorImpulse(ctx, zone);
     input.connect(control).connect(convolver).connect(output);
-    return [zone, { control, send }];
+    return [zone, { control, send, convolver }];
   }));
 }

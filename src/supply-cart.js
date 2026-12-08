@@ -1,11 +1,21 @@
 import * as T from "three/webgpu";
 import { STORES_CART } from "./annex.js";
 import { PACK } from "./chapter.js";
+import { CORRIDOR_CART, FURNITURE } from "./solo-layout.js";
 
 // The cart's middle shelf is 0.773 m high in the source scan, scaled to a 1.32 m cart.
 const shelfY = (0.773 - 0.00232) * STORES_CART.height / 1.37738;
 const restingX = 0.44;
 const railHeight = 0.108;
+
+// The solo cart's shelf dressing is authored in world coordinates. Attach it
+// before binding the cart so its existing shelf pose follows the rigid body.
+export function bindUtilityCart(physics, root, ...cargo) {
+  for (const item of cargo) root.attach(item);
+  // The layout's static solver and minimap keep references to this box.
+  const obstacle = FURNITURE.find(body => body.id === CORRIDOR_CART.id);
+  return physics.bindCart(root, CORRIDOR_CART, obstacle);
+}
 
 function claimSlip(id, issued) {
   const paper = document.createElement("canvas");
