@@ -1,7 +1,8 @@
 import * as T from "three/webgpu";
 import { seededRandom } from "./seeded-random.js";
 
-const tileSize=160, cells=4;
+const tileSize=512, cells=4;
+let decals, mist;
 const saturate=n=>Math.max(0,Math.min(1,n));
 
 function field(seed){
@@ -24,6 +25,7 @@ function dataMap(bytes,width,height){
 // Each tile stores arrival time, pigment density, surface wetness and coverage.
 // A spray, a landing drop, a pool and a gravity run each have their own row.
 export function bloodAtlas(){
+  if (decals) return decals;
   const width=tileSize*cells, bytes=new Uint8Array(width*width*4);
   for(let row=0;row<cells;row++)for(let col=0;col<cells;col++){
     const random=seededRandom(8971+row*4969+col*673), grain=field(121+col*43+row*29);
@@ -87,7 +89,7 @@ export function bloodAtlas(){
       }
     }
   }
-  return dataMap(bytes,width,width);
+  return decals = dataMap(bytes,width,width);
 }
 
 export function bodyFilmMap(){
@@ -110,6 +112,7 @@ export function bodyFilmMap(){
 }
 
 export function sprayMistMap(){
+  if (mist) return mist;
   const size=128,bytes=new Uint8Array(size*size*4),noise=field(2931);
   for(let j=0;j<size;j++)for(let i=0;i<size;i++){
     const x=(i+.5)*2/size-1,y=(j+.5)*2/size-1;
@@ -117,7 +120,7 @@ export function sprayMistMap(){
     const bend=y-.12*Math.sin(x*4.5)-.19*(large-.5);
     const dist=(x/.86)**2+(bend/(.48+.15*x))**2;
     const a=saturate(1-dist)*saturate((large*.60+fine*.40-.34)*2.4);
-    bytes.set([255,243,235,Math.round(255*a**1.20)],(j*size+i)*4);
+    bytes.set([255,255,255,Math.round(255*a**1.20)],(j*size+i)*4);
   }
-  return dataMap(bytes,size,size);
+  return mist = dataMap(bytes,size,size);
 }

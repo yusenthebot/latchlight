@@ -22,56 +22,50 @@ export function leanClearance() {
   };
 }
 
+// Sample the actual animated barrel envelope before retention translation.
 export function weaponClearance() {
-  const cast = new Raycaster();
-  const contacts = [], right = new Vector3(), relative = new Vector3();
-  let time = 0, compression = 0, target = 0;
-  function advance(dt, position, direction, colliders, nearby, units, rifle = true) {
-    time -= dt;
-    if (time <= 0) {
-      time = .034;
-      const reach = rifle ? .97 : .72;
-      cast.near = .015;
-      cast.far = reach;
-      cast.ray.direction.copy(direction);
-      right.set(-direction.z, 0, direction.x).normalize();
-      // Sweep the receiver's lateral envelope. A jamb can catch a shoulder
-      // or handguard before it crosses the aiming line.
-      for (const side of [.10, -.075, .26]) {
-        cast.ray.origin.copy(position).addScaledVector(right, side);
-        cast.ray.origin.y -= side < 0 ? .13 : .24;
-        contacts.length = 0;
-        cast.intersectObjects(nearby?.(cast) ?? colliders, false, contacts);
-        if (contacts.length) cast.far = contacts[0].distance;
-      }
-      if (cast.far > .76 && right.lengthSq() > .5) {
-        // A waist-high cart still crowds the elbows while the muzzle can
-        // see over it. Look along the floor plane so a downward aim does
-        // not count the floor itself as an obstruction.
-        const upperContact = cast.far;
-        cast.far = .76;
-        cast.ray.direction.set(right.z, 0, -right.x);
-        cast.ray.origin.copy(position).addScaledVector(right, .12);
-        cast.ray.origin.y -= .74;
-        contacts.length = 0;
-        cast.intersectObjects(nearby?.(cast) ?? colliders, false, contacts);
-        cast.far = contacts[0]?.distance ?? upperContact;
-      }
-      let load = Math.max(0, Math.min(1, (reach-cast.far)/(reach-.23)));
-      for (const unit of units ?? []) {
-        if (!unit.hp || unit.sleeping) continue;
-        const p = unit.root.position;
-        if (Math.abs(position.y-1.4-p.y) > .7) continue;
-        relative.set(p.x-position.x, 0, p.z-position.z);
-        if (relative.dot(direction) < .04 || Math.abs(relative.dot(right)) > .38) continue;
-        load = Math.max(load, Math.max(0, Math.min(1, (.82-relative.length())/.31)));
-      }
-      target = load*load*(3-2*load);
+  const cast = new Raycaster(), contacts = [];
+  const right = new Vector3(), up = new Vector3();
+  const offsets = [[0,0],[.038,0],[-.038,0],[0,.032],[0,-.032]];
+  let compression = 0, blocked = false;
+  function advance(dt, breech, muzzle, colliders, nearby) {
+    cast.ray.direction.subVectors(muzzle,breech);
+    const length = cast.ray.direction.length();
+    if (length < .001) return compression;
+    const direction = cast.ray.direction.multiplyScalar(1/length);
+    right.set(-direction.z,0,direction.x).normalize();
+    up.crossVectors(right,direction);
+    const margin = blocked ? .075 : .025;
+    let penetration = 0;
+    for (const [x,y] of offsets) {
+      cast.ray.origin.copy(breech).addScaledVector(right,x).addScaledVector(up,y);
+      cast.near = 0;
+      cast.far = length + margin;
+      contacts.length = 0;
+      cast.intersectObjects(nearby?.(cast) ?? colliders, false, contacts);
+      if (contacts.length) penetration = Math.max(penetration, length + margin - contacts[0].distance);
     }
-    compression += (target-compression)*(-Math.expm1(-dt*(target>compression ? 24 : 8)));
+    blocked = penetration > 0;
+    const target = Math.min(1, penetration/.36);
+    compression += (target-compression)*(-Math.expm1(-dt*(target>compression ? 24 : 9)));
     return compression;
   }
-  return { advance, reset() { time=compression=target=0; } };
+  return { advance, reset() { compression=0; blocked=false; } };
+}
+
+// If a barrel crosses cover, use its axial entry point. A surface just
+// ahead of the muzzle also belongs here, before the projectile near plane.
+export function muzzleContactQuery() {
+  const cast = new Raycaster(), contacts = [];
+  return (muzzle, bore, barrelLength, surfaces) => {
+    cast.ray.origin.copy(muzzle).addScaledVector(bore,-barrelLength);
+    cast.ray.direction.copy(bore);
+    cast.near = 0;
+    cast.far = barrelLength + .019;
+    contacts.length = 0;
+    cast.intersectObjects(surfaces(cast),false,contacts);
+    return contacts[0] ?? null;
+  };
 }
 
 // The solo world supplies the hinge publicly when available. On the original

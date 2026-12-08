@@ -20,11 +20,11 @@ import { loadParticles } from "./particles.js";
 import { bodycamBackendOptions } from "./webgpu-bodycam.js";
 import { shotLight, bodycamShoulderLamp } from "./lighting.js";
 import { spring, kickShot, feelSwipe } from "./kick.js";
-import { chestMount, freeAimRig } from "./chest-mount.js";
+import { aimSensitivity, chestMount, freeAimRig, vestLampPose } from "./chest-mount.js";
 import { createSoloTrigger } from "./solo-trigger.js";
 import { createLungeShove } from "./resident-lunge.js";
 import { meterExposure, focusQuartersShadows } from "./quarters-light.js";
-import { leanClearance } from "./near-wall.js";
+import { leanClearance, muzzleContactQuery } from "./near-wall.js";
 import { locomotion, tacticalPace, tacticalStance } from "./stance.js";
 import { setBeamDirection } from "./shoulder-beam.js";
 import { createInteractionBus } from "./interaction-bus.js";
@@ -50,7 +50,7 @@ const scene = new T.Scene(),
 const player = { ...START },
   keys = new Set(),
   aimVector = new T.Vector3(),
-  beamAxis = new T.Vector3(),
+  chestAnchor = new T.Vector3(),
   bodyEye = new T.Vector3();
 const moveOptions = {doorOpen:false,jump:0,units:null};
 const paceOptions = {crouch:false,aim:false,sprint:false,retreat:false,listening:false};
@@ -122,7 +122,6 @@ let tilt = 0,
   sway = 0,
   walk = 0,
   stepAt = 0,
-  shotAt = -1,
   liveShotAt = -Infinity,
   cameraImpulse = 0,
   burstLift = 0,
@@ -130,10 +129,12 @@ let tilt = 0,
   aim = false,
   drag = false,
   lockedFallback = false;
-let lockStarted = 0;
-let dragged = 0, pressedAt = 0, fallbackUsed = false, pendingPull = false;
+let lockPending = false;
+let dragged = 0, pressedAt = 0, fallbackUsed = false;
+let lampPose, acceptedShot = null;
 let last = performance.now(),
   simTime = 0,
+  weaponTime = 0,
   hitUntil = 0;
 const clock = (t) =>
   String(Math.floor(t / 60)).padStart(2, "0") +
@@ -281,8 +282,9 @@ function interact(target) {
     world.takeMedkit(true);
     audio.gear();
     message("伤口已包扎", "First aid applied");
-  } else if (target === "radio" && !refill) {
+  } else if (target === "radio" && trigger.state === "ready") {
     radioHeld = true;
+    trigger.transition("radio",weaponTime);
     aim = false;
     audio.latch();
   }
@@ -301,7 +303,6 @@ function state(next) {
     captionUntil = 0;
     trigger.clear();
     gait.reset();
-    pendingPull = false;
   }
 }
 function message(zh, en, duration = 2) {
@@ -363,10 +364,10 @@ function reset() {
   gait.reset();
   if(sensitivityMeter) sensitivityMeter.value=1;
   walk = elapsed = shots = hits = kick = sway = stepAt = 0;
-  shotAt = -1;
   liveShotAt = -Infinity;
   cameraImpulse = burstLift = 0;
   trigger.reset();
+  weaponTime = 0;
   contactPush.reset();
   stance.reset();
   actualLean = 0;
@@ -375,7 +376,8 @@ function reset() {
   delete magHud.dataset.show;
   delete damageHud.dataset.swipe;
   exertionHud.style.opacity = 0;
-  fallbackUsed = pendingPull = false;
+  fallbackUsed = false;
+  acceptedShot = null;
   if (shotExposure) shotExposure.value = 1;
   crouch = 0;
   for (const axis of springs) axis.reset();
@@ -394,6 +396,7 @@ function reset() {
   tilt = travel = 0;
   rig?.reset();
   rig?.equip(slot);
+  trigger.transition("draw",weaponTime,.38);
   world?.updateShadows(simTime, true, player);
   world?.ruin.reset();
   keys.clear();
@@ -414,24 +417,34 @@ async function begin() {
   perf.samples = 0;
   perf.inputToFrameLatencyMs = null;
   lockedFallback = false;
+  lockPending = true;
   last = performance.now();
   audio.start().catch(() => message("浏览器未启用声音", "Browser audio unavailable"));
   try {
     if (!canvas.requestPointerLock) throw Error();
     await canvas.requestPointerLock();
   } catch {
-    if (mode === "play") {
-      lockedFallback = true;
-      message("拖动转向，单击射击。连发时可长按，F 也可射击。",
-        "Drag to look. Click or press F to fire. Hold in AUTO.", 4);
-    }
+    useDragControls();
   }
+}
+function useDragControls() {
+  if (mode !== "play" || !lockPending) return;
+  lockPending = false;
+  lockedFallback = true;
+  message("拖动转向，单击射击。连发时可长按，F 也可射击。",
+    "Drag to look. Click or press F to fire. Hold in AUTO.", 4);
+}
+function releaseRadio() {
+  if (!radioHeld && trigger.state !== "radio") return;
+  radioHeld = false;
+  tuning = 0;
+  trigger.transition("draw",weaponTime,.18);
 }
 function pause() {
   if (mode !== "play") return;
   state("pause");
-  radioHeld = false;
-  tuning = 0;
+  releaseRadio();
+  lockPending = false;
   mapOpen = false;
   $("#mapbox").hidden = true;
   keys.clear();
@@ -467,6 +480,7 @@ function equip(index) {
   aim = false;
   drag = false;
   rig.equip(slot);
+  trigger.transition("draw",weaponTime,slot ? .38 : .18);
   message(LOADOUT[slot].name, englishHud(LOADOUT[slot].name), 0.65);
 }
 function hurt(amount, fromYaw) {
@@ -527,11 +541,12 @@ addEventListener("keydown", (e) => {
     $("#mapbox").hidden = !mapOpen;
   }
   if (e.code === "KeyR" && !e.repeat) {
-    if (rounds < LOADOUT[slot].capacity && !refill) {
+    if (rounds < LOADOUT[slot].capacity && ["ready","fire"].includes(trigger.state)) {
       inhibitTrigger();
       radioHeld = false;
       tuning = 0;
       refill = LOADOUT[slot].refill;
+      trigger.transition("reload",weaponTime,refill);
       audio.gear();
       rig.refill(refill);
       aim = false;
@@ -561,29 +576,31 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => {
   keys.delete(e.code);
   if (e.code === "KeyF") trigger.release("key");
-  if (e.code === "KeyE") radioHeld = eInteracting = false;
+  if (e.code === "KeyE") {
+    eInteracting = false;
+    releaseRadio();
+  }
 });
 addEventListener("blur", pause);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) pause();
 });
 document.addEventListener("pointerlockchange", () => {
-  if (document.pointerLockElement === canvas) lockStarted = performance.now();
-  else if (!lockedFallback) pause();
+  if (document.pointerLockElement === canvas) {
+    lockPending = lockedFallback = false;
+  } else if (!lockedFallback && !lockPending) pause();
 });
+document.addEventListener("pointerlockerror", useDragControls);
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 function fireModeLabel(en=english()) {
   return quartersFireMode(LOADOUT[slot].automatic && trigger.automatic)[en ? 1 : 0];
 }
 function inhibitTrigger() {
   trigger.inhibit();
-  pendingPull = false;
   if (drag) fallbackUsed = true;
 }
 function pullTrigger(source) {
-  if (!trigger.press(source)) return;
-  if (refill) inhibitTrigger();
-  else pendingPull = true;
+  trigger.press(source,weaponTime);
 }
 canvas.addEventListener("mousedown", (e) => {
   if (mode !== "play") return;
@@ -592,9 +609,9 @@ canvas.addEventListener("mousedown", (e) => {
   if (e.button === 0) {
     drag = true;
     dragged = 0;
-    pressedAt = performance.now();
+    pressedAt = weaponTime;
     fallbackUsed = false;
-    if (!lockedFallback) pullTrigger("mouse");
+    if (document.pointerLockElement === canvas) pullTrigger("mouse");
   }
 });
 addEventListener("mouseup", (e) => {
@@ -608,14 +625,13 @@ addEventListener("mouseup", (e) => {
 document.addEventListener("mousemove", (e) => {
   if (
     mode !== "play" ||
-    (!document.pointerLockElement && !(lockedFallback && (drag || aim)))
+    (document.pointerLockElement !== canvas && !(lockedFallback && (drag || aim)))
   )
-    return;
-  if (document.pointerLockElement && performance.now() - lockStarted < 120)
     return;
   if (e.movementX || e.movementY) noteInput(e);
   dragged += Math.abs(e.movementX) + Math.abs(e.movementY);
-  const sensitivity = (aim ? 0.0012 : 0.00205) * lookScale();
+  if (lockedFallback && drag && fallbackUsed && dragged >= 5) trigger.release("mouse");
+  const sensitivity = aimSensitivity(freeAim.ads) * lookScale();
   yaw -= e.movementX * sensitivity;
   pitch = T.MathUtils.clamp(pitch - e.movementY * sensitivity, -1.36, 1.36);
   sway = T.MathUtils.clamp(sway + e.movementX * 0.14, -12, 12);
@@ -626,8 +642,11 @@ function cameraPose(dt, moving = false) {
   const damp = 1 - Math.exp(-dt * 9);
   travel = T.MathUtils.lerp(travel, moving ? 1 : 0, damp);
   const motion = motionScale();
-  const recorder = freeAim.follow(yaw, pitch, dt, aim, freeAimEnabled());
-  const mount=vest.advance(player,recorder.yaw,recorder.pitch,dt,aim);
+  const aiming = aim && (trigger.state === "ready" || trigger.state === "fire");
+  const recorder = freeAim.follow(yaw, pitch, dt, aiming, freeAimEnabled());
+  yaw = recorder.aimYaw;
+  pitch = recorder.aimPitch;
+  const mount=vest.advance(player,recorder.yaw,recorder.pitch,dt,recorder.ads);
   const age = simTime - liveShotAt;
   // The weapon takes the impulse first. The chest-mounted camera follows a
   // fraction later, then settles independently of the authored bolt cycle.
@@ -648,6 +667,9 @@ function cameraPose(dt, moving = false) {
     player.z - sn*lateral - cs*mount.forward*motion,
   );
   actualLean = Math.abs(stance.lean) > .002 ? clearLean(bodyEye,recorder.yaw,stance.lean*.34,world) : 0;
+  chestAnchor.copy(bodyEye);
+  chestAnchor.y += motion*.2*snap;
+  lampPose = vestLampPose(chestAnchor,recorder,mount,recorder.pitch);
   camera.position.copy(bodyEye);
   camera.position.x += cs * actualLean;
   camera.position.z -= sn * actualLean;
@@ -655,12 +677,12 @@ function cameraPose(dt, moving = false) {
   bodyEye.set(player.x,bodyEye.y,player.z);
   camera.rotation.order = "YXZ";
   camera.rotation.set(
-    recorder.pitch + motion * (.46*mount.pitch + snap + liftBack + chestSpring.value * .057 + travel * (stride*.005-.004*heel)),
-    recorder.yaw + motion * (.46*mount.yaw + Math.sin(walk)*travel*.006),
+    recorder.pitch + motion * (.46*mount.pitch*(1-recorder.ads) + snap + liftBack + chestSpring.value * .057 + travel * (stride*.005-.004*heel)),
+    recorder.yaw + motion * Math.sin(walk)*travel*.006,
     motion * (mount.roll + Math.sin(walk)*.011*travel - sway*.00045 + rollSpring.value*.018 - actualLean*.20 - .033*recorder.ads),
   );
   const inspect = keys.has("KeyI") && actionTarget();
-  const fov = bodycamVerticalFov(false, camera.aspect) * (inspect && !aim ? .94 : 1);
+  const fov = bodycamVerticalFov(false, camera.aspect) * (inspect && !aiming ? .94 : 1)*(1-.07*recorder.ads);
   if (Math.abs(camera.fov - fov) > 0.02) {
     camera.fov = T.MathUtils.lerp(camera.fov, fov, 1 - Math.exp(-dt * 12));
     camera.updateProjectionMatrix();
@@ -675,10 +697,11 @@ function cameraPose(dt, moving = false) {
   }
   rigPose.dt = dt;
   rigPose.moving = moving;
-  rigPose.aim = aim;
+  rigPose.aim = aiming;
+  rigPose.ads = recorder.ads;
   rigPose.phase = walk;
   rigPose.crouch = crouch;
-  rigPose.sprint = moving && !aim && crouch < .5 && paceOptions.sprint && !paceOptions.retreat;
+  rigPose.sprint = moving && !aiming && crouch < .5 && paceOptions.sprint && !paceOptions.retreat;
   rigPose.bodyRise = motion * lift;
   rigPose.vestYaw = motion*mount.yaw;
   rigPose.vestPitch = motion*mount.pitch;
@@ -697,12 +720,34 @@ function cameraPose(dt, moving = false) {
   rigPose.dip = refill ? Math.sin(Math.PI * refill / LOADOUT[slot].refill) : 0;
   rig?.update(rigPose);
 }
+const muzzleContact = muzzleContactQuery();
+const coverNormal = new T.Vector3(), coverThrough = new T.Vector3();
+const reticleOrigin = new T.Vector3(), reticleBore = new T.Vector3(), reticlePoint = new T.Vector3();
+const reticleCast = new T.Raycaster(), reticleHits = [], reticle = $(".cross");
+function placeClassicReticle() {
+  if (document.body.dataset.bodycamHud !== "1") return;
+  const available = trigger.state === "ready" || trigger.state === "fire";
+  reticle.style.opacity = available ? "1" : "0";
+  if (!available) return;
+  rig.projectShot(camera,reticleOrigin,reticleBore);
+  let hit=muzzleContact(reticleOrigin,reticleBore,rig.barrelLength(),combatSurfaces);
+  if (!hit) {
+    reticleCast.set(reticleOrigin,reticleBore);
+    reticleCast.near = .019;
+    reticleCast.far = 12;
+    reticleHits.length = 0;
+    hit = reticleCast.intersectObjects(combatSurfaces(reticleCast),false,reticleHits)[0];
+  }
+  if (hit) reticlePoint.copy(hit.point);
+  else reticlePoint.copy(reticleOrigin).addScaledVector(reticleBore,12);
+  reticlePoint.project(camera);
+  reticle.style.left = ((reticlePoint.x + 1)*50).toFixed(2)+"%";
+  reticle.style.top = ((1 - reticlePoint.y)*50).toFixed(2)+"%";
+}
+
+const combatSurfaces = cast => world.nearbyWalls(cast);
 function shoot() {
   const gun = LOADOUT[slot];
-  const now = performance.now()/1000;
-  if (mode !== "play" || refill || now - shotAt < gun.interval) return;
-  if (radioHeld) { radioHeld = false; tuning = 0; }
-  shotAt = now;
   if (!rounds) {
     inhibitTrigger();
     magazineStatus(.9);
@@ -713,19 +758,30 @@ function shoot() {
   rounds--;
   shots++;
   if (rounds <= 3) magazineStatus(.68);
+  const shot = acceptedShot = rig.captureShot(camera,shots,simTime);
   const pulse=.80+Math.random()*.37;
-  rig.shoot(pulse);
-  rig.projectShot(camera, worldMuzzle, shotDirection);
-  world.physics.shot(worldMuzzle, slot ? 1.45 : 1.08);
-  audio.report(slot, worldMuzzle);
-  kickShot(shoulderSpring, chestSpring, rollSpring, slot, aim, true);
-  flash.fire(worldMuzzle, slot, shotDirection,pulse);
-  rig.eject(camera, world.ruin);
-  combat.muzzleSmoke(worldMuzzle, shotDirection, slot ? 1.12 : 0.76);
-  combat.launch(worldMuzzle, shotDirection, gun.speed);
-  burstLift = Math.min(.055, burstLift*Math.exp(-(simTime-liveShotAt)*6.8) + (slot ? .025 : .012)*(aim ? .72 : 1));
-  liveShotAt = simTime;
-  cameraImpulse = (slot ? .050 : .034) * (aim ? .72 : 1);
+  const contact = muzzleContact(shot.muzzle,shot.bore,rig.barrelLength(),combatSurfaces);
+  shotDirection.copy(shot.bore);
+  rig.shoot(pulse,shot);
+  world.physics.shot(shot.muzzle, slot ? 1.45 : 1.08);
+  audio.report(slot, shot.muzzle);
+  kickShot(shoulderSpring, chestSpring, rollSpring, slot, rigPose.ads, true);
+  flash.fire(shot.muzzle, slot, shot.bore,pulse);
+  rig.eject(camera, world.ruin,shot);
+  combat.muzzleSmoke(shot.muzzle,shot.bore,slot ? 1.12 : 0.76,contact);
+  if (combat.resolveShot) combat.resolveShot(shot,gun,contact);
+  else if (contact?.face) {
+    coverNormal.copy(contact.face.normal).transformDirection(contact.object.matrixWorld);
+    const surface = contact.object.userData.surface ?? "stone";
+    world.physics.hit(contact.object,contact.point,shot.bore,1);
+    world.ruin.trace(coverThrough.copy(contact.point).addScaledVector(shot.bore,-.025),
+      contact.point.clone().addScaledVector(shot.bore,.005),audio);
+    lamp.contactDebris(contact.point,coverNormal,surface);
+    audio.surface(surface,contact.point);
+  } else combat.launch(shot.muzzle,shot.bore,gun.speed);
+  burstLift = Math.min(.055, burstLift*Math.exp(-(simTime-liveShotAt)*6.8) + (slot ? .025 : .012)*(1-.28*rigPose.ads));
+  liveShotAt = shot.time;
+  cameraImpulse = (slot ? .050 : .034) * (1-.28*rigPose.ads);
 }
 function resize() {
   applyQuality(renderer, camera, world);
@@ -801,7 +857,12 @@ async function run() {
   prepareHouseRoutes();
   rig = loadedRig;
   combat = await boot.wait(createEncounter(scene, world, audio, maps, interactions));
-  rig.setEnvironment(world.colliders, camera, world.nearbyWalls, combat.units);
+  rig.setEnvironment(world.colliders, camera, world.nearbyWalls);
+  // Compatibility with the Round 2 encounter during the hero runtime handoff.
+  // The legacy presentation mutates head topology and spawns solid fragments.
+  for (const actor of combat.units) {
+    if (actor.damageArt) actor.damageArt.strike = () => {};
+  }
   moveOptions.units = combat.units;
   startupStage = "graphics";
   const lens = createLens(renderer, scene, camera, rig, true);
@@ -821,17 +882,19 @@ async function run() {
   reset();
   cameraPose(0);
   // Compile the same draws used by the first indoor firefight before entry.
-  rig.shoot();
   rig.projectShot(camera,worldMuzzle,shotDirection);
-  lamp.update(camera.position,Math.atan2(-shotDirection.x,-shotDirection.z),Math.asin(shotDirection.y),true,0);
+  rig.shoot(1,rig.captureShot(camera,0,simTime));
+  lamp.update(lampPose.position,lampPose.yaw,lampPose.pitch,true,0);
   flash.fire(worldMuzzle,slot,shotDirection);
   combat.muzzleSmoke(worldMuzzle,shotDirection,1.12);
   combat.prepareImpactFrames(camera.position);
+  scene.userData.warmBlood?.(camera);
   rig.eject(camera,world.ruin);
   world.ruin.update(0,0,audio,camera.position);
   await boot.wait(lens.compileWorld());
   await boot.wait(lens.compileForeground());
   pipeline.render();
+  scene.userData.resetBlood?.();
   canvas.style.visibility = "hidden";
   // Compile the upper views with their gameplay visibility and render targets.
   // Draw each once so the first trip upstairs has live textures and shadow maps.
@@ -913,6 +976,7 @@ async function run() {
       noticeUntil = 0;
     }
     if (mode === "play") {
+      weaponTime += dt;
       elapsed += delta;
       const doorActors = [player];
       for (const unit of combat.units) {
@@ -929,16 +993,16 @@ async function run() {
       }
       const duck = keys.has("KeyC");
       crouch += (Number(duck) - crouch) * (1 - Math.exp(-dt * 10));
-      if (refill) {
-        refill = Math.max(0, refill - dt);
-        if (!refill) {
-          rounds = LOADOUT[slot].capacity;
-          audio.latch();
-          magazineStatus(.55);
-        }
+      const completed = trigger.advance(weaponTime);
+      if (trigger.state === "reload") refill = trigger.remainingUntil - weaponTime;
+      else if (completed === "reload") {
+        refill = 0;
+        rounds = LOADOUT[slot].capacity;
+        audio.latch();
+        magazineStatus(.55);
       }
       if (drag && lockedFallback && !fallbackUsed && dragged < 5 && LOADOUT[slot].automatic &&
-          trigger.automatic && performance.now()-pressedAt >= 145) {
+          trigger.automatic && weaponTime-pressedAt >= .145) {
         fallbackUsed = true;
         pullTrigger("mouse");
       }
@@ -961,7 +1025,7 @@ async function run() {
       );
       const length = Math.hypot(dx,dz) || 1;
       paceOptions.crouch = crouch > .5;
-      paceOptions.aim = aim;
+      paceOptions.aim = freeAim.ads > .5;
       paceOptions.sprint = keys.has("ShiftLeft") || keys.has("ShiftRight");
       paceOptions.retreat = dz > 0;
       paceOptions.listening = listening;
@@ -1000,10 +1064,8 @@ async function run() {
       tilt *= Math.exp(-dt * 9);
 
       cameraPose(dt, moved && grounded);
-      if (pendingPull || trigger.repeating(LOADOUT[slot].automatic)) {
-        pendingPull = false;
-        shoot();
-      }
+      placeClassicReticle();
+      if (trigger.take(weaponTime,LOADOUT[slot].interval,LOADOUT[slot].automatic)) shoot();
       audio.listener(camera.position.x, camera.position.z, camera.rotation.y, camera.position.y, {
         pitch: camera.rotation.x, roll: camera.rotation.z, floorY: player.y,
       });
@@ -1023,7 +1085,7 @@ async function run() {
           magUntil = 0;
           delete magHud.dataset.show;
         }
-        if (radioHeld && actionTarget() !== "radio") radioHeld = false;
+        if (radioHeld && actionTarget() !== "radio") releaseRadio();
         const receiving = radioHeld && keys.has("KeyE");
         tuning = receiving ? tuning + dt : 0;
         if (now >= nextHUD) {
@@ -1066,16 +1128,21 @@ async function run() {
         });
       }
     }
-    rig.boreDirection(camera,beamAxis);
-    lamp.update(mode === "play" ? camera.position : null,
-      Math.atan2(-beamAxis.x,-beamAxis.z),Math.asin(T.MathUtils.clamp(beamAxis.y,-1,1)),lampOn,simTime);
+    lamp.update(mode === "play" ? lampPose.position : null,lampPose.yaw,lampPose.pitch,lampOn,simTime);
     flash.update(dt);
     seed.value = Math.floor(simTime * 23) % 300;
     const sceneMoving = mode === "play" || (mode === "fail" && damageTint > 0);
     if (!shouldDraw(now, sceneMoving, document.hidden)) return;
     if(mode==="play") resolution.sample(delta);
+    const renderStart = perf.frameObserver ? performance.now() : 0;
     pipeline.render();
-    if (mode === "play") samplePerf(delta*1000,renderer.info?.render?.drawCalls ?? 0);
+    if (mode === "play") {
+      const render = renderer.info?.render;
+      samplePerf(delta*1000,render?.drawCalls ?? 0);
+      perf.frameObserver?.({ deltaMs:delta*1000, submitMs:performance.now()-renderStart,
+        updateMs:renderStart-now, drawCalls:render?.drawCalls, triangles:render?.triangles,
+        width:canvas.width, height:canvas.height, shots, hits, weaponState:trigger.state });
+    }
   });
 }
 run().catch(error => {

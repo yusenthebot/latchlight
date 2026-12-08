@@ -5,30 +5,59 @@ const blend=(a,b,dt,rate)=>a+(b-a)*(-Math.expm1(-dt*rate));
 const angleDelta = (a, b) => Math.atan2(Math.sin(a-b), Math.cos(a-b));
 const radians = Math.PI / 180;
 
-// The mouse controls the bore. The vest only takes the overflow immediately,
-// then carries the remaining offset back to center as the torso catches up.
+export function aimSensitivity(ads) {
+  return .00205 + (.00120-.00205)*ads;
+}
+
+// The deadzone follows look input. Entering ADS preserves the existing
+// framing between mouse events, and consumes residual offset as input returns.
 export function freeAimRig() {
-  const state = { yaw: 0, pitch: 0, ads: 0 };
+  const state = { yaw:0, pitch:0, aimYaw:0, aimPitch:0, ads:0 };
+  let lastYaw = 0, lastPitch = 0;
   function reset(yaw, pitch) {
-    Object.assign(state, { yaw, pitch, ads: 0 });
+    lastYaw = yaw;
+    lastPitch = pitch;
+    Object.assign(state,{ yaw, pitch, aimYaw:yaw, aimPitch:pitch, ads:0 });
   }
   function follow(yaw, pitch, dt, aim, enabled = true) {
-    state.ads = blend(state.ads, Number(aim), dt, aim ? 11 : 8);
+    const previous = state.ads;
+    state.ads = blend(previous,Number(aim),dt,aim ? 13 : 10);
+    const deltaYaw = angleDelta(yaw,lastYaw), deltaPitch = pitch-lastPitch;
+    const moved = Math.abs(deltaYaw)+Math.abs(deltaPitch)>1e-8;
+    if (enabled && aim && previous < 1) {
+      // Remove the pre-ADS offset from the aim accumulator as the stock rises.
+      // A later mouse count then moves the recorder by that count's gain.
+      const remove = (state.ads-previous)/(1-previous);
+      yaw -= angleDelta(lastYaw,state.yaw)*remove;
+      pitch -= (lastPitch-state.pitch)*remove;
+    }
+    lastYaw = state.aimYaw = yaw;
+    lastPitch = state.aimPitch = pitch;
     if (!enabled) {
       state.yaw = yaw;
       state.pitch = pitch;
       return state;
     }
-    const horizontal = (11 - 8.75 * state.ads) * radians;
-    const vertical = (7 - 5.45 * state.ads) * radians;
-    const x = angleDelta(yaw, state.yaw), y = pitch - state.pitch;
-    const edge = Math.max(1, Math.hypot(x / horizontal, y / vertical));
-    const keep = Math.exp(-dt * (3.4 + 10 * state.ads)) / edge;
-    state.yaw = yaw - x * keep;
-    state.pitch = pitch - y * keep;
+    if (!moved && (aim || state.ads > .01)) return state;
+    const horizontal = Math.max(.0001,11*(1-state.ads))*radians;
+    const vertical = Math.max(.0001,7*(1-state.ads))*radians;
+    const x = angleDelta(yaw,state.yaw), y = pitch-state.pitch;
+    const edge = Math.max(1,Math.hypot(x/horizontal,y/vertical));
+    const keep = Math.exp(-dt*(3.4+10*state.ads))/edge;
+    state.yaw = yaw-x*keep;
+    state.pitch = pitch-y*keep;
     return state;
   }
-  return { reset, follow };
+  return { reset, follow, get ads() { return state.ads; } };
+}
+
+// Lighting's shoulder adapter offsets this chest anchor to the actual LED.
+export function vestLampPose(position, torso, mount, aimPitch) {
+  return {
+    position,
+    yaw: torso.yaw + mount.yaw*.46,
+    pitch: aimPitch*.66 + mount.pitch*.3 - .016,
+  };
 }
 
 export function chestMount() {
@@ -60,11 +89,11 @@ export function chestMount() {
     side=blend(side,clamp(vx*cs-vz*sn,4),dt,8.5);
     forward=blend(forward,clamp(-vx*sn-vz*cs,4),dt,9);
     const turn=Math.atan2(Math.sin(heading-yaw),Math.cos(heading-yaw));
-    const keep=Math.exp(-dt*(aim?19:10.5));
-    const lag=clamp(turn*keep,aim?.033:.108);
+    const keep=Math.exp(-dt*(10.5+8.5*aim));
+    const lag=clamp(turn*keep,.108-.075*aim);
     heading=yaw+lag;
-    elevation=pitch+clamp((elevation-pitch)*keep,aim?.026:.075);
-    const weight=aim?.36:1;
+    elevation=pitch+clamp((elevation-pitch)*keep,.075-.049*aim);
+    const weight=1-.64*aim;
     state.yaw=lag*.58;
     const breathing=Math.sin(breath)*(.0036+.0062*exertion);
     state.pitch=(elevation-pitch)*.52+weight*(breathing-.005*forward-.019*impact);

@@ -1,27 +1,44 @@
 import { Box3, Vector3 } from "three/webgpu";
 
-// The rig has already been placed in the authored FPS camera's view space.
-// The muzzle rim is the foremost cluster (-Z). Save it on the receiver bone
-// so the flash, smoke and casing follow the same animated grip.
-export function rifleSockets(receiver, bolt, positions, bounds) {
+export const sightZero = 6;
+export function zeroedBore(muzzle, rearSight, frontSight) {
+  return frontSight.clone().sub(rearSight).normalize().multiplyScalar(sightZero)
+    .add(frontSight).sub(muzzle).normalize();
+}
+
+// Local landmarks are calibrated in the authored idle camera frame, then
+// bound to the receiver (the slide/bolt may cycle without moving the port).
+export function weaponSockets(receiver, muzzle, bore, rearSight, frontSight, ejectionPort, root) {
+  if (!root) {
+    root = receiver;
+    while (root.parent) root = root.parent;
+  }
+  const inverse = receiver.matrixWorld.clone().invert();
+  const points = [muzzle, ejectionPort, rearSight, frontSight].map(point => point.clone().applyMatrix4(inverse));
+  const localBore = bore.clone().transformDirection(inverse);
+  return (tip, port, direction, rear, front) => {
+    root.updateMatrixWorld(true);
+    tip.copy(points[0]).applyMatrix4(receiver.matrixWorld);
+    port.copy(points[1]).applyMatrix4(receiver.matrixWorld);
+    direction.copy(localBore).transformDirection(receiver.matrixWorld);
+    rear?.copy(points[2]).applyMatrix4(receiver.matrixWorld);
+    front?.copy(points[3]).applyMatrix4(receiver.matrixWorld);
+  };
+}
+
+export function rifleSockets(receiver, bolt, positions, bounds, root) {
   const rim = new Box3(), point = new Vector3();
   const cut = bounds.min.z + (bounds.max.z-bounds.min.z)*.003;
   for (let i=0; i<positions.count; i++) {
     point.fromBufferAttribute(positions,i);
     if (point.z<=cut) rim.expandByPoint(point);
   }
-  const tip = rim.getCenter(new Vector3());
-  const rear = receiver.getWorldPosition(new Vector3());
+  const muzzle = rim.getCenter(new Vector3());
   const port = bolt.getWorldPosition(new Vector3());
-  port.x += (bounds.max.x-bounds.min.x)*.18;
-  receiver.worldToLocal(tip);
-  receiver.worldToLocal(rear);
-  receiver.worldToLocal(port);
-  const forward = tip.clone().sub(rear).normalize();
-  return (muzzle,ejection,direction) => {
-    receiver.updateWorldMatrix(true,false);
-    muzzle.copy(tip).applyMatrix4(receiver.matrixWorld);
-    ejection.copy(port).applyMatrix4(receiver.matrixWorld);
-    direction.copy(forward).transformDirection(receiver.matrixWorld);
-  };
+  port.x += .028;
+  port.y += .008;
+  const rear = muzzle.clone().add(new Vector3(.018,.067,.665));
+  const front = muzzle.clone().add(new Vector3(0,.066,.130));
+  const bore = zeroedBore(muzzle,rear,front);
+  return weaponSockets(receiver, muzzle, bore, rear, front, port, root);
 }
