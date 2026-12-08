@@ -1,0 +1,86 @@
+import { NodeMaterial, QuadMesh, RenderTarget, TSL } from "three/webgpu";
+
+const width = 16, height = 12;
+const logFloor = -10, logSpan = 14;
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+
+// Meter a broad central region and the area of hot highlights. The logarithmic
+// average retains texture in low light without letting one specular pixel pump gain.
+export function exposureTarget(pixels) {
+  if (pixels.length !== width * height * 4) return;
+  let logSum = 0, highlights = 0, weightSum = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const at = (y * width + x) * 4;
+      const radius = ((x + .5) / width - .5) ** 2 + ((y + .5) / height - .5) ** 2;
+      const weight = Math.exp(-6 * radius);
+      logSum += (logFloor + logSpan * pixels[at] / 255) * weight;
+      highlights += pixels[at + 1] / 255 * weight;
+      weightSum += weight;
+    }
+  }
+  const average = 2 ** (logSum / weightSum);
+  const brightArea = highlights / weightSum;
+  const highlightGuard = Math.sqrt(Math.max(0, brightArea - .012));
+  return clamp((.135 / Math.max(.012, average)) ** .39 / (1 + 2.9 * highlightGuard), .43, 1.85);
+}
+
+export function adaptBodycamGain(current, target, dt) {
+  const rate = target < current ? 6.5 : 1.15;
+  return current + (target - current) * -Math.expm1(-rate * Math.max(0, dt));
+}
+
+export function createExposureMeter(renderer, worldTexture) {
+  const { dot, screenUV, texture, vec3, vec4 } = TSL;
+  const target = new RenderTarget(width, height, { depthBuffer: false });
+  const material = new NodeMaterial({ depthTest: false, depthWrite: false, toneMapped: false });
+  const image = texture(worldTexture);
+  const color = image.sample(screenUV).rgb;
+  const luma = dot(color.max(0), vec3(.2126, .7152, .0722));
+  const peak = color.r.max(color.g).max(color.b);
+  const average = luma.max(2 ** logFloor).log2().sub(logFloor).div(logSpan).saturate();
+  const hot = peak.smoothstep(.55, 2.4);
+  material.fragmentNode = vec4(average, hot, 0, 1);
+  const quad = new QuadMesh(material);
+  let next = 0, pending = false, unavailable = false, disposed = false;
+  let desired, samples = 0, lastSample;
+
+  return {
+    sample(now) {
+      if (pending || unavailable || disposed || now < next) return;
+      next = now + 125;
+      const previous = renderer.getRenderTarget();
+      const face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
+      try {
+        renderer.setRenderTarget(target);
+        quad.render(renderer);
+      } finally {
+        renderer.setRenderTarget(previous, face, level);
+      }
+      pending = true;
+      renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height).then(pixels => {
+        if (!disposed) {
+          desired = exposureTarget(pixels);
+          if (desired !== undefined) {
+            samples++;
+            lastSample = now;
+          }
+        }
+      }).catch(() => {
+        unavailable = true;
+      }).finally(() => {
+        pending = false;
+        if (disposed) target.dispose();
+      });
+    },
+    desired(now, baseline) {
+      return lastSample !== undefined && now - lastSample < 800 ? desired : baseline;
+    },
+    stats() { return { exposureSamples: samples, meterTarget: desired ?? null, exposureReadback: !unavailable }; },
+    dispose() {
+      disposed = true;
+      material.dispose();
+      if (!pending) target.dispose();
+    },
+  };
+}

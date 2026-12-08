@@ -1,4 +1,74 @@
 import * as T from "three/webgpu";
+import { shoulderBeamLevel, shoulderOptics } from "./shoulder-beam.js";
+
+export function createBeamMotes(scene) {
+  const count = 48;
+  const geometry = new T.IcosahedronGeometry(1, 0);
+  const material = new T.MeshBasicMaterial({
+    transparent: true, blending: T.AdditiveBlending, depthWrite: false,
+    opacity: .23, toneMapped: false,
+  });
+  const mesh = new T.InstancedMesh(geometry, material, count);
+  mesh.name = "Illuminated airborne dust";
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  scene.add(mesh);
+  const points = Array.from({ length: count }, () => ({
+    position: new T.Vector3(Infinity, 0, 0),
+    phase: Math.random() * 6.28,
+    size: .002 + Math.random() ** 3 * .011,
+  }));
+  const transform = new T.Object3D(), tint = new T.Color(), delta = new T.Vector3();
+  const right = new T.Vector3(), up = new T.Vector3(), vertical = new T.Vector3(0, 1, 0);
+  let last;
+  return {
+    update(origin, axis, far, now) {
+      if (!origin || far < .7) {
+        mesh.visible = false;
+        last = undefined;
+        return;
+      }
+      const dt = last === undefined ? 0 : Math.max(0, Math.min(.08, now - last));
+      last = now;
+      right.crossVectors(axis, vertical).normalize();
+      up.crossVectors(right, axis);
+      let visible = 0;
+      for (const mote of points) {
+        const point = mote.position;
+        point.x += Math.sin(now + mote.phase) * dt * .07;
+        point.y += Math.cos(now * .83 + mote.phase) * dt * .047 - dt * .028;
+        point.z += Math.cos(now + mote.phase) * dt * .06;
+        delta.subVectors(point, origin);
+        let along = delta.dot(axis), range = delta.length();
+        if (!Number.isFinite(range) || range > 10 || along < -1.6 || along > far || along < range * .75) {
+          along = .55 + Math.random() * (far - .55);
+          const coneRadius = Math.tan(shoulderOptics.cutoff) * along * Math.sqrt(Math.random());
+          const angle = Math.random() * Math.PI * 2;
+          point.copy(origin).addScaledVector(axis, along)
+            .addScaledVector(right, coneRadius * Math.cos(angle))
+            .addScaledVector(up, coneRadius * Math.sin(angle));
+          range = point.distanceTo(origin);
+        }
+        const light = shoulderBeamLevel(along / range) / (1 + .15 * range * range);
+        const edge = T.MathUtils.smoothstep(along, .55, 1.1) *
+          (1 - T.MathUtils.smoothstep(along, far - .35, far));
+        if (light * edge < .004) continue;
+        transform.position.copy(point);
+        transform.scale.setScalar(mote.size);
+        transform.updateMatrix();
+        mesh.setMatrixAt(visible, transform.matrix);
+        mesh.setColorAt(visible++, tint.setRGB(.80, .90, 1).multiplyScalar(light * edge));
+      }
+      mesh.count = visible;
+      mesh.visible = visible > 0;
+      if (visible) {
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.instanceColor.needsUpdate = true;
+      }
+    },
+  };
+}
 
 export async function loadParticles() {
   const files = ["smoke_04", "smoke_07", "muzzle_02", "muzzle_04"];
@@ -244,6 +314,18 @@ export function createParticles(scene, maps, budget = 72) {
       puff(origin, drift, i % 2, 0.12, 0.43, 0.39 + Math.random() * 0.16, 0xa69a88, 0.39, 0.25, 0.08);
     }
   }
+  function contactDebris(point, normal, material = "stone") {
+    const origin = point.clone().addScaledVector(normal, .022);
+    const metal = material === "metal";
+    for (let i = 0; i < 4; i++) {
+      const velocity = normal.clone().multiplyScalar(.18 + Math.random() * .34);
+      velocity.x += (Math.random() - .5) * .40;
+      velocity.z += (Math.random() - .5) * .40;
+      velocity.y += Math.random() * .31;
+      puff(origin, velocity, i % 2, .035, .19, .30 + Math.random() * .23,
+        metal ? 0xa4a59e : 0xb4a48b, metal ? .15 : .25, 0, .28);
+    }
+  }
   function muzzle(pos, dir, strength = 1, withSmoke = true, burst) {
     if (burst) {
       // These flame textures have their bright base near the bottom. Pivot
@@ -369,5 +451,5 @@ export function createParticles(scene, maps, budget = 72) {
       chipMesh.visible = false;
     }
   }
-  return { impact, goggleHit, bodyHit, floorDust, muzzle, muzzleSmoke, update, reset };
+  return { impact, goggleHit, bodyHit, floorDust, contactDebris, muzzle, muzzleSmoke, update, reset };
 }

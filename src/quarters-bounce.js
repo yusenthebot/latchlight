@@ -1,4 +1,5 @@
 import * as T from "three/webgpu";
+import { shoulderOptics } from "./shoulder-beam.js";
 
 // The illuminated upholstery and floor below the common-room pendant form a
 // broad warm source. Its influence ends below the slab and at the fire wall.
@@ -33,7 +34,41 @@ class RoomHemisphere extends T.HemisphereLight {}
 RoomHemisphere.registerNode(RoomHemisphereNode);
 
 export function quartersAmbient(returnLevel) {
-  const light=new RoomHemisphere(0xa8bdcc,0x594c40,.21);
+  const light=new RoomHemisphere(0xa8bdcc,0x594c40,.15);
   light.returnLevel=returnLevel;
   return light;
+}
+
+class ShoulderReturnNode extends T.HemisphereLightNode {
+  setup(builder) {
+    const { normalWorld, positionWorld, vec3 } = T.TSL;
+    const { hit, axis, strength, tint } = this.light.userData;
+    const offset = positionWorld.sub(hit);
+    const distance = offset.dot(offset);
+    const above = offset.dot(axis).smoothstep(-.015, .11);
+    const face = normalWorld.dot(offset.negate().normalize()).mul(.49).add(.51);
+    const pool = distance.mul(-1.55).exp().mul(distance.smoothstep(1.5, 3.1).oneMinus());
+    builder.context.irradiance.addAssign(vec3(tint).mul(strength.mul(above).mul(face).mul(pool)));
+  }
+}
+class ShoulderReturnLight extends T.HemisphereLight {}
+ShoulderReturnLight.registerNode(ShoulderReturnNode);
+
+export function shoulderReturn(scene) {
+  const { uniform } = T.TSL;
+  const light = new ShoulderReturnLight();
+  const hit = uniform(new T.Vector3()), axis = uniform(new T.Vector3(0, 1, 0));
+  const strength = uniform(0), tint = uniform(new T.Color());
+  const led = new T.Color(shoulderOptics.color);
+  light.userData = { hit, axis, strength, tint };
+  scene.add(light);
+  return {
+    update(point, normal, albedo, level) {
+      strength.value = level;
+      if (level === 0) return;
+      hit.value.copy(point);
+      axis.value.copy(normal);
+      tint.value.copy(albedo).lerp(led, .65);
+    },
+  };
 }

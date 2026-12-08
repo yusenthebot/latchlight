@@ -7,9 +7,9 @@ function fixture(t, address, storage, denied = false) {
   class Element extends EventTarget {
     setAttribute(key, value) { this[key] = value; }
   }
-  for (const id of ["camera-preferences", "look-scale", "look-value", "camera-motion"])
+  for (const id of ["camera-preferences", "look-scale", "look-value", "camera-motion", "camera-osd"])
     elements.set(id, new Element());
-  const doc = Object.assign(new EventTarget(), {getElementById: id => elements.get(id)});
+  const doc = Object.assign(new EventTarget(), {body: {dataset: {}}, getElementById: id => elements.get(id)});
   const globals = {document: doc, location: new URL(address),
     history: {replaceState: (_state, _title, next) => { globalThis.location = new URL(next); }},
     localStorage: {
@@ -66,4 +66,16 @@ test("invalid link and storage data cannot produce unbounded look or camera moti
   fixture(t,"http://host/?look=abc&motion=false",storage);
   assert.equal(lookScale(),1);
   assert.equal(motionScale(),1);
+});
+
+test("overlay toggling and a private launch URL preserve explicit off and on preferences",t=>{
+  const controls = fixture(t,"http://host/?solo=1&osd=0",new Map(),true);
+  assert.equal(document.body.dataset.bodycamOsd, "0");
+  assert.equal(cameraUrl(new URL("/?solo=1",location)).searchParams.get("osd"), "0");
+  const checkbox = controls["camera-osd"];
+  assert.equal(checkbox.checked, false);
+  checkbox.checked = true;
+  checkbox.dispatchEvent(new Event("change"));
+  assert.equal(location.searchParams.get("osd"), "1");
+  assert.equal(document.body.dataset.bodycamOsd, "1");
 });

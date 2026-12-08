@@ -3,6 +3,101 @@ import { yardLights } from "./yard-lights.js";
 import * as T from "three/webgpu";
 import { BAYS, BRIDGE, CABLE_SHOP, LIFT, PUMP_ROOM, clearRoofZ, bayLampColors } from "./annex.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { createBeamMotes, createParticles } from "./particles.js";
+import { shoulderReturn } from "./quarters-bounce.js";
+import { lampRange, setBeamDirection, setShoulderOrigin, shoulderOptics, shoulderReturnEnergy } from "./shoulder-beam.js";
+
+class BodycamBeamNode extends T.SpotLightNode {
+  getSpotAttenuation(builder, cosine) {
+    const { core, halo, cutoff, near } = shoulderOptics;
+    const kernel = angle => cosine.sub(1).div(1 - Math.cos(angle)).exp();
+    const edge = cosine.smoothstep(Math.cos(cutoff), Math.cos(halo));
+    const offset = this.getLightVector(builder);
+    const distance = offset.dot(offset);
+    return kernel(core).mul(.77).add(kernel(halo).mul(.23)).mul(edge)
+      .mul(distance.div(distance.add(near)));
+  }
+}
+class BodycamBeamLight extends T.SpotLight {}
+BodycamBeamLight.registerNode(BodycamBeamNode);
+
+export function bodycamShoulderLamp(scene) {
+  const light = new BodycamBeamLight(shoulderOptics.color, 0, lampRange, shoulderOptics.cutoff, .72, 2);
+  light.name = "Bodycam shoulder LED";
+  light.castShadow = true;
+  light.shadow.mapSize.set(1024, 1024);
+  light.shadow.camera.near = .10;
+  light.shadow.bias = -.00010;
+  light.shadow.normalBias = .0035;
+  light.shadow.autoUpdate = false;
+  scene.add(light, light.target);
+  const indirect = shoulderReturn(scene);
+  const dust = createBeamMotes(scene);
+  const cast = new T.Raycaster(undefined, undefined, .10, 8);
+  const axis = new T.Vector3(), normal = new T.Vector3(), hit = new T.Vector3();
+  const air = light.userData.bodycamAir = { axis, reach: 0 };
+  const shadowPosition = new T.Vector3(), shadowDirection = new T.Vector3();
+  const normalMatrix = new T.Matrix3(), albedo = new T.Color();
+  const intersections = [];
+  let nearby, debris, nextReading = 0, nextShadow = 0, distance = 7, level = 0, last;
+  function bindScene(surfaces, maps) {
+    nearby = surfaces;
+    debris = createParticles(scene, maps, 12);
+  }
+  function update(origin, yaw, pitch, enabled, time) {
+    const dt = last === undefined ? 0 : Math.max(0, Math.min(.08, time - last));
+    last = time;
+    debris?.update(dt);
+    if (!origin || !enabled) {
+      light.intensity = 0;
+      air.reach = 0;
+      indirect.update(hit, normal, albedo, 0);
+      dust.update(null);
+      level = 0;
+      nextReading = nextShadow = 0;
+      return;
+    }
+    setShoulderOrigin(light.position, origin.x, origin.y, origin.z, yaw);
+    setBeamDirection(axis, yaw, pitch);
+    light.target.position.copy(light.position).add(axis);
+    light.intensity = shoulderOptics.candela;
+    const moved = light.position.distanceToSquared(shadowPosition) > .0009 ||
+      axis.dot(shadowDirection) < .9996;
+    if (time >= nextShadow && (moved || time >= nextShadow + .125)) {
+      light.shadow.needsUpdate = true;
+      shadowPosition.copy(light.position);
+      shadowDirection.copy(axis);
+      nextShadow = time + 1 / 48;
+    }
+    if (nearby && time >= nextReading) {
+      cast.set(light.position, axis);
+      intersections.length = 0;
+      cast.intersectObjects(nearby(cast), false, intersections);
+      const contact = intersections[0];
+      distance = contact?.distance ?? 7;
+      level = 0;
+      if (contact?.face) {
+        normalMatrix.getNormalMatrix(contact.object.matrixWorld);
+        normal.copy(contact.face.normal).applyNormalMatrix(normalMatrix);
+        hit.copy(contact.point).addScaledVector(normal, .018);
+        const material = contact.object.material;
+        const finish = Array.isArray(material) ? material[contact.face.materialIndex] : material;
+        if (finish?.color) albedo.copy(finish.color);
+        else albedo.setHex(0xa8a69c);
+        const luma = .2126 * albedo.r + .7152 * albedo.g + .0722 * albedo.b;
+        level = shoulderReturnEnergy(distance, luma * (1 - .72 * (finish?.metalness ?? 0)), -normal.dot(axis));
+      }
+      nextReading = time + 1 / 30;
+    }
+    indirect.update(hit, normal, albedo, level);
+    air.reach = Math.min(7, distance);
+    dust.update(light.position, axis, air.reach, time);
+  }
+  return {
+    bindScene, update,
+    contactDebris(point, normal, material) { debris?.contactDebris(point, normal, material); },
+  };
+}
 
 let workshop;
 export function workshopEnvironment() {

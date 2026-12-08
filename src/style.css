@@ -189,6 +189,39 @@ button:focus-visible {
 .camline i {
   background: #ed9e76;
 }
+.camline :is(.bodycam-stamp, .bodycam-device, .bodycam-telemetry) { display: none; }
+body[data-solo][data-bodycam-osd="0"] .camline { display: none; }
+body[data-solo] .camline {
+  background: transparent;
+  border: 0;
+  padding: 2px 0;
+  gap: 5px 9px;
+  max-width: calc(100vw - 2 * var(--pad));
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  color: #edf1eb;
+  font: 500 clamp(10px, 1vw, 12px)/1.3 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #000, 1px 0 2px #000;
+}
+body[data-solo] .camline i { background: #e16855; width: 6px; height: 6px; }
+body[data-solo] .camline :is(.bodycam-stamp, .bodycam-device, .bodycam-telemetry) { display: inline-block; }
+.bodycam-stamp { white-space: nowrap; }
+.bodycam-device { opacity: .82; margin-left: 3px; }
+.bodycam-telemetry { opacity: .74; white-space: nowrap; }
+.bodycam-mic, .bodycam-battery::after {
+  display: inline-block;
+  width: 13px;
+  height: 6px;
+  margin: 0 2px;
+  border: 1px solid currentColor;
+  vertical-align: 1px;
+}
+.bodycam-mic { background: linear-gradient(90deg, currentColor calc(var(--mic, .25) * 100%), transparent 0); }
+.bodycam-battery::after {
+  content: "";
+  background: linear-gradient(90deg, currentColor calc(var(--charge, 1) * 100%), transparent 0);
+}
 .site {
   bottom: var(--pad);
   left: var(--pad);
@@ -651,6 +684,7 @@ html[lang="en"] #mast > span { display: none; }
 #look-value { text-align: right; font-variant-numeric: tabular-nums; }
 #look-scale { grid-column: 1 / -1; width: 100%; margin: 0 0 5px; accent-color: #854933; }
 #camera-motion { max-width: 100%; min-width: 0; font: inherit; }
+body:not([data-solo]) .bodycam-osd-option { display: none; }
 @media (max-width: 670px) {
   #mast > span { display: none; }
   #mast { padding: 0 10px; gap: 6px; }
