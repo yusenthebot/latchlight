@@ -1,5 +1,8 @@
 import { FieldAudio } from "./audio.js";
-import { DOOR, FLOORS, RISE, STAIRS, WALLS } from "./solo-layout.js";
+import { DOOR, FLOORS, RISE, STAIRS, WALLS, surfaceAt } from "./solo-layout.js";
+import { isFootstep } from "./interaction-bus.js";
+import { combatBanks, commercialFiles, layeredFallTakes, layeredFootTakes, windowRain } from "./acoustics-foley.js";
+import { spatialPath } from "./acoustics-playback.js";
 import { readPCM } from "./pcm-audio.js";
 import { crossesHouseSolid as crosses, houseShotSpace } from "./house-shot-space.js";
 
@@ -8,6 +11,18 @@ const sidearmTakes = takes("sidearm",4), rifleTakes = takes("rifle",8);
 const bodyTakes = takes("body",3), fabricTakes = takes("weave",3), splitTakes = takes("split",3);
 const brassTakes = takes("brass",3);
 const legacyContact = "house-tissue";
+const stairTread = ({ x, z }) => x >= STAIRS.minX && x <= STAIRS.maxX && z >= STAIRS.far && z <= STAIRS.near;
+// Wet cores of the M1 architecture puddle meshes. The feathered outer
+// edges are left as dry heel contacts.
+const puddleCores = [[.68, .88, .76, 1.28], [-2.35, -.78, 1.35, .72], [1.15, -3.15, .88, .62]];
+export function houseFootSurface(event) {
+  const { surface, position, floorY = position.y } = event;
+  if (surface === "debris" || surface === "wood") return surface;
+  if (stairTread(position)) return "metal";
+  if (floorY < .14 && position.y - floorY < .23 && puddleCores.some(([x, z, rx, rz]) =>
+    ((position.x - x) / rx) ** 2 + ((position.z - z) / rz) ** 2 <= .75)) return "wet";
+  return surface === "wet" ? surfaceAt({ ...position, y: floorY }).surface : surface;
+}
 const surfaceTakes = {
   wood:["impact_wood_medium_001.ogg","impact_wood_medium_002.ogg"],
   metal:["impact_metal_medium_001.ogg","impact_metal_medium_002.ogg"],
@@ -93,6 +108,17 @@ export class HouseAudio extends FieldAudio {
       if (!response.ok) throw new Error("缺少单人音频 "+name);
       this.samples.set(name,readPCM(decoder,await response.arrayBuffer()));
     }));
+    // The stock sound set remains available if an optional edit cannot load.
+    this.commercialFailures = (await Promise.all(commercialFiles.map(async name => {
+      try {
+        const response = await fetch("assets/audio/" + name);
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        this.samples.set(name, readPCM(decoder, await response.arrayBuffer()));
+      } catch (error) {
+        return { name, error: error.message };
+      }
+      return null;
+    }))).filter(Boolean);
   }
 
   roomPlacement(point, emitterY) {
@@ -183,7 +209,8 @@ export class HouseAudio extends FieldAudio {
     const input = ctx.createGain(), guard = ctx.createWaveShaper(), restore = ctx.createGain();
     // Leave headroom for the direct mic, the measured stereo return and a
     // simultaneous hit. At ordinary levels the transfer is exactly unity.
-    const range = 2.6, ceiling = 1.27, knee = .94;
+    const range = 3, ceiling = 1.32, knee = .88;
+    guard.oversample = "4x";
     input.gain.value = 1/range;
     restore.gain.value = ceiling;
     guard.curve = Float32Array.from({length:2049}, (_,i) => {
@@ -203,10 +230,11 @@ export class HouseAudio extends FieldAudio {
     this.chestTone.frequency.value = 208;
     this.chestTone.Q.value = .72;
     const headroom = ctx.createGain(), capsule = ctx.createWaveShaper(), micOutput = ctx.createGain();
-    headroom.gain.value = .43;
+    headroom.gain.value = .47;
     micOutput.gain.value = 1.85;
     // Both the direct signal and hard nearby reflections reach the capsule.
     // It yields briefly on their combined peak. Feet and voices bypass it.
+    capsule.oversample = "2x";
     capsule.curve = Float32Array.from({length:2049}, (_, i) => {
       const x = i/1024-1, excess = Math.max(0, Math.abs(x)-.45);
       return Math.sign(x)*(Math.min(.45,Math.abs(x)) + excess/(1+3.7*excess));
@@ -217,7 +245,7 @@ export class HouseAudio extends FieldAudio {
     const presence = ctx.createBiquadFilter();
     presence.type = "highshelf";
     presence.frequency.value = 2450;
-    presence.gain.value = 1.9;
+    presence.gain.value = 4.5;
     this.micGain = ctx.createGain();
     this.micGain.gain.value = 1.02;
     this.reportEQ.connect(presence).connect(this.chestTone).connect(this.micGain).connect(headroom);
@@ -283,6 +311,10 @@ export class HouseAudio extends FieldAudio {
       this.doorwaySend.gain.setValueAtTime(.14*open*(1-.1*load),now);
     }
     super.report(slot,point);
+    const action = this.drawTake(slot ? combatBanks.rifleAction : combatBanks.pistolAction);
+    if (action) this.sample(action, slot ? .39 : .32, .96 + Math.random() * .08,
+      slot ? .046 : .033, .09, 7800, "effects", null, undefined, undefined,
+      { highpass: 300, close: true });
   }
 
   active(on, fadeSeconds) {
@@ -292,6 +324,7 @@ export class HouseAudio extends FieldAudio {
 
   async start() {
     await super.start();
+    this.updateRain();
     // Also cover a user gesture that arrived before preload completed.
     for (const name of roomNames) {
       const convolver = this.rooms[name].convolver;
@@ -302,6 +335,7 @@ export class HouseAudio extends FieldAudio {
   motion(dt, sprint, x, z, floor) {
     this.floor = floor;
     super.motion(dt, sprint, x, z);
+    this.updateRain();
   }
 
   mixRooms(x, z) {
@@ -350,8 +384,103 @@ export class HouseAudio extends FieldAudio {
     }
   }
 
+  updateRain() {
+    const clip = this.samples.get(windowRain), ctx = this.ctx;
+    if (!clip || !this.indoorDry || ctx.currentTime < (this.nextRainUpdate ?? 0)) return;
+    this.nextRainUpdate = ctx.currentTime + .13;
+    const point = { x: -.12, y: 1.43, z: -.70, floorY: 0 };
+    const mix = this.indoorPlacement(point, point.y, point.floorY);
+    mix.cutoff = Math.min(mix.cutoff, 2450);
+    mix.reverb = .15;
+    if (!this.rainGain) {
+      const source = ctx.createBufferSource(), tone = ctx.createBiquadFilter();
+      tone.type = "highpass";
+      tone.frequency.value = 185;
+      source.buffer = clip;
+      source.loop = true;
+      source.connect(tone);
+      this.rainGain = ctx.createGain();
+      this.rainGain.gain.value = 0;
+      this.rainPath = spatialPath(ctx, tone, mix, this.indoorSend);
+      this.rainPath.connect(this.rainGain);
+      this.rainGain.connect(this.indoorDry);
+      source.start();
+    }
+    this.rainPath.update(mix, ctx.currentTime);
+    this.rainGain.gain.setTargetAtTime(.18 * mix.volume, ctx.currentTime, .27);
+  }
+
+  contactTakes(event, mix) {
+    const draw = bank => this.drawTake(bank);
+    if (isFootstep(event.type)) {
+      const takes = layeredFootTakes({ ...event, surface: houseFootSurface(event) }, draw);
+      if (takes.length) {
+        // Keep the established ceiling/slab radiation in addition to the boot.
+        const radiation = mix.occludedBy === "slab" ? super.contactTakes(event, mix).filter(take => take.radiated ||
+          take.name.endsWith("ceiling-thud.wav") || take.name === "impact_soft_heavy_000.ogg") : [];
+        return [...takes.map(take => ({ ...take, layered: true })), ...radiation];
+      }
+    }
+    if (event.type === "infected-stumble") {
+      const takes = layeredFallTakes(draw, stairTread(event.position));
+      if (takes.length) return takes.map(take => ({ ...take, level: take.level * event.intensity }));
+    }
+    if (event.actorId === "breaker-panel" && event.type === "door-slam") {
+      const lever = draw(combatBanks.breaker);
+      if (lever) return [{ name: lever, level: .79 * event.intensity, pitch: .97, delay: 0, cutoff: 7600,
+        highpass: 180 }];
+    }
+    const takes = super.contactTakes(event, mix);
+    if (event.type === "door-slam") {
+      const weight = draw(combatBanks.weight);
+      if (weight) takes.push({
+        name: weight, level: .57 * event.intensity, pitch: .84, delay: .011, cutoff: 460, highpass: 42,
+      });
+    }
+    return takes;
+  }
+
+  combatPlacement(point, height = point.y) {
+    return this.indoor ? this.indoorPlacement(point, height, point.floorY) : this.roomPlacement(point, height);
+  }
+
+  combatLayer(mix, sound, level, cutoff, delay = 0, { pitch = 1, highpass, lowShelf, duration } = {}) {
+    if (!sound || mix.range > 28) return;
+    const arrival = Math.min(.075, mix.range / 343);
+    this.sample(sound, mix.volume * level, pitch, arrival + delay, mix.pan, Math.min(mix.cutoff, cutoff),
+      "effects", null, undefined, undefined, { ...mix, highpass, lowShelf, duration });
+  }
+
+  infectedHurt(point, id) {
+    const mix = this.combatPlacement(point, point.y + 1.25);
+    return this.infected(point, "hurt", .87 + .12 * (id % 2), .056 + Math.min(.075, mix.range / 343),
+      id % 2 ? "infected-hurt-alt.wav" : "infected-hurt.wav", { weight: .36, ceiling: 3900 });
+  }
+
   houseImpact(point, part, dead, protectedHit = false, injury) {
     if (protectedHit) return;
+    const mix = this.combatPlacement(point);
+    const head = part === "head", limb = part === "leg" || part === "arm";
+    const pitch = .96 + Math.random() * .08;
+    const entry = this.drawTake(combatBanks.entry);
+    if (!entry) return this.legacyHouseImpact(point, part, dead, injury);
+    this.combatLayer(mix, entry, head ? .97 : 1.04, 5600, 0, { pitch, highpass: 1160 });
+    if (head) {
+      this.combatLayer(mix, this.drawTake(combatBanks.bone) ?? this.drawTake(bodyTakes), 1.45, 8900,
+        .004, { pitch: pitch * 1.1, highpass: 950 });
+    }
+    const body = this.drawTake(combatBanks.wet) ?? this.drawTake(bodyTakes) ?? legacyContact;
+    this.combatLayer(mix, body, head ? .46 : limb ? .68 : 1.27, head ? 760 : 660,
+      .003, { pitch: pitch * (head ? .99 : .86), highpass: 61, lowShelf: 5, duration: .21 });
+    this.combatLayer(mix, this.drawTake(combatBanks.wet) ?? entry, injury?.ruptured ? .61 : .36, 4800,
+      head ? .026 : .035, { pitch: pitch * 1.07, highpass: 550, duration: .28 });
+    // Encounter supplies the survivor's tracked vocal separately. The last
+    // exhale is detached so clearing the dead actor's voice cannot cut it.
+    if (dead) this.combatLayer(mix, "infected-hurt-alt.wav", head ? .34 : .48, 2850, .072,
+      { pitch: .82 * pitch, highpass: 240, duration: .26 });
+  }
+
+  legacyHouseImpact(point, part, dead, injury) {
     const {volume,pan,cutoff,range}=this.roomPlacement(point,point.y);
     const arrival=Math.min(.075,range/343), head=part==="head", limb=part==="leg" || part==="arm";
     this.sample(this.drawTake(bodyTakes) ?? legacyContact,volume*(head ? .97 : limb ? .74 : 1.02),
@@ -362,7 +491,7 @@ export class HouseAudio extends FieldAudio {
       arrival+(split ? .019 : .027),pan,Math.min(cutoff,split ? 8500 : 6700));
   }
 
-  swipeContact(point, ownSide) {
+  legacySwipeContact(point, ownSide) {
     const body=this.drawTake(bodyTakes);
     if (!body) return super.swipeContact(point,ownSide);
     const close=ownSide!==undefined;
@@ -374,24 +503,68 @@ export class HouseAudio extends FieldAudio {
     if (cloth) this.sample(cloth,gain*.63,.89,arrival+.032,s.pan,Math.min(s.cutoff,7300));
   }
 
+  swipeContact(point, ownSide) {
+    const body = this.drawTake(combatBanks.entry);
+    if (!body) return this.legacySwipeContact(point, ownSide);
+    const close = ownSide !== undefined;
+    const mix = close ? { range: 0, volume: 1, cutoff: 12000, pan: ownSide * .31 } :
+      this.combatPlacement(point, point.y + 1.05);
+    if (mix.range >= 12) return;
+    const cloth = this.drawTake(combatBanks.cloth) ?? this.drawTake(fabricTakes);
+    this.combatLayer(mix, body, .66, 5300, 0, { pitch: .89, highpass: 220 });
+    this.combatLayer(mix, this.drawTake(combatBanks.weight), .43, 490, .006,
+      { pitch: .93, highpass: 54, duration: .24 });
+    this.combatLayer(mix, cloth, .35, 6600, .024, { pitch: .93, highpass: 420, duration: .23 });
+    this.panicUntil = (this.ctx?.currentTime ?? 0) + 3;
+  }
+
   surface(kind,point) {
-    const material=kind==="armor" ? "metal" : Object.hasOwn(surfaceTakes,kind) ? kind : "stone";
-    const sound=this.drawTake(surfaceTakes[material]);
-    if (!sound) return super.surface(kind,point);
-    const {volume,pan,cutoff,range}=this.roomPlacement(point,point.y);
-    const brightness=material==="wood" ? 4300 : material==="metal" ? 10500 : 7700;
-    this.sample(sound,volume*.81,.94+Math.random()*.13,Math.min(.075,range/343),pan,Math.min(cutoff,brightness));
+    if (kind === "glass") return this.glass(point);
+    const material = kind === "armor" ? "metal" : Object.hasOwn(surfaceTakes, kind) ? kind : "stone";
+    const mix = this.combatPlacement(point);
+    const main = this.drawTake(combatBanks[material]) ?? this.drawTake(surfaceTakes[material]);
+    if (!main) return super.surface(kind, point);
+    const pitch = .93 + Math.random() * .14;
+    if (material === "metal") {
+      this.combatLayer(mix, main, .84, 11000, 0, { pitch, highpass: 260, duration: .29 });
+      this.combatLayer(mix, this.drawTake(combatBanks.ring), .49, 9400, .012,
+        { pitch: pitch * 1.16, highpass: 730, duration: .29 });
+    } else if (material === "wood") {
+      this.combatLayer(mix, main, 1.11, 8300, 0, { pitch, highpass: 280 });
+      this.combatLayer(mix, this.drawTake(combatBanks.wood), .31, 5400, .038,
+        { pitch: pitch * .92, highpass: 580, duration: .19 });
+    } else {
+      this.combatLayer(mix, main, 1.12, 9000, 0, { pitch, highpass: 99, lowShelf: 2 });
+      this.combatLayer(mix, this.drawTake(combatBanks.grit), .35, 6700, .034,
+        { pitch: pitch * 1.03, highpass: 530 });
+    }
+  }
+
+  glass(point, strength = 1) {
+    const now = this.ctx?.currentTime ?? 0;
+    const last = this.lastGlass;
+    if (last && now - last.time < .045 && Math.hypot(point.x - last.x, point.y - last.y, point.z - last.z) < .20)
+      return;
+    this.lastGlass = { x: point.x, y: point.y, z: point.z, time: now };
+    const mix = this.combatPlacement(point);
+    const crack = this.drawTake(combatBanks.glass) ?? "glass-break.wav";
+    this.combatLayer(mix, crack, .94 * strength, 11400, 0, { highpass: 310,
+      pitch: .94 + Math.random() * .12, duration: strength < .5 ? .18 : undefined });
+    this.combatLayer(mix, this.drawTake(combatBanks.shards), .42 * strength, 8700, .045,
+      { highpass: 570, pitch: .95 + Math.random() * .12 });
   }
 
   casing(point,bounce) {
-    const sound=this.drawTake(brassTakes);
+    const sound=this.drawTake(combatBanks.casing) ?? this.drawTake(brassTakes);
     if (!sound) return super.casing(point,bounce);
     const floor=point.y ?? this.floor ?? 0;
-    const s=this.roomPlacement(point,floor+.015), first=bounce===1;
-    const timber=floor>=RISE-.12 && (point.x<STAIRS.minX || point.z<STAIRS.far || point.z>STAIRS.near);
-    const level=(first ? .23 : .095)*(timber ? .63 : 1);
-    this.sample(sound,s.volume*level,(timber ? .86 : .97)+Math.random()*.09,
-      s.range/343,s.pan,Math.min(s.cutoff,timber ? 3900 : first ? 9600 : 7200));
+    const s=this.combatPlacement(point,floor+.025), first=bounce===1;
+    const timber=floor>=RISE-.12 && !stairTread(point);
+    const level=(first ? .46 : .20)*(timber ? .60 : 1);
+    this.combatLayer(s, sound, level, timber ? 5000 : first ? 11200 : 8300, 0,
+      { pitch: (timber ? .86 : .97)+Math.random()*.09, highpass: 560 });
+    if (bounce === 2) this.combatLayer(s, this.drawTake(combatBanks.casingSettle), level * .53,
+      timber ? 3200 : 6900, .085, { pitch: timber ? .86 : 1, highpass: 640 });
   }
 
   fixtureTick(point) {
@@ -415,7 +588,15 @@ export class HouseAudio extends FieldAudio {
   }
 
   touchdown(surface, effort) {
-    this.step(.74*effort,surface);
-    this.sample("sleeve-brush",.14*effort,.86,.025,0,2600,"foot");
+    const takes = layeredFootTakes({ surface, local: true, intensity: .62 * effort, gait: "land" },
+      bank => this.drawTake(bank));
+    if (!takes.length) {
+      this.step(.74 * effort, surface);
+      this.sample("sleeve-brush", .14 * effort, .86, .025, 0, 2600, "foot");
+    }
+    for (const take of takes) {
+      this.sample(take.name, take.level * .76, take.pitch, take.delay, 0, take.cutoff,
+        "foot", null, undefined, undefined, take);
+    }
   }
 }

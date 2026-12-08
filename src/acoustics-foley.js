@@ -129,3 +129,104 @@ export function indoorContactTakes({ id, surface, type, intensity, local }, mix,
     ({ name, level: level * intensity, pitch: pitch + jitter, cutoff: cutoff * (1 + jitter),
       delay, offset, duration, radiated, close: clothing.some(([file]) => name === file) || name.startsWith("house-weave-") }));
 }
+
+// Each bank entry is a separate recorded contact. The caller owns the shuffle
+// bag so unrelated props and actors cannot reset a surface's sequence.
+const bank = (...names) => names.map(name => clip(name + ".wav"));
+export const bootBanks = {
+  tile: bank("boot-tile-a", "boot-tile-b", "boot-tile-c", "boot-tile-d", "boot-tile-e"),
+  concrete: bank("boot-concrete-a", "boot-concrete-b", "boot-concrete-c", "boot-concrete-d", "boot-concrete-e"),
+  wet: bank("boot-wet-a", "boot-wet-b", "boot-wet-c", "boot-wet-d", "boot-wet-e"),
+  metal: bank("boot-metal-a", "boot-metal-b", "boot-metal-c", "boot-metal-d", "boot-metal-e"),
+  wood: bank("boot-wood-a", "boot-wood-b", "boot-wood-c", "boot-wood-d", "boot-wood-e"),
+  debris: bank("boot-debris-a", "boot-debris-b", "boot-debris-c", "boot-debris-d", "boot-debris-e"),
+};
+export const combatBanks = {
+  stone: bank("stone-hit-a", "stone-hit-b"),
+  grit: bank("stone-grit"),
+  metal: bank("steel-hit-a", "steel-hit-b"),
+  ring: bank("steel-ring"),
+  wood: bank("wood-split-a", "wood-split-b"),
+  glass: bank("pane-break"),
+  shards: bank("glass-settle"),
+  entry: bank("flesh-slap-a", "flesh-slap-b", "flesh-tear"),
+  wet: bank("flesh-wet-a", "flesh-wet-b"),
+  bone: bank("bone-a", "bone-b"),
+  weight: bank("body-drop-a", "body-drop-b"),
+  rifleAction: bank("rifle-action-a", "rifle-action-b"),
+  casing: bank("brass-floor-a", "brass-floor-b", "brass-floor-c"),
+  casingSettle: bank("brass-floor-roll"),
+  breaker: bank("breaker-throw-a", "breaker-throw-b"),
+  pistolAction: bank("pistol-action-a", "pistol-action-b"),
+  sprint: bank("boot-drive-a", "boot-drive-b", "boot-drive-c"),
+  cloth: clothing.map(([name]) => name),
+};
+export const windowRain = clip("window-rain.wav");
+export const commercialFiles = [...new Set([
+  ...Object.values(bootBanks).flat(), ...Object.values(combatBanks).flat(), windowRain,
+])].filter(name => !recordedFiles.includes(name));
+
+const supportingSoles = [...bootBanks.concrete];
+
+const gaitMix = {
+  creep: {level: .35, low: .09, follow: .19, gear: .087, delay: .077, pitch: .91, cutoff: 5700},
+  walk: {level: .74, low: .16, follow: .20, gear: .115, delay: .047, pitch: .99, cutoff: 8000},
+  sprint: {level: .94, low: .31, follow: .27, gear: .27, delay: .030, pitch: 1.045, cutoff: 9400},
+  land: {level: .89, low: .60, follow: .48, gear: .28, delay: .033, pitch: .86, cutoff: 7000},
+  resident: {level: .44, low: .13, follow: .10, gear: .055, delay: .062, pitch: .94, cutoff: 6600},
+};
+
+export function houseFootGait({ local, intensity, gait }) {
+  if (gait) return gait;
+  if (!local) return "resident";
+  // Solo emits fixed walk/crouch/run loads, with a continuous landing load
+  // up to .62. This keeps the existing physics/hearing event contract.
+  if (intensity > 1) return "sprint";
+  if (intensity === .36) return "creep";
+  return intensity <= .62 ? "land" : "walk";
+}
+
+function layer(name, level, cutoff, delay, { pitch = 1, highpass, lowShelf, offset, duration, close = false } = {}) {
+  return { name, level, cutoff, delay, pitch, highpass, lowShelf, offset, duration, close };
+}
+
+export function layeredFootTakes(event, draw) {
+  const { surface, local, intensity } = event;
+  const material = surface === "linoleum" ? "tile" : surface;
+  const gait = houseFootGait(event);
+  const p = gaitMix[gait];
+  const main = draw(bootBanks[material] ?? bootBanks.concrete);
+  if (!main) return [];
+  const weight = gait === "land" ? Math.min(1, intensity / .62) : local ? 1 : Math.min(1.24, intensity / .60);
+  const hardSurface = material === "metal" || material === "wet" || material === "debris";
+  const body = draw(combatBanks.weight) ?? "impact_soft_heavy_000.ogg";
+  const drive = gait === "sprint" ? draw(combatBanks.sprint) : null;
+  const sole = drive ?? (hardSurface || gait === "land" ? draw(supportingSoles) : main);
+  const ring = material === "metal" ? draw(combatBanks.ring) : null;
+  const clothTake = draw(combatBanks.cloth);
+  const pitch = p.pitch * (.972 + Math.random() * .056);
+  const variation = weight * (.92 + Math.random() * .16);
+  return [
+    layer(main, p.level * variation, p.cutoff, 0, { pitch, highpass: material === "metal" ? 140 : 49, lowShelf: hardSurface ? 0 : 2 }),
+    layer(body, p.low * variation, material === "wood" ? 360 : 236, .003,
+      { pitch: pitch * .93, highpass: 48, lowShelf: 2, duration: .23 }),
+    layer(sole, (hardSurface ? p.follow + .21 : p.follow) * variation, hardSurface ? 4700 : 3900,
+      hardSurface && gait !== "land" ? .012 : p.delay, { pitch: pitch * .96, highpass: hardSurface ? 255 : 530,
+        offset: sole === main ? .067 : 0, duration: gait === "land" ? .25 : .14 }),
+    layer(ring, .15 * variation, 6400, .027, { pitch: pitch * .92, highpass: 860, duration: .21 }),
+    layer(clothTake, p.gear * variation, gait === "creep" ? 4800 : 6600, p.delay + .019,
+      { pitch: pitch * 1.03, highpass: 560, duration: gait === "sprint" ? .28 : .23, close: local }),
+  ].filter(take => take.name);
+}
+
+export function layeredFallTakes(draw, stair = false) {
+  const heavy = draw(combatBanks.weight);
+  if (!heavy) return [];
+  const next = stair ? draw(combatBanks.weight) : null;
+  return [
+    layer(heavy, .86, 4100, 0, { pitch: .91, highpass: 41, lowShelf: 4 }),
+    layer(draw(combatBanks.cloth), .32, 5800, .025, { pitch: .82, highpass: 300 }),
+    layer(next, .49, 2900, .118, { pitch: .82, highpass: 47, lowShelf: 5 }),
+    layer(stair && draw(bootBanks.metal), .33, 7800, .128, { pitch: .89, highpass: 340 }),
+  ].filter(take => take.name);
+}
