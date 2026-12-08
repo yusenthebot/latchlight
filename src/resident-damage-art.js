@@ -216,6 +216,8 @@ export function createResidentDamageArt(avatar,root,scene,terrain,world=null,hit
           hidden.push(node);node.visible=false;
         }
       });
+      const hair=root.getObjectByName("Custodian_Hair");
+      if(hair && hair.visible){hidden.push(hair);hair.visible=false;}
       headBroken=true;
     }
     const point=contact?.point??worldPoint;

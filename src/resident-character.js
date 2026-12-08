@@ -28,9 +28,10 @@ export function residentCharacter(head, spine, id, porter = false) {
     return MathUtils.clamp((state.gaze??0)+cue,-.9,.9);
   }
   function update(dt,state) {
-    view.eyes=MathUtils.damp(view.eyes,goal(state),26,dt);
+    // Eyes snap first, neck follows with uncanny cervical tension, shoulders carry weighty lag.
+    view.eyes=MathUtils.damp(view.eyes,goal(state),28,dt);
     view.head=MathUtils.damp(view.head,view.eyes,neckRate,dt);
-    view.body=MathUtils.damp(view.body,view.head,5.7,dt);
+    view.body=MathUtils.damp(view.body,view.head,5.3,dt);
     view.legBias=MathUtils.damp(view.legBias,legs[0]-legs[1],5,dt);
     leftArm=MathUtils.damp(leftArm,arms[0],5,dt);
     rightArm=MathUtils.damp(rightArm,arms[1],5,dt);
@@ -42,15 +43,27 @@ export function residentCharacter(head, spine, id, porter = false) {
     const support = 1-MathUtils.smoothstep(state.residentRecovery?.load??0,.06,.62);
     const limited=(1-.62*flinch)*support*(1-.78*(state.residentLunge?.reach??0));
     if (state.down || (state.sleeping && !state.doorAmbush) || limited<.001) return;
+    const t = state.poseTime ?? 0;
     const doorway = state.doorAmbush?.cover ?? 0;
-    const twitchAge = ((state.poseTime ?? 0) + id * .39) % 3.23;
+    const twitchAge = (t + id * .39) % 3.23;
     const twitch = Math.sin(Math.PI * MathUtils.clamp(twitchAge/.135,0,1)) ** 2;
+    // Organic raspy ribcage rise/fall & subtle idle stance weight shift while waiting/listening upright.
+    const idleWeight = moving || state.attacking || state.roomRest ? 0 : limited * (1 - doorway * .6);
+    if (idleWeight > .001 && Number.isFinite(state.poseTime)) {
+      const rasp = .5 + .5 * Math.sin(t * 1.68 + id * 1.13);
+      const raspSharp = rasp * rasp * (3 - 2 * rasp);
+      const shift = Math.sin(t * .54 + id * 2.07);
+      spine.rotateOnAxis(chest.pitch, (.024 * raspSharp) * idleWeight);
+      spine.rotateOnAxis(chest.roll, (.032 * shift) * idleWeight);
+      head.rotateOnAxis(skull.pitch, (-.014 * raspSharp) * idleWeight);
+      head.rotateOnAxis(skull.roll, (-.022 * shift) * idleWeight);
+    }
     if (porter || !state.wounded) {
       const posture = porter ? limited : limited * MathUtils.smootherstep(state.stirAge ?? 2,.44,1.15);
       spine.rotateOnAxis(chest.roll, side * (.07 + .04 * doorway) * posture);
       spine.rotateOnAxis(chest.pitch, (.055 + .023 * twitch) * posture);
       // The ears sit out of level even while the eyes hold their fixation.
-      head.rotateOnAxis(skull.roll,-side * ((porter ? .31 : .19) + .027 * twitch) * posture);
+      head.rotateOnAxis(skull.roll,-side * ((porter ? .31 : .19) + .029 * twitch) * posture);
     }
     head.rotateOnAxis(skull.yaw,view.head*.55*limited);
     spine.rotateOnAxis(chest.yaw,view.body*.18*limited);

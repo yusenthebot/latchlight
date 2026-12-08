@@ -50,6 +50,54 @@ export function blendPorterComplexion(mesh) {
   material.needsUpdate = true;
 }
 
+const custodianSkinCache = new Map();
+
+export function finishCustodianComplexion(body, variant = 0, doorPorter = false) {
+  const key = `${variant}:${doorPorter ? 1 : 0}`;
+  body.traverse((mesh) => {
+    if (!mesh.isSkinnedMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    let replaced = false;
+    const next = mats.map((source) => {
+      if (!source?.isMeshStandardMaterial) return source;
+      if (source.name === "Custodian_Skin" || source.name === "Custodian_Hands_Skin") {
+        const cacheKey = `${source.uuid}:${key}`;
+        let material = custodianSkinCache.get(cacheKey);
+        if (!material) {
+          material = source.clone();
+          material.metalness = 0;
+          // Preserve clammy sweat roughness variation from baked ORM while calibrating albedo for close-range bodycam LED.
+          material.roughness = variant === 1 ? 0.97 : 0.94;
+          material.color.setRGB(
+            ...(variant === 1 ? [0.64, 0.62, 0.59] : doorPorter ? [0.70, 0.68, 0.65] : [0.67, 0.65, 0.62]),
+          );
+          if (material.normalMap) material.normalScale.setScalar(1.18);
+          custodianSkinCache.set(cacheKey, material);
+        }
+        replaced = true;
+        return material;
+      }
+      if (source.name === "Custodian_Eyes") {
+        const cacheKey = `${source.uuid}:eyes`;
+        let material = custodianSkinCache.get(cacheKey);
+        if (!material) {
+          material = source.clone();
+          material.metalness = 0;
+          // Dampen diffuse sclera under close LED while keeping wet corneal specular catchlight crisp.
+          material.color.setRGB(0.84, 0.82, 0.80);
+          material.roughness = 0.48;
+          material.envMapIntensity = 1.15;
+          custodianSkinCache.set(cacheKey, material);
+        }
+        replaced = true;
+        return material;
+      }
+      return source;
+    });
+    if (replaced) mesh.material = Array.isArray(mesh.material) ? next : next[0];
+  });
+}
+
 export function finishResidenceSkin(body, sourceIndex) {
   // The grinder has separate exposed meshes. Cloth, the ripped forearms
   // and the goggles retain their imported finish, using the same UV atlas.

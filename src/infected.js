@@ -13,8 +13,8 @@ import { residentPose } from "./resident-pose.js";
 import { DOOR } from "./solo-layout.js";
 import { fireDoorArmBarrier } from "./solo-alert.js";
 import { residentCharacter } from "./resident-character.js";
-import { applyInfectedComplexion, blendPorterComplexion, finishResidenceSkin } from "./infected-complexion.js";
-import { loadNightShiftWardrobe, loadYardWardrobe, fitGrinderGoggles, fitNightShiftWardrobe } from "./infected-wardrobe.js";
+import { applyInfectedComplexion, blendPorterComplexion, finishCustodianComplexion, finishResidenceSkin } from "./infected-complexion.js";
+import { applyCustodianVariant, loadNightShiftWardrobe, loadYardWardrobe, fitGrinderGoggles, fitNightShiftWardrobe } from "./infected-wardrobe.js";
 import { infectedFootprint } from "./infected-footprint.js";
 import { legContact } from "./leg-contact.js";
 import { infectedHeight } from "./stance.js";
@@ -30,8 +30,30 @@ function recoilAt(flinch) {
 
 export async function loadInfected(withShunter = false) {
   const loader = new GLTFLoader();
+  // Solo mode (night-shift residence) uses the unified Blender 5.2 custodian hero across both slots
+  // with two grounded material/prop variants so residents never revert to legacy cartoon zombies.
+  if (!withShunter) {
+    const hero = await loader.loadAsync("assets/infected/custodian_hero.glb");
+    hero.scene.traverse((m) => {
+      if (!m.isSkinnedMesh) return;
+      m.castShadow = m.receiveShadow = true;
+      m.frustumCulled = false;
+    });
+    return [0, 1].map((variant) => ({
+      isCustodianHero: true,
+      custodianVariant: variant,
+      outfit: null,
+      goggles: null,
+      helmet: null,
+      wardrobe: null,
+      yardWardrobe: null,
+      model: hero.scene,
+      clips: hero.animations,
+      index: 0,
+    }));
+  }
   const wardrobe = loadNightShiftWardrobe(loader);
-  const yardWardrobe = withShunter ? loadYardWardrobe(loader) : null;
+  const yardWardrobe = loadYardWardrobe(loader);
   const helmet = loader.loadAsync("assets/infected-helmet/service.glb");
   const outfit = loader.loadAsync(
     "assets/props/fishermans_hat/fishermans_hat.gltf",
@@ -108,7 +130,12 @@ export function makeInfected(
     unused?.removeFromParent();
   }
   const face = porterExpression(body, i);
-  if (residence) finishResidenceSkin(body,asset.index);
+  if (asset.isCustodianHero) {
+    finishCustodianComplexion(body, asset.custodianVariant ?? 0, doorPorter);
+    applyCustodianVariant(body, asset.custodianVariant ?? 0, i, doorPorter);
+  } else if (residence) {
+    finishResidenceSkin(body,asset.index);
+  }
   root.add(body);
   const mixer = new T.AnimationMixer(body),
     actions = Object.fromEntries(
@@ -634,7 +661,7 @@ export function makeInfected(
     }
     localBalanceAge = part === "torso" || part === "head" ? 0 : Infinity;
   }
-  if (asset.wardrobe) fitNightShiftWardrobe(asset.wardrobe, body, asset.index, i, caller, shunter ? asset.yardWardrobe : null,doorPorter);
+  if (!asset.isCustodianHero && asset.wardrobe) fitNightShiftWardrobe(asset.wardrobe, body, asset.index, i, caller, shunter ? asset.yardWardrobe : null,doorPorter);
   const ground = fallGround(root, body, asset.index, terrain);
   const updateBounds = [];
   root.updateMatrixWorld(true);
@@ -1063,7 +1090,7 @@ export function makeInfected(
     if (settled) settledWorld.copy(root.matrixWorld);
     flinch = Math.max(0, flinch - dt * 3.2);
     hitAgeLocal += dt;
-    face?.pose(state, inhale);
+    face?.pose(state, inhale, character?.eyeOffset() ?? 0);
     root.updateMatrixWorld(true);
     const landing = state.down && key === "death"
       ? ground.settle(state.fallAge ?? a.time / a.timeScale, state.hydrate, fallDuration, settled)

@@ -14,7 +14,8 @@ export function fixationTwitch(time, id) {
 }
 
 function porterGaze(body) {
-  if (!body.getObjectByName("DoorPorterFace")) return null;
+  const isCustodian = !!body.getObjectByName("Custodian_Head");
+  if (!body.getObjectByName("DoorPorterFace") && !isCustodian) return null;
   const eyes=["PorterLeftEye","PorterRightEye"].map(name=>body.getObjectByName(name));
   if (eyes.some(eye=>!eye)) return null;
   const frame=new Quaternion(), direction=new Vector3();
@@ -26,26 +27,46 @@ function porterGaze(body) {
   function reset() {
     for (const joint of joints) joint.eye.quaternion.copy(joint.rest);
   }
-  function pose(door, twitch) {
+  function pose(door, twitch, state = null, eyeOffset = 0) {
     reset();
-    if (!door) return;
-    for (let index = 0; index < joints.length; index++) {
-      const joint = joints[index];
-      const {eye, yaw, pitch, front}=joint;
-      const clear=index===0;
-      let horizontal=clear ? -.38 : .30, vertical=clear ? -.17 : .10;
-      if (door.target && door.lock) {
-        eye.getWorldPosition(direction);
-        direction.subVectors(door.target,direction).applyQuaternion(eye.getWorldQuaternion(frame).invert());
-        const x=-direction.dot(pitch), z=direction.dot(front);
-        const targetYaw=MathUtils.clamp(Math.atan2(x,z),-.64,.64);
-        const targetPitch=MathUtils.clamp(Math.atan2(direction.dot(yaw),Math.hypot(x,z)),-.39,.40);
-        const fixation=door.lock*(clear ? 1 : .13*door.neck);
-        horizontal=MathUtils.lerp(horizontal,targetYaw,fixation);
-        vertical=MathUtils.lerp(vertical,targetPitch,fixation);
+    if (door) {
+      for (let index = 0; index < joints.length; index++) {
+        const joint = joints[index];
+        const {eye, yaw, pitch, front}=joint;
+        const clear=index===0;
+        let horizontal=clear ? -.38 : .30, vertical=clear ? -.17 : .10;
+        if (door.target && door.lock) {
+          eye.getWorldPosition(direction);
+          direction.subVectors(door.target,direction).applyQuaternion(eye.getWorldQuaternion(frame).invert());
+          const x=-direction.dot(pitch), z=direction.dot(front);
+          const targetYaw=MathUtils.clamp(Math.atan2(x,z),-.64,.64);
+          const targetPitch=MathUtils.clamp(Math.atan2(direction.dot(yaw),Math.hypot(x,z)),-.39,.40);
+          const fixation=door.lock*(clear ? 1 : .13*door.neck);
+          horizontal=MathUtils.lerp(horizontal,targetYaw,fixation);
+          vertical=MathUtils.lerp(vertical,targetPitch,fixation);
+        }
+        eye.rotateOnAxis(yaw,(horizontal + twitch * door.lock * (clear ? 1 : .22))*door.strength);
+        eye.rotateOnAxis(pitch,vertical*door.strength);
       }
-      eye.rotateOnAxis(yaw,(horizontal + twitch * door.lock * (clear ? 1 : .22))*door.strength);
-      eye.rotateOnAxis(pitch,vertical*door.strength);
+      return;
+    }
+    if (!isCustodian || !state || state.down || state.sleeping) return;
+    // Eyes-first tracking for all corridor, window-peek, and upstairs custodians:
+    // eyeballs snap immediately to visual bearing or acoustic cue before neck & shoulders turn.
+    let horizontal = MathUtils.clamp(eyeOffset, -.85, .85) * .48;
+    const notice = state.noiseAge;
+    if (state.noiseSide && notice >= 0 && notice < .48) {
+      const acquire = MathUtils.smoothstep(notice, 0, .05) * (1 - MathUtils.smoothstep(notice, .22, .48));
+      horizontal = MathUtils.lerp(horizontal, .36 * Math.sign(state.noiseSide), acquire);
+    }
+    const micro = twitch * Math.min(1, .35 + Math.abs(horizontal) * 4);
+    for (let index = 0; index < joints.length; index++) {
+      const {eye, yaw, pitch} = joints[index];
+      const clear = index === 0;
+      const track = clear ? 1 : .82;
+      const drift = clear ? 0 : .045;
+      eye.rotateOnAxis(yaw, horizontal * track + drift + micro * (clear ? 1 : .55));
+      if (state.thresholdPeek > 0) eye.rotateOnAxis(pitch, -.09 * Math.min(1, state.thresholdPeek * 4));
     }
   }
   return {pose, reset};
@@ -64,7 +85,7 @@ export function porterExpression(body, id) {
       for (const joint of expressionJoints) joint.position.set(0, 0, 0);
       gaze?.reset();
     },
-    pose(state, inhale) {
+    pose(state, inhale, eyeOffset = 0) {
       const swing = state.attackLength > 0 && Number.isFinite(state.attackRemaining)
         ? 1 - state.attackRemaining / state.attackLength : 0;
       const phase = MathUtils.clamp(state.doorAmbush?.phase ?? state.residentLunge?.phase ?? swing, 0, 1);
@@ -91,7 +112,7 @@ export function porterExpression(body, id) {
         }
         lids[i].position.fromArray(lids[i].userData.closeOffset).multiplyScalar(closed);
       }
-      gaze?.pose(!state.down && door, fixationTwitch(state.poseTime,id));
+      gaze?.pose(!state.down && door, fixationTwitch(state.poseTime,id), state, eyeOffset);
     },
   };
 }

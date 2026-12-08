@@ -84,17 +84,25 @@ export function infectedGait(id, spine, head, armBones, residence = false, doorN
   }
 
   function carryWeight(phase, speed, acceleration, strength) {
-    // Put the shoulders over the new support before the head catches up.
+    // Put the shoulders over the new support before the head catches up, with delayed arm-swing momentum.
     const lead = phase < .5 ? 1 : -1;
     const heelAge = (phase * 2) % 1;
     const loaded = loadAndRelease(heelAge, 0, .24, .39, .94) * strength;
     const recovery = loadAndRelease(heelAge, .12, .42, .55, .96) * strength;
     const haste = MathUtils.smoothstep(speed, .55, 2.9);
-    spine.rotateOnAxis(torso.pitch, .13 * haste * strength + .06 * loaded + .12 * acceleration);
-    spine.rotateOnAxis(torso.roll, -lead * (.046 + .047 * haste) * loaded);
-    spine.rotateOnAxis(torso.twist, lead * .086 * recovery);
-    head.rotateOnAxis(skull.pitch, -.085 * haste * strength - .07 * recovery);
-    head.rotateOnAxis(skull.roll, lead * .064 * recovery);
+    const armLag = Math.sin(turn * phase - .42) * strength;
+    spine.rotateOnAxis(torso.pitch, .13 * haste * strength + .068 * loaded + .13 * acceleration);
+    spine.rotateOnAxis(torso.roll, -lead * (.054 + .052 * haste) * loaded);
+    spine.rotateOnAxis(torso.twist, lead * .096 * recovery);
+    head.rotateOnAxis(skull.pitch, -.09 * haste * strength - .075 * recovery);
+    head.rotateOnAxis(skull.roll, lead * .072 * recovery);
+    if (residence && arms.length) {
+      for (const arm of arms) {
+        if (!restoreArms) arm.base.copy(arm.bone.quaternion);
+        arm.bone.rotateOnAxis(arm.axes.pitch, arm.side * (.085 + .055 * haste) * armLag);
+      }
+      restoreArms = true;
+    }
   }
 
   function takeImpact(part, age, direction, side, weight) {

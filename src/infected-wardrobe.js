@@ -56,6 +56,61 @@ function porterCloth(source) {
   return material;
 }
 
+const custodianClothCache = new Map();
+
+export function applyCustodianVariant(body, variant = 0, id = 0, doorPorter = false) {
+  // Variant 0 (Fire-door Porter & even custodians): dark-slate institutional coverall + crooked ID lanyard.
+  // Variant 1 (Corridor / upstairs night-shift custodians): weathered charcoal-soot workwear + toggled lanyard.
+  const lanyard = body.getObjectByName("Custodian_Lanyard");
+  if (lanyard) {
+    lanyard.visible = doorPorter || variant === 0 || (id % 3 === 0);
+  }
+  const coverall = body.getObjectByName("Custodian_Coverall");
+  if (!coverall) return;
+  coverall.traverse((mesh) => {
+    if (!mesh.isSkinnedMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    let changed = false;
+    const next = mats.map((source) => {
+      if (!source?.isMeshStandardMaterial) return source;
+      if (source.name === "Custodian_Undershirt") {
+        const key = `${source.uuid}:undershirt:${variant}`;
+        let material = custodianClothCache.get(key);
+        if (!material) {
+          material = source.clone();
+          material.metalness = 0;
+          material.roughness = 0.98;
+          material.color.setRGB(...(variant === 1 ? [0.60, 0.60, 0.58] : [0.68, 0.68, 0.66]));
+          custodianClothCache.set(key, material);
+        }
+        changed = true;
+        return material;
+      }
+      if (source.name !== "Custodian_Coverall") return source;
+      const key = `${source.uuid}:${variant}:${doorPorter ? 1 : 0}`;
+      let material = custodianClothCache.get(key);
+      if (!material) {
+        material = source.clone();
+        material.metalness = 0.03;
+        if (variant === 1 && !doorPorter) {
+          // Soot-stained charcoal-olive workwear variant - calibrated for close bodycam LED.
+          material.color.setRGB(0.56, 0.59, 0.54);
+          material.roughness = 0.98;
+        } else {
+          // Damp dark-slate institutional custodian coverall with weathered reflective safety bands.
+          material.color.setRGB(0.64, 0.67, 0.71);
+          material.roughness = 0.96;
+        }
+        if (material.normalMap) material.normalScale.setScalar(1.35);
+        custodianClothCache.set(key, material);
+      }
+      changed = true;
+      return material;
+    });
+    if (changed) mesh.material = Array.isArray(mesh.material) ? next : next[0];
+  });
+}
+
 export function fitNightShiftWardrobe(wardrobe, body, kind, id, caller = false, yardWardrobe = null, doorPorter = false) {
   const yard = kind === 0 && id === 0 && !caller && yardWardrobe;
   if (!wardrobe && !yard) return;

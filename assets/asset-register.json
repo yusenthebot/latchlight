@@ -1528,5 +1528,23 @@
       "models/reconstructed/fire-door-assembly.glb": "d569ded504d5b615b90eed9f2d1fda3e19dae359916aab4c1fce7f380c255cf4",
       "models/reconstructed/utility-cart.glb": "cb14dca566093b1f6216c2f1edba8aa8bcb68bb567292270ffa56b18890297d1"
     }
+  },
+  {
+    "title": "Unified Night-Shift Infected Custodian Character (Blender 5.2)",
+    "titleZh": "夜班感染值班员统一写实角色（Blender 5.2）",
+    "creators": "Latchlight contributors (tools/blender/build_infected_hero.py); Lee Perry-Smith / Infinite-Realities (CC BY 3.0 head scan base); Peter_D (CC BY 4.0 armature and clips); Poly Haven (CC0 1.0 rough linen cloth weave)",
+    "origin": "authored-blender",
+    "license": "CC BY 4.0 (rig/clips), CC BY 3.0 (head scan base), CC0 1.0 (cloth grain), MIT (Blender garments, hands, boots, hair, lanyard, textures)",
+    "notes": "Unified ~22k-tri night-shift custodian character reproducibly authored in Blender 5.2 LTS via tools/blender/build_infected_hero.py with seamless head-to-neck-to-clavicle mesh, heavy-lidded recessed bloodshot eyeballs with corneal specular sheen, shrinkwrapped damp short hair, voxel-remeshed dark-slate custodian coverall with weathered reflective safety tape, crooked ID lanyard, sculpted gaunt hands, and heavy rubber-sole work boots.",
+    "notesZh": "使用 tools/blender/build_infected_hero.py 在 Blender 5.2 LTS 中程序化构建的统一夜班值班员角色，包含无缝头颈锁骨网格、重睑充血眼球、贴合湿发、深灰工装连体服与反光条、歪斜工牌挂绳、解剖级手掌与重型工装靴。",
+    "source": [
+      "tools/blender/build_infected_hero.py",
+      "https://sketchfab.com/3d-models/zombie-soldier-176e930e63d144cc8f615b8dd3a8c74f",
+      "https://github.com/mrdoob/three.js/tree/r187/examples/models/gltf/LeePerrySmith",
+      "https://polyhaven.com/a/rough_linen"
+    ],
+    "files": {
+      "infected/custodian_hero.glb": "4df0619f760e7c7c10b965dd639f14286e05bcc464165362747a7aaa5e98bd68"
+    }
   }
 ]
