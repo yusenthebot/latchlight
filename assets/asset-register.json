@@ -1863,8 +1863,8 @@
     "titleZh": "M2 里程碑一号主角 - 楼下影棚摄影测量感染者值班员（Ten24 官方扫描）",
     "creators": "Ten24 / 3DScanStore (Official Sample Scan, commercial & personal use allowed with credit); Carnegie Mellon University Graphics Lab Motion Capture Database (mocap.cs.cmu.edu); Quaternius Universal Animation Library (CC0); Latchlight contributors",
     "license": "Ten24 Sample Scan License (Commercial & Personal with Credit) / Open Use (CMU Mocap) / CC0 1.0 (Quaternius) / MIT",
-    "notes": "Commercial studio photogrammetry infected custodian (50,954 tris, 10.29 MB WebP-embedded GLB, zero MakeHuman/MPFB2) built headlessly in Blender 5.2 LTS from Ten24's Official Sample Scan (SubD Level 2 quad topology, 8K colour albedo, SubD-6-to-SubD-2 8K tangent-space normal map). Includes gaunt anatomical distress sculpting, separate 3D glossy wet corneal eyeballs (Hero_Eye_Cornea), physically opened recessed oral cavity with sculpted stained upper and lower teeth and tongue (Hero_Teeth), non-destructive 4K horror PBR compositing across 7 separated named materials (Hero_Skin, Hero_Hair, Hero_Cloth_Sweater, Hero_Cloth_Jeans, Hero_Boots, Hero_Teeth, Hero_Eye_Cornea), 16 exact vertex-level FACS morph targets, a fitted 31-bone cmu_mb rig, and 10 retargeted CMU optical mocap & Quaternius CC0 animation clips.",
-    "notesZh": "在 Blender 5.2 LTS 无头管线中基于 Ten24 官方商业许可影棚摄影测量扫描制作的一号楼下感染者主角（50,954 三角面，10.29 MB WebP 内嵌 GLB），包含真实面部毛孔与织物法线、无损 4K 恐怖 PBR 材质、独立湿润角膜眼球、开口口腔与上下齿列、16 个 FACS 表情形变目标、31 骨 cmu_mb 骨架及 10 段 CMU/Quaternius 光学动捕动画。",
+    "notes": "Commercial studio photogrammetry infected custodian (51,080 tris, 10.32 MB WebP-embedded GLB, zero MakeHuman/MPFB2) built headlessly in Blender 5.2 LTS from Ten24's Official Sample Scan (SubD Level 2 quad topology, 8K colour albedo, SubD-6-to-SubD-2 8K tangent-space normal map). Includes gaunt anatomical distress sculpting, separate 3D glossy wet corneal eyeballs (Hero_Eye_Cornea), physically opened recessed oral cavity with sculpted stained upper and lower teeth and tongue (Hero_Teeth), non-destructive 4K horror PBR compositing across 7 separated named materials (Hero_Skin, Hero_Hair, Hero_Cloth_Sweater, Hero_Cloth_Jeans, Hero_Boots, Hero_Teeth, Hero_Eye_Cornea), 16 exact vertex-level FACS morph targets, a fitted 31-bone cmu_mb rig, and 10 retargeted CMU optical mocap & Quaternius CC0 animation clips.",
+    "notesZh": "在 Blender 5.2 LTS 无头管线中基于 Ten24 官方商业许可影棚摄影测量扫描制作的一号楼下感染者主角（51,080 三角面，10.32 MB WebP 内嵌 GLB），包含真实面部毛孔与织物法线、无损 4K 恐怖 PBR 材质、独立湿润角膜眼球、开口口腔与上下齿列、16 个 FACS 表情形变目标、31 骨 cmu_mb 骨架及 10 段 CMU/Quaternius 光学动捕动画。",
     "source": [
       "https://ten24.info/sample-scan/",
       "https://s3-us-west-2.amazonaws.com/samplescan/OBJ+Package.zip",
@@ -1875,7 +1875,7 @@
       "https://creativecommons.org/publicdomain/zero/1.0/"
     ],
     "files": {
-      "infected/hero_downstairs.glb": "9514048577892e341a5f011e468f2a945d8eecf655920ca2dfd0465c34f8b0f5"
+      "infected/hero_downstairs.glb": "eb55c0c602f747cdf665e934bdc30ddb6b9b548923d2a6eb5c158874a75d2ab8"
     }
   },
   {

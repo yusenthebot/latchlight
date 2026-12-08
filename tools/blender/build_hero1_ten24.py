@@ -1014,6 +1014,29 @@ def sculpt_horror_anatomy_and_open_mouth_eyes(obj: bpy.types.Object) -> dict[str
             p.z += ripple * w
             p.y += ripple * 0.5 * w
 
+    # Relax sharp raw photogrammetry nape/back-neck hairline pinch behind jaw (both sides symmetrically!)
+    nape_verts = [
+        v
+        for v in bm.verts
+        if 1.518 < v.co.z < 1.608 and v.co.y > 0.025 and 0.024 < abs(v.co.x) < 0.098
+    ]
+    for _ in range(10):
+        new_pos = {}
+        for v in nape_verts:
+            nbrs = [e.other_vert(v).co for e in v.link_edges]
+            if not nbrs:
+                continue
+            avg = sum(nbrs, mathutils.Vector((0.0, 0.0, 0.0))) / len(nbrs)
+            # Stronger smooth in the core pinch zone, feathered smoothly to 0 at edges
+            wz = float(smoothstep(1.518, 1.538, v.co.z) * (1.0 - smoothstep(1.588, 1.608, v.co.z)))
+            wy = float(smoothstep(0.025, 0.048, v.co.y))
+            wx = float(smoothstep(0.024, 0.042, abs(v.co.x)) * (1.0 - smoothstep(0.078, 0.098, abs(v.co.x))))
+            f = 0.55 * wz * wy * wx
+            if f > 1e-4:
+                new_pos[v] = v.co.lerp(avg, f)
+        for v, np_co in new_pos.items():
+            v.co = np_co
+
     # -----------------------------------------------------------------------
     # 2. Cut clean almond-shaped 3D eye apertures & extrude fleshy eyelid rims
     # -----------------------------------------------------------------------
@@ -1091,48 +1114,42 @@ def sculpt_horror_anatomy_and_open_mouth_eyes(obj: bpy.types.Object) -> dict[str
                         pass
 
     # -----------------------------------------------------------------------
-    # 3. Rip exact single-chain lip seam, open natural oval slack jaw, & extrude watertight dark wet oral cavity
+    # 3. Trace FULL commissure-to-commissure quad-loop lip seam (~44.5mm wide), open U/oval jaw, & extrude oral cavity
     # -----------------------------------------------------------------------
-    # Find the single clean horizontal lip-seam edge chain spanning commissure to commissure (|X| <= 0.0255)
-    cand_edges = []
+    best_e = None
+    best_d = 1e9
     for e in bm.edges:
-        v0, v1 = e.verts
-        if v0.co.y < -0.041 and v1.co.y < -0.041 and abs(v0.co.x) < 0.026 and abs(v1.co.x) < 0.026:
-            if not v0.link_loops or not v1.link_loops:
-                continue
-            uv0 = v0.link_loops[0][uv_layer].uv
-            uv1 = v1.link_loops[0][uv_layer].uv
-            dx = abs(v1.co.x - v0.co.x)
-            dz = abs(v1.co.z - v0.co.z)
-            if abs(uv0.y - LIP_SEAM_UV_V) < 0.00075 and abs(uv1.y - LIP_SEAM_UV_V) < 0.00075 and dx > dz * 1.5:
-                cand_edges.append(e)
+        c = (e.verts[0].co + e.verts[1].co) * 0.5
+        if abs(c.x) < 0.006 and c.y < -0.046 and 1.591 < c.z < 1.597:
+            dx = abs(e.verts[1].co.x - e.verts[0].co.x)
+            dz = abs(e.verts[1].co.z - e.verts[0].co.z)
+            if dx > dz * 1.8 and e.verts[0].link_loops:
+                uv0 = e.verts[0].link_loops[0][uv_layer].uv
+                d = abs(uv0.y - LIP_SEAM_UV_V) + abs(c.x)
+                if d < best_d:
+                    best_d = d
+                    best_e = e
 
-    # Keep ONLY the single longest connected edge chain (eliminates any stray bridged/vertical edges!)
-    edge_adj: dict[bmesh.types.BMVert, list[bmesh.types.BMEdge]] = {}
-    for e in cand_edges:
-        edge_adj.setdefault(e.verts[0], []).append(e)
-        edge_adj.setdefault(e.verts[1], []).append(e)
-    visited_e: set[bmesh.types.BMEdge] = set()
-    best_chain: list[bmesh.types.BMEdge] = []
-    for e in cand_edges:
-        if e in visited_e:
-            continue
-        q = deque([e])
-        visited_e.add(e)
-        comp = []
-        while q:
-            cur = q.popleft()
-            comp.append(cur)
-            for v in cur.verts:
-                for ne in edge_adj.get(v, ()):
-                    if ne not in visited_e:
-                        visited_e.add(ne)
-                        q.append(ne)
-        if len(comp) > len(best_chain):
-            best_chain = comp
-    lip_seam_edges = best_chain
+    lip_seam_edges: list[bmesh.types.BMEdge] = []
+    if best_e is not None:
+        lip_seam_edges.append(best_e)
+        for start_v in (best_e.verts[0], best_e.verts[1]):
+            cur_e = best_e
+            cur_v = start_v
+            for _ in range(18):
+                cur_faces = set(cur_e.link_faces)
+                cands = [ne for ne in cur_v.link_edges if ne != cur_e and not (set(ne.link_faces) & cur_faces)]
+                if len(cands) != 1:
+                    break
+                nxt_e = cands[0]
+                nxt_v = nxt_e.other_vert(cur_v)
+                if abs(nxt_v.co.x) > 0.0235 or nxt_v.co.y > -0.036:
+                    break
+                lip_seam_edges.append(nxt_e)
+                cur_e = nxt_e
+                cur_v = nxt_v
 
-    print(f"  [Geo] Splitting clean single-chain lip seam ({len(lip_seam_edges)} horizontal edges)...")
+    print(f"  [Geo] Splitting full quad-loop lip seam ({len(lip_seam_edges)} horizontal edges)...")
     if lip_seam_edges:
         bmesh.ops.split_edges(bm, edges=lip_seam_edges)
 
@@ -1145,21 +1162,22 @@ def sculpt_horror_anatomy_and_open_mouth_eyes(obj: bpy.types.Object) -> dict[str
         e
         for e in bm.edges
         if e.is_boundary
-        and abs(e.verts[0].co.x) < 0.028
-        and abs(e.verts[1].co.x) < 0.028
-        and 1.588 < e.verts[0].co.z < 1.602
-        and e.verts[0].co.y < -0.040
+        and abs(e.verts[0].co.x) < 0.027
+        and abs(e.verts[1].co.x) < 0.027
+        and 1.586 < e.verts[0].co.z < 1.602
+        and e.verts[0].co.y < -0.035
     ]
 
-    # Classify mouth boundary vertices as upper vs lower by their adjacent face center Z
+    # Classify mouth boundary vertices as upper vs lower by their adjacent face center Z relative to lip line
     upper_lip_verts = set()
     lower_lip_verts = set()
     for e in mouth_open_edges:
         if not e.link_faces:
             continue
         fz = e.link_faces[0].calc_center_median().z
+        ez = 0.5 * (e.verts[0].co.z + e.verts[1].co.z)
         for v in e.verts:
-            if fz >= 1.5943:
+            if fz >= ez:
                 upper_lip_verts.add(v)
             else:
                 lower_lip_verts.add(v)
@@ -1167,16 +1185,16 @@ def sculpt_horror_anatomy_and_open_mouth_eyes(obj: bpy.types.Object) -> dict[str
     corners = upper_lip_verts & lower_lip_verts
     upper_lip_verts -= corners
     lower_lip_verts -= corners
-    corner_half_w = max((abs(v.co.x) for v in corners), default=0.0215)
+    corner_half_w = max((abs(v.co.x) for v in corners), default=0.0222)
     print(f"  [Geo] Mouth commissure half-width: {corner_half_w*1000:.1f}mm (corners={len(corners)})")
 
-    # Track extruded oral cavity vertices separately so corner oral-wall verts taper smoothly with oval_x!
+    # Track extruded oral cavity vertices separately (classified as upper vs lower roof/floor!)
     oral_cavity_vert_objs: set[bmesh.types.BMVert] = set()
     if mouth_open_edges:
         cur_edges = mouth_open_edges
         ring_specs = [
             (0.010, 0.96, 1.00, 0.000),
-            (0.024, 1.15, 1.22, -0.002),
+            (0.024, 1.15, 1.24, -0.002),
             (0.022, 0.68, 0.72, -0.005),
         ]
         last_verts = []
@@ -1211,7 +1229,7 @@ def sculpt_horror_anatomy_and_open_mouth_eyes(obj: bpy.types.Object) -> dict[str
 
     bm.normal_update()
 
-    # Apply subtle anatomical OVAL resting slack jaw part (~5.0 deg, pinned cleanly to exact corner_half_w!)
+    # Apply subtle anatomical wide U/oval resting slack jaw part (~5.0 deg) with full chin follow-through!
     jaw_rest_angle = math.radians(5.0)
     rot_jaw_rest = mathutils.Matrix.Rotation(+jaw_rest_angle, 3, "X")
 
@@ -1249,29 +1267,33 @@ def sculpt_horror_anatomy_and_open_mouth_eyes(obj: bpy.types.Object) -> dict[str
         elif dl < du:
             lower_zone_indices.add(v.index)
 
+    hw_lip = max(corner_half_w - 0.0004, 0.020)
     for v in bm.verts:
         if v.index in corner_indices:
             continue
         p = v.co
-        # Exact cosine arch pinned to actual commissure width (ZERO corner stretching or membrane web!)
-        oval_x = math.cos(min(1.0, abs(p.x) / max(corner_half_w - 0.0005, 0.015)) * (math.pi * 0.5)) ** 1.30
+        # Broad U/oval plateau profile (flat across central 65% of mouth, curves cleanly to 0 at commissures!)
+        u_m = min(1.0, abs(p.x) / hw_lip)
+        oval_u = (1.0 - (u_m ** 2.6)) ** 0.72
         if v.index in upper_zone_indices and abs(p.x) < corner_half_w and p.y < -0.025:
-            w = oval_x * max(0.0, 1.0 - d_upper.get(v.index, 5) / 5.0)
-            p.z += 0.0020 * w
-            p.y -= 0.0010 * w
-        if v.index not in upper_zone_indices and 1.525 < p.z < 1.602 and p.y < 0.018:
-            lip_band = float(smoothstep(1.578, 1.592, p.z))
-            chin_wx = float(1.0 - smoothstep(0.024, 0.062, abs(p.x)))
-            wx = oval_x * lip_band + chin_wx * (1.0 - lip_band)
-            wz = float(smoothstep(1.528, 1.564, p.z) * (1.0 - smoothstep(1.592, 1.602, p.z)))
-            if v.index in lower_zone_indices or v.index in oral_indices:
-                if v.index in lower_zone_indices:
-                    wz = max(wz, 0.96)
-                wx = oval_x
-            wy = float(1.0 - smoothstep(-0.025, 0.018, p.y))
+            w = oval_u * max(0.0, 1.0 - d_upper.get(v.index, 5) / 5.0)
+            p.z += 0.0018 * w
+            p.y -= 0.0009 * w
+        if v.index not in upper_zone_indices and 1.500 < p.z < 1.600 and p.y < 0.026:
+            # Full mandible & chin rotate smoothly together with lower lip!
+            lip_band = float(smoothstep(1.576, 1.592, p.z))
+            chin_wx = float(1.0 - smoothstep(0.038, 0.076, abs(p.x)))
+            wx = oval_u * lip_band + chin_wx * (1.0 - lip_band)
+            wz = float(smoothstep(1.502, 1.538, p.z) * (1.0 - smoothstep(1.591, 1.600, p.z)))
+            if v.index in lower_zone_indices:
+                wz = max(wz, 0.98)
+                wx = oval_u
+            elif v.index in oral_indices:
+                wx = oval_u
+            wy = float(1.0 - smoothstep(-0.018, 0.026, p.y))
             w = wz * wx * wy
             if w > 1e-4:
-                asym = 1.0 + 0.12 * np.clip(p.x / 0.03, -1.0, 1.0)
+                asym = 1.0 + 0.09 * np.clip(p.x / 0.03, -1.0, 1.0)
                 rel = p - TMJ_PIVOT
                 rotated = TMJ_PIVOT + (rot_jaw_rest @ rel)
                 p.x = p.x + (rotated.x - p.x) * w * asym
@@ -1408,8 +1430,8 @@ def build_dental_arches_and_tongue(mat_teeth: bpy.types.Material) -> tuple[bpy.t
             w_tooth = 0.0056 if dist_center < 1.2 else (0.0048 if dist_center < 2.2 else 0.0052)
             h_tooth = 0.0084 if (is_upper and dist_center < 1.2) else (0.0076 if dist_center < 2.6 else 0.0068)
             if not is_upper:
-                w_tooth *= 0.86
-                h_tooth *= 0.86
+                w_tooth *= 0.90
+                h_tooth *= 0.94
             d_tooth = 0.0038
 
             # Slight organic horror irregularity (mild tilt/wear)
@@ -1491,9 +1513,9 @@ def build_dental_arches_and_tongue(mat_teeth: bpy.types.Material) -> tuple[bpy.t
         lower_vert_markers.extend([not is_upper] * added)
 
     # Upper arch tucked cleanly right behind upper lip so snarling upper incisors & canines catch flashlight!
-    add_arch(is_upper=True, z_base=1.5968, y_front=-0.0472, arch_rx=0.0202, arch_ry=0.022, jaw_tilt_rad=0.0)
-    # Lower arch slightly behind upper arch, rotated down by resting jaw angle (5.2 deg)
-    add_arch(is_upper=False, z_base=1.5905, y_front=-0.0445, arch_rx=0.0182, arch_ry=0.020, jaw_tilt_rad=math.radians(5.2))
+    add_arch(is_upper=True, z_base=1.5972, y_front=-0.0480, arch_rx=0.0208, arch_ry=0.022, jaw_tilt_rad=0.0)
+    # Lower arch positioned right behind lower lip vermilion so jawOpen clearly exposes lower stained teeth too!
+    add_arch(is_upper=False, z_base=1.5922, y_front=-0.0468, arch_rx=0.0192, arch_ry=0.020, jaw_tilt_rad=math.radians(5.0))
 
     teeth_mesh = bpy.data.meshes.new("Hero_TeethMesh")
     bm.to_mesh(teeth_mesh)
@@ -1547,7 +1569,8 @@ def author_16_facs_shape_keys(
         @ mathutils.Matrix.Rotation(math.radians(3.4), 3, "Z")
         @ mathutils.Matrix.Rotation(math.radians(-2.2), 3, "X")
     )
-    jaw_open_rot = mathutils.Matrix.Rotation(math.radians(17.5), 3, "X")
+    jaw_open_rot = mathutils.Matrix.Rotation(math.radians(17.0), 3, "X")
+    jaw_open_teeth_rot = mathutils.Matrix.Rotation(math.radians(14.8), 3, "X")
     frown_jaw_rot = mathutils.Matrix.Rotation(math.radians(9.0), 3, "X")
 
     def make_body_deltas(name: str) -> np.ndarray:
@@ -1625,24 +1648,29 @@ def author_16_facs_shape_keys(
             d[m, 0] = +sgn * 0.0020 * w
 
         elif name == "jawOpen":
-            # Rotate lower jaw/chin/lower lip cleanly around TMJ condyle with exact commissure pinch!
-            hw = max(corner_hw - 0.0005, 0.015)
-            for idx in np.where(head_mask & (z < 1.606) & (y < 0.025))[0]:
+            # Rotate ENTIRE mandible + chin + lower lip + lower oral cavity cleanly around TMJ in a wide anatomical U/oval!
+            hw = max(corner_hw - 0.0004, 0.020)
+            for idx in np.where(head_mask & (z < 1.602) & (y < 0.030))[0]:
                 if idx in upper_lip_idx or idx in corner_idx:
                     continue
                 pz = z[idx]
                 px = x[idx]
                 py = y[idx]
-                oval_x = math.cos(min(1.0, abs(px) / hw) * (math.pi * 0.5)) ** 1.30
-                lip_band = float(smoothstep(1.572, 1.590, pz))
-                chin_wx = float(1.0 - smoothstep(0.026, 0.066, abs(px)))
-                wx = oval_x * lip_band + chin_wx * (1.0 - lip_band)
-                wz = float(smoothstep(1.515, 1.560, pz) * (1.0 - smoothstep(1.591, 1.604, pz)))
-                if idx in lower_lip_idx or idx in oral_idx:
-                    if idx in lower_lip_idx:
-                        wz = 1.0
-                    wx = oval_x
-                wy = float(1.0 - smoothstep(-0.025, 0.024, py))
+                u_m = min(1.0, abs(px) / hw)
+                # Broad U-shaped plateau curve across central mouth width (never narrow vertical V-pinch!)
+                oval_u = (1.0 - (u_m ** 2.6)) ** 0.72
+                lip_band = float(smoothstep(1.576, 1.592, pz))
+                # Entire mandible & chin drop smoothly together (broad wx across jaw/masseter!)
+                chin_wx = float(1.0 - smoothstep(0.038, 0.078, abs(px)))
+                wx = oval_u * lip_band + chin_wx * (1.0 - lip_band)
+                # Full 1.0 weight over chin (z=1.538..1.588), tapering cleanly into submental neck (1.498..1.538)
+                wz = float(smoothstep(1.498, 1.538, pz) * (1.0 - smoothstep(1.591, 1.600, pz)))
+                if idx in lower_lip_idx:
+                    wz = 1.0
+                    wx = oval_u
+                elif idx in oral_idx:
+                    wx = oval_u
+                wy = float(1.0 - smoothstep(-0.016, 0.030, py))
                 w = wz * wx * wy
                 if w > 1e-4:
                     rel = mathutils.Vector((px, py, pz)) - TMJ_PIVOT
@@ -1652,28 +1680,35 @@ def author_16_facs_shape_keys(
                     d[idx, 2] = (rot_p.z - pz) * w
 
         elif name == "mouthSnarl":
-            # Terrifying organic wide oval snarl pinned strictly at exact commissures (zero corner strands!)
-            hw = max(corner_hw - 0.0005, 0.015)
-            for idx in np.where(head_mask & (z > 1.565) & (z < 1.642) & (y < -0.015) & (np.abs(x) < 0.055))[0]:
-                if idx in corner_idx:
-                    continue
+            # Wide anatomical upper-lip & alae snarl lift + slight outward corner flare (NEVER pinching corners inward!)
+            hw = max(corner_hw - 0.0004, 0.020)
+            for idx in np.where(head_mask & (z > 1.565) & (z < 1.646) & (y < -0.012) & (np.abs(x) < 0.056))[0]:
                 px, py, pz = x[idx], y[idx], z[idx]
-                oval_x = math.cos(min(1.0, abs(px) / hw) * (math.pi * 0.5)) ** 1.30
-                if idx in upper_lip_idx or (pz >= 1.5945 and idx not in lower_lip_idx and idx not in oral_idx):
-                    wx = oval_x if abs(px) < hw else 0.0
-                    w_flare = math.exp(-((abs(px) - 0.022) / 0.014) ** 2) * math.exp(-((pz - 1.614) / 0.014) ** 2)
-                    wz = math.exp(-((pz - 1.600) / 0.014) ** 2)
-                    w = max(wx * wz, w_flare * 0.40)
+                u_m = min(1.0, abs(px) / hw)
+                oval_u = (1.0 - (u_m ** 2.4)) ** 0.72
+                # Slight outward lateral flare at mouth corners & cheeks (widens snarl naturally!)
+                w_corner_flare = math.exp(-((abs(px) - hw) / 0.014) ** 2) * math.exp(-((pz - 1.595) / 0.015) ** 2)
+                if idx in corner_idx:
+                    d[idx, 0] = (1.0 if px >= 0 else -1.0) * 0.0022
+                    d[idx, 1] = +0.0012
+                    continue
+                if idx in upper_lip_idx or (pz >= 1.5935 and idx not in lower_lip_idx and idx not in oral_idx):
+                    wx = oval_u if abs(px) < hw else 0.0
+                    # Nasolabial & alae flare on either side of nose
+                    w_alae = math.exp(-((abs(px) - 0.018) / 0.015) ** 2) * math.exp(-((pz - 1.615) / 0.016) ** 2)
+                    wz = math.exp(-((pz - 1.600) / 0.015) ** 2)
+                    w = max(wx * wz, w_alae * 0.55)
                     if idx in upper_lip_idx:
-                        w = max(w, 0.95 * oval_x)
-                    d[idx, 2] = +0.0080 * w
-                    d[idx, 1] = -0.0034 * w
-                    d[idx, 0] = (1.0 if px >= 0 else -1.0) * 0.0022 * w_flare
-                elif idx in lower_lip_idx or (pz < 1.5945 and pz > 1.570 and idx not in oral_idx):
-                    wz = math.exp(-((pz - 1.584) / 0.012) ** 2)
-                    w = oval_x * wz
-                    d[idx, 2] = -0.0034 * w
-                    d[idx, 1] = -0.0016 * w
+                        w = max(w, 0.95 * oval_u)
+                    d[idx, 2] = +0.0086 * w
+                    d[idx, 1] = -0.0038 * w
+                    d[idx, 0] = (1.0 if px >= 0 else -1.0) * (0.0024 * w_alae + 0.0024 * w_corner_flare)
+                elif idx in lower_lip_idx or (pz < 1.5935 and pz > 1.570 and idx not in oral_idx):
+                    wz = math.exp(-((pz - 1.584) / 0.013) ** 2)
+                    w = oval_u * wz
+                    d[idx, 2] = -0.0030 * w
+                    d[idx, 1] = -0.0020 * w
+                    d[idx, 0] = (1.0 if px >= 0 else -1.0) * 0.0022 * w_corner_flare
 
         elif name == "mouthOpenFrown":
             # Agonized slack open frown: corners dragged strongly down + moderate jaw drop
@@ -1739,7 +1774,7 @@ def author_16_facs_shape_keys(
         if fname == "jawOpen":
             for idx in lower_teeth_indices:
                 rel = mathutils.Vector(teeth_base[idx]) - TMJ_PIVOT
-                t_new[idx] = np.array(TMJ_PIVOT + (jaw_open_rot @ rel))
+                t_new[idx] = np.array(TMJ_PIVOT + (jaw_open_teeth_rot @ rel))
         elif fname == "mouthOpenFrown":
             for idx in lower_teeth_indices:
                 rel = mathutils.Vector(teeth_base[idx]) - TMJ_PIVOT
@@ -1786,9 +1821,9 @@ def build_cmu_mb_rig_for_ten24() -> bpy.types.Object:
         ("Neck1", "Neck", (0.000, 0.048, 1.545), (0.000, 0.036, 1.595)),
         ("Head", "Neck1", (0.000, 0.036, 1.595), (0.000, 0.025, 1.725)),
 
-        # Left Arm (+X) following Ten24's measured A-pose arm centerline
-        ("LeftShoulder", "Spine1", (+0.030, 0.062, 1.430), (+0.185, 0.082, 1.400)),
-        ("LeftArm", "LeftShoulder", (+0.185, 0.082, 1.400), (+0.295, 0.062, 1.215)),
+        # Left Arm (+X) following Ten24's measured A-pose arm centerline (glenohumeral center Z=1.385)
+        ("LeftShoulder", "Spine1", (+0.032, 0.062, 1.425), (+0.180, 0.082, 1.385)),
+        ("LeftArm", "LeftShoulder", (+0.180, 0.082, 1.385), (+0.295, 0.062, 1.215)),
         ("LeftForeArm", "LeftArm", (+0.295, 0.062, 1.215), (+0.382, -0.068, 1.045)),
         ("LeftHand", "LeftForeArm", (+0.382, -0.068, 1.045), (+0.408, -0.105, 0.992)),
         ("LeftFingerBase", "LeftHand", (+0.408, -0.105, 0.992), (+0.422, -0.128, 0.945)),
@@ -1796,8 +1831,8 @@ def build_cmu_mb_rig_for_ten24() -> bpy.types.Object:
         ("LThumb", "LeftHand", (+0.386, -0.108, 1.005), (+0.388, -0.170, 0.922)),
 
         # Right Arm (-X)
-        ("RightShoulder", "Spine1", (-0.030, 0.062, 1.430), (-0.185, 0.088, 1.400)),
-        ("RightArm", "RightShoulder", (-0.185, 0.088, 1.400), (-0.298, 0.075, 1.200)),
+        ("RightShoulder", "Spine1", (-0.032, 0.062, 1.425), (-0.180, 0.088, 1.385)),
+        ("RightArm", "RightShoulder", (-0.180, 0.088, 1.385), (-0.298, 0.075, 1.200)),
         ("RightForeArm", "RightArm", (-0.298, 0.075, 1.200), (-0.382, -0.072, 1.025)),
         ("RightHand", "RightForeArm", (-0.382, -0.072, 1.025), (-0.405, -0.102, 0.975)),
         ("RightFingerBase", "RightHand", (-0.405, -0.102, 0.975), (-0.420, -0.118, 0.930)),
@@ -1957,7 +1992,7 @@ def polish_skin_weights(
                     target_vg = spine1_vg if p.z > 1.22 else (spine_vg if p.z > 1.08 else lowerback_vg)
                     target_vg.add([v.index], removed_w, "ADD")
 
-    # 4. Lock head & face cleanly onto Head / Neck1 / Neck (eliminates shoulder bleed into chin/ears!)
+    # 4. C1-continuous cranial/neck lock (eliminates hard Z=1.575 step crease on back of neck!)
     head_vg = body_obj.vertex_groups["Head"]
     neck1_vg = body_obj.vertex_groups["Neck1"]
     neck_vg = body_obj.vertex_groups["Neck"]
@@ -1966,24 +2001,31 @@ def polish_skin_weights(
 
     for v in m.vertices:
         p = v.co
-        if p.z > 1.575 or (p.z > 1.540 and p.y < -0.025 and abs(p.x) < 0.085):
+        # Strict cranial/face lock ONLY above Z=1.595 or front face/jaw (Y < -0.020 and Z > 1.540)
+        if p.z > 1.595 or (p.z > 1.540 and p.y < -0.020 and abs(p.x) < 0.088):
             for g in list(v.groups):
                 body_obj.vertex_groups[g.group].remove([v.index])
             head_vg.add([v.index], 1.0, "REPLACE")
             locked_head_verts.add(v.index)
-        elif 1.515 < p.z <= 1.575 and abs(p.x) < 0.085:
-            t = (p.z - 1.515) / 0.060
+        elif 1.505 < p.z <= 1.595 and abs(p.x) < 0.095:
+            # Smooth C1 transition from Spine1/Neck -> Neck1 -> Head across neck/nape (zero step!)
             for g in list(v.groups):
                 if g.group not in head_set and "Spine" not in body_obj.vertex_groups[g.group].name:
                     body_obj.vertex_groups[g.group].remove([v.index])
-            if t > 0.65:
-                hw = (t - 0.65) / 0.35
-                for g in list(v.groups):
-                    body_obj.vertex_groups[g.group].remove([v.index])
+            t = float(smoothstep(1.515, 1.592, p.z))
+            for g in list(v.groups):
+                body_obj.vertex_groups[g.group].remove([v.index])
+            if t >= 0.5:
+                hw = (t - 0.5) * 2.0
                 head_vg.add([v.index], hw, "REPLACE")
                 neck1_vg.add([v.index], 1.0 - hw, "REPLACE")
+            else:
+                nw = t * 2.0
+                neck1_vg.add([v.index], nw, "REPLACE")
+                neck_vg.add([v.index], 0.75 * (1.0 - nw), "REPLACE")
+                spine1_vg.add([v.index], 0.25 * (1.0 - nw), "REPLACE")
 
-    # 5. Pure-Python mesh-graph Laplacian weight smoothing + top-4 clamp + normalize (100% headless-safe!)
+    # 5. Pure-Python mesh-graph Laplacian weight smoothing + dedicated shoulder/deltoid polish + top-4 clamp!
     n_verts = len(m.vertices)
     n_groups = len(body_obj.vertex_groups)
     weights = np.zeros((n_verts, n_groups), dtype=np.float32)
@@ -1999,7 +2041,14 @@ def polish_skin_weights(
         adj[a].append(b)
         adj[b].append(a)
 
-    alpha = 0.40
+    # Identify shoulder/deltoid/armpit ring vertices for extra smooth high-arm-raise transitions
+    shoulder_ring = [
+        v.index
+        for v in m.vertices
+        if 1.22 < v.co.z < 1.51 and 0.10 < abs(v.co.x) < 0.32 and v.index not in locked_head_verts
+    ]
+
+    alpha = 0.42
     smooth_passes = 6 if fixed_unweighted > 1000 else 3
     for _ in range(smooth_passes):
         new_w = weights.copy()
@@ -2008,6 +2057,17 @@ def polish_skin_weights(
                 continue
             nbr_mean = weights[adj[vi]].mean(axis=0)
             new_w[vi] = (1.0 - alpha) * weights[vi] + alpha * nbr_mean
+        weights = new_w
+
+    # 14 extra localized Laplacian diffusion passes strictly across the shoulder/deltoid/armpit junction
+    # so overhead arm raises (e.g. lunge_reach) deform organically with zero deltoid/armpit pinching!
+    for _ in range(14):
+        new_w = weights.copy()
+        for vi in shoulder_ring:
+            if not adj[vi]:
+                continue
+            nbr_mean = weights[adj[vi]].mean(axis=0)
+            new_w[vi] = 0.55 * weights[vi] + 0.45 * nbr_mean
         weights = new_w
 
     for vi in range(n_verts):
