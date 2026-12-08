@@ -35,3 +35,22 @@ test("the animated rifle emits from its forward rim throughout the authored shot
     action.stop();
   }
 });
+
+test("static bind nodes inherit changes before the renderer visits the carrier",()=>{
+  const carrier = new T.Group(), bind = new T.Group(), receiver = new T.Group(), bolt = new T.Group();
+  carrier.add(bind); bind.add(receiver,bolt);
+  bind.matrixAutoUpdate = false;
+  bind.matrix.makeTranslation(0,-.2,-.25);
+  carrier.updateMatrixWorld(true);
+  const vertices = new T.Float32BufferAttribute([0,-.2,-1,.02,-.22,-1,0,-.2,0],3);
+  const bounds = new T.Box3().setFromBufferAttribute(vertices);
+  const measure = rifleSockets(receiver,bolt,vertices,bounds);
+  const a = Array.from({length:5},()=>new T.Vector3());
+  const b = a.map(v=>v.clone());
+  measure(...a);
+  carrier.position.set(.25,.1,.05);
+  carrier.rotation.y=.34;
+  measure(...b);
+  for(const i of [0,1,3,4]) assert.ok(a[i].applyMatrix4(carrier.matrixWorld).distanceTo(b[i])<1e-9);
+  assert.ok(a[2].transformDirection(carrier.matrixWorld).distanceTo(b[2])<1e-9);
+});

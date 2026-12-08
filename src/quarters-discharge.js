@@ -43,20 +43,20 @@ export function createDischarge(scene, world, atlas, random = Math.random) {
   scene.add(cloud);
   const pool = Array.from({length:limit},()=>({
     pos:new T.Vector3(), velocity:new T.Vector3(), bore:new T.Vector3(),
-    wall:new T.Plane(), life:0, age:0, kind:0, depth:0,
+    wall:new T.Plane(), host:null, resample:0, life:0, age:0, kind:0, depth:0,
   }));
   const pose = new T.Object3D(), axis = new T.Vector3(), side = new T.Vector3();
   const view = new T.Vector3(), look = new T.Quaternion(), normal = new T.Vector3();
   const matrix = new T.Matrix3(), ray = new T.Raycaster(), contacts = [], draw = [];
   let next = 0, heat = 0;
 
-  function fire(origin, direction, strength = 1) {
+  function fire(origin, direction, strength = 1, obstruction = null) {
     ray.set(origin,direction);
     ray.near = .008;
     ray.far = 1.55 * strength;
     contacts.length = 0;
     const surfaces = world.nearbyWalls?.(ray) ?? world.colliders;
-    const hit = ray.intersectObjects(surfaces,false,contacts)[0];
+    const hit = obstruction ?? ray.intersectObjects(surfaces,false,contacts)[0];
     if (hit?.face) {
       normal.copy(hit.face.normal).applyNormalMatrix(matrix.getNormalMatrix(hit.object.matrixWorld));
       if (normal.dot(direction) > 0) normal.negate();
@@ -86,7 +86,9 @@ export function createDischarge(scene, world, atlas, random = Math.random) {
       s.velocity.copy(direction).multiplyScalar((kind ? .73 : 3.35)*strength);
       s.velocity.addScaledVector(side,swirl*(kind ? .20 : .12));
       s.velocity.y += kind ? .21 : .085;
-      if (hit?.face) s.wall.setFromNormalAndCoplanarPoint(normal,hit.point);
+      s.host = hit?.face ? hit.object : null;
+      s.resample = .050;
+      if (s.host) s.wall.setFromNormalAndCoplanarPoint(normal,hit.point);
       else s.wall.setComponents(0,0,0,10);
     }
   }
@@ -104,6 +106,22 @@ export function createDischarge(scene, world, atlas, random = Math.random) {
       s.pos.addScaledVector(s.velocity,(1-decay)/drag);
       s.velocity.multiplyScalar(decay);
       s.velocity.y += (trail ? .53 : .73)*dt;
+      if (s.host && s.age>=s.resample && s.wall.distanceToPoint(s.pos)<.14) {
+        s.resample = s.age+.055;
+        ray.ray.origin.copy(s.pos).addScaledVector(s.wall.normal,.22);
+        ray.ray.direction.copy(s.wall.normal).negate();
+        ray.near = 0;
+        ray.far = .46;
+        contacts.length = 0;
+        const contact = ray.intersectObject(s.host,false,contacts)[0];
+        if (contact?.face) {
+          normal.copy(contact.face.normal).applyNormalMatrix(matrix.getNormalMatrix(s.host.matrixWorld));
+          s.wall.setFromNormalAndCoplanarPoint(normal,contact.point);
+        } else {
+          s.host = null;
+          s.wall.setComponents(0,0,0,10);
+        }
+      }
       const clearance = s.wall.distanceToPoint(s.pos);
       if (clearance < .052) {
         s.pos.addScaledVector(s.wall.normal,.052-clearance);

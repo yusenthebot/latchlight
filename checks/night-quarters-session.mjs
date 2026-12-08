@@ -9,6 +9,7 @@ import { chromium } from "playwright-core";
 import { captureAudio, recordQuarters } from "./quarters-capture.mjs";
 const film = process.env.LATCHLIGHT_HOUSE_FILM;
 const profile = process.env.LATCHLIGHT_HOUSE_PROFILE;
+const combatCapture = process.env.LATCHLIGHT_HOUSE_COMBAT_CAPTURE;
 const upperFrameLimit = Number(process.env.LATCHLIGHT_HOUSE_MAX_UPPER_FRAME_MS);
 const language=process.env.LATCHLIGHT_HOUSE_LANG==="en" ? "en" : "zh";
 const probe=createServer();
@@ -26,12 +27,17 @@ try {
     await delay(100);
   }
   browser=await chromium.launch({channel:"chrome",headless:true,args:["--headless=new","--no-proxy-server"]});
-  const page=await browser.newPage({deviceScaleFactor:profile?2:1,viewport:profile?{width:1440,height:900}:film?{width:1920,height:1080}:
+  const page=await browser.newPage({deviceScaleFactor:profile&&!combatCapture?2:1,viewport:profile&&!combatCapture?{width:1440,height:900}:film?{width:1920,height:1080}:
     {width:process.env.LATCHLIGHT_HOUSE_STILL?1440:960,height:process.env.LATCHLIGHT_HOUSE_STILL?900:600}});
   const errors=[];
   const compat = Boolean(process.env.LATCHLIGHT_HOUSE_COMPAT);
-  await page.addInitScript(({ compat })=>{
+  await page.addInitScript(({ compat, combatCapture })=>{
+    if (combatCapture && !compat) return;
     HTMLCanvasElement.prototype.requestPointerLock = () => {
+      if (compat && combatCapture) {
+        queueMicrotask(()=>document.dispatchEvent(new Event("pointerlockerror")));
+        return undefined;
+      }
       if (compat) return Promise.reject(new Error("drag controls"));
       Object.defineProperty(document,"pointerLockElement",{configurable:true,value:document.querySelector("canvas")});
       document.dispatchEvent(new Event("pointerlockchange"));
@@ -41,7 +47,7 @@ try {
       delete document.pointerLockElement;
       document.dispatchEvent(new Event("pointerlockchange"));
     };
-  }, { compat });
+  }, { compat, combatCapture:Boolean(combatCapture) });
   page.on("pageerror",e=>{errors.push(e.message);console.error(e.message);});
   page.on("response",res=>{
     if(res.status()>=400 && res.url().startsWith(url+"/")){
@@ -81,16 +87,11 @@ try {
   await page.route("**/src/game.js",async r=>{
     const res=await r.fetch();
     let source=await res.text();
-    if(profile) source=source.replace("    pipeline.render();\n  });",`
-      const beforeRender=performance.now();
-      pipeline.render();
-      if(mode==="play") {
-        const renderEnd=performance.now();
-        (window.quartersFrames??=[]).push([window.benchPhase || houseArea(player), delta*1000,
-          renderEnd-beforeRender, beforeRender-now, renderer.info.render.drawCalls, renderer.info.render.triangles,
-          canvas.width, canvas.height]);
-      }
-    });`);
+    if(combatCapture) {
+      const anchor="  renderer.setAnimationLoop(() => {";
+      assert.ok(source.includes(anchor));
+      source=source.replace(anchor,anchor+"\n    if (window.freezeCombatFrame) return;");
+    }
     await r.fulfill({response:res,body:source.replace('      elapsed += delta;', '      window.trackFrame?.(delta);\n      window.drive?.(dt);\n      elapsed += delta;')+`
       let reports=0, flashes=0, kicks=0, contacts=0, peakDroplets=0, peakStains=0, sceneMarks=0, wallMarks=0;
       const reactions=new Set();
@@ -180,7 +181,7 @@ try {
       window.trackActors=()=>{
         const launch=combat.launch.bind(combat);
         combat.launch=(origin,direction,...args)=>{
-          if(!origin.equals(worldMuzzle) || direction.dot(shotDirection)<.999999)
+          if(!origin.equals(acceptedShot?.muzzle) || direction.dot(acceptedShot.bore)<.999999)
             throw Error("Ballistics diverged from the displayed muzzle");
           launch(origin,direction,...args);
         };
@@ -200,12 +201,92 @@ try {
               bodyBreaks++;
               woundedResident??=u.i;
             }
-            take(event.dead?"head-break":"wound",{id:u.i,region:event.region,stage:event.stage,alive:u.hp>0,
+            take(event.dead?"down":"wound",{id:u.i,region:event.region,stage:event.stage,alive:u.hp>0,
               removed:stats.removedFaces,visibleFragments:stats.debris,artMs:Math.round(performance.now()-begin)});
           };
         }
       };
       const { houseNext, houseArea }=await import("./solo-layout.js");
+      window.quartersFrames=[];
+      window.enableProfile=()=>{
+        perf.frameObserver=f=>window.quartersFrames.push([window.benchPhase || houseArea(player),
+          f.deltaMs,f.submitMs,f.updateMs,f.drawCalls,f.triangles,f.width,f.height,f.shots,f.hits,f.weaponState]);
+      };
+      window.combatRead=()=>{
+        const rear=new T.Vector3(), front=new T.Vector3();
+        rig.sightPoints(camera,rear,front);
+        return { state:trigger.state, ads:freeAim.ads, inputAim:aim, shots, hits, rounds, refill,
+          cameraYaw:camera.rotation.y, rear:rear.project(camera).toArray(), front:front.project(camera).toArray(),
+          frozenShot:acceptedShot && Object.isFrozen(acceptedShot) && Object.isFrozen(acceptedShot.bore),
+          decals:scene.children.filter(m=>m.name==="Infected impacts · stain" && m.visible).length,
+          mist:scene.getObjectByName("Infected impacts · arterial mist")?.count ?? 0 };
+      };
+      window.frameOfNextShot=()=>{
+        const callback=perf.frameObserver;
+        const previous=shots;
+        perf.frameObserver=f=>{
+          callback?.(f);
+          if(shots===previous)return;
+          window.freezeCombatFrame=true;
+          perf.frameObserver=callback;
+        };
+      };
+      window.aimAtLiveResident=()=>{
+        const muzzle=new T.Vector3(), bore=new T.Vector3(), requested=new T.Vector3();
+        const callback=perf.frameObserver;
+        const previous=hits;
+        perf.frameObserver=f=>{
+          callback?.(f);
+          if(hits===previous)return;
+          window.freezeCombatFrame=true;
+          perf.frameObserver=callback;
+        };
+        window.drive=()=>{
+          const actor=combat.units.filter(u=>u.hp&&!u.sleeping)
+            .sort((a,b)=>a.root.position.distanceToSquared(camera.position)-
+              b.root.position.distanceToSquared(camera.position))[0];
+          const torso=actor?.avatar.volumes.find(v=>v.part==="torso");
+          if(!torso)return;
+          rig.projectShot(camera,muzzle,bore);
+          requested.subVectors(torso.pos,muzzle).normalize();
+          const currentYaw=Math.atan2(-bore.x,-bore.z);
+          const requestedYaw=Math.atan2(-requested.x,-requested.z);
+          const error=Math.atan2(Math.sin(requestedYaw-currentYaw),Math.cos(requestedYaw-currentYaw));
+          yaw+=T.MathUtils.clamp(error,-.30,.30);
+          pitch=T.MathUtils.clamp(pitch+Math.asin(requested.y)-Math.asin(bore.y),-1.2,1.2);
+        };
+      };
+      window.captureBloodFixture=async()=>{
+        const { createSoloBloodV2 }=await import("./solo-blood-v2.js");
+        const { seededRandom }=await import("./seeded-random.js");
+        const muzzle=new T.Vector3(), side=new T.Vector3(), axis=new T.Vector3();
+        const cast=new T.Raycaster();
+        for(const angle of [Math.PI/2,-Math.PI/2]){
+          const origin=camera.position.clone();
+          setBeamDirection(axis,angle,-.10);
+          cast.set(origin,axis);
+          cast.far=3;
+          const receiver=cast.intersectObjects(world.nearbyWalls(cast),false)
+            .find(hit=>hit.face && hit.distance>.55 && hit.distance<2.5);
+          if(!receiver)continue;
+          yaw=angle;pitch=-.10;freeAim.reset(yaw,pitch);
+          cameraPose(0);
+          lamp.update(lampPose.position,lampPose.yaw,lampPose.pitch,true,simTime);
+          side.set(0,0,1);
+          const point=receiver.point.clone().addScaledVector(axis,-Math.min(.55,receiver.distance*.64))
+            .addScaledVector(side,.16);
+          const testFx=createSoloBloodV2(scene,world,seededRandom(687));
+          const exit=point.clone().addScaledVector(axis,.16);
+          const incoming=muzzle.subVectors(receiver.point,exit).normalize();
+          testFx.emit(point,incoming,null,"torso",true,null,{exitPoint:exit});
+          testFx.update(.067,camera.position);
+          pipeline.render();
+          const decals=scene.children.filter(m=>m.name==="Infected impacts · stain" && m.visible).length;
+          if(decals)return {surface:receiver.object.userData.surface,decals,
+            mist:scene.children.findLast(m=>m.name==="Infected impacts · arterial mist").count};
+        }
+        return {mist:0,decals:0};
+      };
       window.DOOR_POINT=DOOR;window.RADIO_POINT=RADIO;
       window.showDefeatForLanguageCheck=()=>hurt(armor,0);
       // The driver steers and presses normal movement/trigger keys. No teleport or damage override.
@@ -243,7 +324,7 @@ try {
         let threatId=null, reaction=0, quietAtDesk=0;
         window.receiverClear=false;
         window.drive=(dt)=>{
-          peakDroplets=Math.max(peakDroplets, scene.getObjectByName("Infected impacts · droplets")?.count ?? 0);
+          peakDroplets=Math.max(peakDroplets, scene.getObjectByName("Infected impacts · arterial mist")?.count ?? 0);
           peakStains=Math.max(peakStains,scene.children.filter(m=>m.name==="Infected impacts · clothing" && m.visible && m.geometry.drawRange.count>0).length);
           const decals=scene.children.filter(m=>m.name==="Infected impacts · stain" && m.visible);
           sceneMarks=Math.max(sceneMarks,decals.reduce((a,m)=>a+(m.count??1),0));
@@ -323,10 +404,10 @@ try {
                 (threat.i===baitId && elapsed<baitExpires));
               if(canAim && reaction>.21 && Math.abs(horizontal)<.078 && Math.abs(vertical)<.074 &&
                 elapsed>=nextPull && !refill && !wait) {
-                setAuto(doorOpen && (!first || range<1.4) && (!stairDone || hits>4));
+                setAuto((doorOpen && (!first || range<1.4) && (!stairDone || hits>4)) || range<1.45);
                 wantsFire=true;
                 holdTo=trigger.automatic?elapsed+.29:0;
-                nextPull=elapsed+(showLeg?.77:trigger.automatic?.43:.34);
+                nextPull=elapsed+(showLeg?.47:trigger.automatic?.34:.25);
               }
             }
           }
@@ -371,7 +452,7 @@ try {
       window.stopDriver=()=>{window.drive=null;finger(false);raiseSights(false);holdTo=0;keys.clear();};
     `+(film?captureAudio:"")});
   });
-  await page.goto(url+"/?solo=1&quality="+(profile?1:0)+"&lang="+language+(process.env.LATCHLIGHT_HOUSE_COMPAT?"&compat=1&webgl=1":""));
+  await page.goto(url+"/?solo=1&quality="+(profile&&!combatCapture?1:0)+"&lang="+language+(process.env.LATCHLIGHT_HOUSE_COMPAT?"&compat=1&webgl=1":""));
   await page.waitForFunction(()=>["ready","error"].includes(document.body.dataset.mode),{},{timeout:90000});
   assert.equal(await page.locator("body").getAttribute("data-mode"),"ready",await page.locator("#description").innerText());
   const opposite=language==="en"?"zh":"en";
@@ -385,6 +466,7 @@ try {
   assert.ok(await page.evaluate(()=>cleanQuarters()));
   await page.evaluate(()=>checkHouseSolids());
   await page.evaluate(()=>trackActors());
+  if(profile) await page.evaluate(()=>enableProfile());
   if(language==="en"){
     await page.waitForFunction(()=>document.querySelector("#rounds").textContent.includes("SEMI"));
     for(const selector of ["#rounds","#mission","#channels","#place"]){
@@ -399,6 +481,53 @@ try {
   assert.ok(await page.locator(".bodycam-stamp").isVisible());
   console.log("entry",await read());
   const stopFilm=film?await recordQuarters(page):null;
+  if(combatCapture) {
+    const capture=name=>page.screenshot({path:join(combatCapture,(compat?"webgl2":"webgpu")+"-"+name+".png")});
+    await page.waitForFunction(()=>combatRead().state==="ready");
+    await capture("hip");
+    await page.mouse.down({button:"right"});
+    await page.waitForFunction(()=>combatRead().ads>.995);
+    const aim=await page.evaluate(()=>combatRead());
+    const lock=await page.evaluate(()=>document.pointerLockElement===document.querySelector("canvas"));
+    assert.equal(lock,!compat);
+    assert.ok(Math.hypot(...aim.front.slice(0,2))<.035,JSON.stringify(aim));
+    assert.ok(Math.hypot(...aim.rear.slice(0,2))<.035,JSON.stringify(aim));
+    await capture("ads");
+    await page.evaluate(()=>frameOfNextShot());
+    await page.keyboard.press("KeyF");
+    await page.waitForFunction(()=>window.freezeCombatFrame);
+    await capture("discharge");
+    const shot=await page.evaluate(()=>combatRead());
+    assert.equal(shot.shots,1);
+    assert.ok(shot.frozenShot);
+    await page.evaluate(()=>{window.freezeCombatFrame=false;});
+    await page.keyboard.press("KeyR");
+    await page.waitForFunction(()=>combatRead().state==="reload");
+    await page.waitForFunction(()=>combatRead().ads<.25);
+    await capture("reload");
+    await page.keyboard.press("KeyF");
+    assert.equal((await page.evaluate(()=>combatRead())).shots,1);
+    await page.waitForFunction(()=>combatRead().state==="ready" && !combatRead().refill);
+    await page.evaluate(()=>aimAtLiveResident());
+    await page.keyboard.press("KeyB");
+    await page.keyboard.down("KeyF");
+    await page.waitForFunction(()=>window.freezeCombatFrame && combatRead().hits>0,{},{timeout:5000});
+    await page.keyboard.up("KeyF");
+    const liveWound=await page.evaluate(()=>combatRead());
+    assert.ok(liveWound.mist>0,JSON.stringify(liveWound));
+    await capture("live-wound");
+    await page.mouse.up({button:"right"});
+    const blood=await page.evaluate(()=>captureBloodFixture());
+    assert.ok(blood.mist>=5 && blood.decals>=1,JSON.stringify(blood));
+    await capture("validated-spatter-fixture");
+    const result=await read();
+    assert.match(result.backend,compat ? /^WebGL 2\b/ : /^WebGPU\b/);
+    const gpuErrors=await page.evaluate(()=>gpuValidationErrors);
+    assert.deepEqual([...errors,...gpuErrors],[]);
+    if(profile)writeFileSync(profile,JSON.stringify({backend:result.backend,
+      frames:await page.evaluate(()=>window.quartersFrames)}));
+    console.log("combat capture",JSON.stringify({aim,shot,liveWound,blood,result}));
+  } else {
   if(profile){
     await delay(1700);
     if(process.env.LATCHLIGHT_HOUSE_ENTRY)await page.screenshot({path:process.env.LATCHLIGHT_HOUSE_ENTRY});
@@ -500,20 +629,20 @@ try {
   assert.equal(win.samples.length,win.shots);
   assert.ok(win.samples.every((take,i)=>!i || take!==win.samples[i-1]));
   assert.equal(win.contacts,win.hits);
-  assert.ok(win.bodyBreaks>0 && win.peakMissingFaces>0 && win.peakFragments>0);
+  assert.ok(win.bodyBreaks>0 && win.peakMissingFaces===0 && win.peakFragments===0);
   assert.equal(win.headKills,win.eliminated);
   assert.ok(win.headKills>=1 && win.bodyHits>=4);
   assert.ok(events.filter(e=>e.event==="wound").every(e=>e.alive));
-  const heads=events.filter(e=>e.event==="head-break");
-  assert.ok(heads.every(e=>!e.alive && e.removed>0 && e.visibleFragments>=9));
+  const heads=events.filter(e=>e.event==="down");
+  assert.ok(heads.every(e=>!e.alive && e.removed===0 && e.visibleFragments===0));
   assert.equal(new Set(heads.map(e=>e.id)).size,win.eliminated);
   assert.ok(heads.some(h=>!events.some(e=>e.event==="wound" && h.id===e.id)),"one head hit on an uninjured resident");
-  const split=events.find(e=>e.event==="wound" && e.stage===3 && e.removed>0);
+  const split=events.find(e=>e.event==="wound" && e.stage===3 && e.removed===0);
   assert.ok(split && events.some(e=>e.id===split.id && e.region===split.region && e.stage===2));
   assert.ok(events.some(e=>e.event==="pounce"));
   if(film)assert.ok(win.contactsFromLunges>0,"a physical pounce reaches the player in the recording");
-  assert.ok(win.peakDroplets>=16);
-  assert.ok(win.peakStains>=1);
+  assert.ok(win.peakDroplets>0);
+  assert.equal(win.peakStains,0);
   assert.ok(win.hits>0 && win.stage===11);
   assert.ok(win.reactions.includes("kneel"));
   await page.keyboard.up("KeyE");
@@ -547,6 +676,7 @@ try {
   await page.locator("#start").click();
   await page.waitForFunction(()=>readHouse().mode==="play");
   assert.deepEqual(await hudVisibility(),Array(5).fill("visible"));
+  await page.waitForFunction(()=>combatRead().state==="ready");
   if(process.env.LATCHLIGHT_HOUSE_COMPAT)await page.mouse.move(360,260);
   await page.mouse.down();await page.keyboard.down("KeyF");await delay(420);
   assert.equal((await read()).shots,1,"one pull while both controls are held");
@@ -564,7 +694,7 @@ try {
   await delay(300);assert.equal((await read()).shots,atReload,"refill cannot resume held fire");
   await page.keyboard.up("KeyF");
   await page.keyboard.press("Digit1");
-  await page.waitForFunction(()=>readHouse().slot===0);
+  await page.waitForFunction(()=>readHouse().slot===0 && combatRead().state==="ready");
   for(let index=0;index<2;index++){
     const before=(await read()).shots;
     await page.keyboard.down("KeyF");await delay(420);await page.keyboard.up("KeyF");
@@ -592,6 +722,7 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.gpuValidationErrors),[]);
   assert.deepEqual(errors,[]);
   console.log("Replay, classic HUD toggle, trigger handling, and error checks passed.");
+  }
 } finally {
   if(browser)await browser.close();
   if(host.exitCode===null)host.kill();

@@ -1,6 +1,6 @@
 import * as T from "three/webgpu";
 import { eveningSky, workshopEnvironment, shotLight } from "./lighting.js";
-import { rifleSockets } from "./rifle-sockets.js";
+import { rifleSockets, weaponSockets, zeroedBore } from "./rifle-sockets.js";
 import { weaponClearance } from "./near-wall.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
@@ -78,6 +78,19 @@ function finishTacticalMaterials(root) {
 export function projectBore(tip, forward, viewToWorld, muzzle, direction) {
   muzzle.copy(tip).applyMatrix4(viewToWorld);
   direction.copy(forward).transformDirection(viewToWorld);
+}
+
+export function alignSight(carrier, rear, front, sightDirection, weight, correction, axis) {
+  axis.subVectors(front,rear).normalize();
+  correction.setFromUnitVectors(axis,sightDirection);
+  carrier.quaternion.premultiply(correction);
+  rear.sub(carrier.position).applyQuaternion(correction).add(carrier.position);
+  carrier.position.addScaledVector(rear,-weight)
+    .addScaledVector(sightDirection,rear.dot(sightDirection)*weight);
+}
+
+export function immutableShot(id, muzzle, bore, port, time) {
+  return Object.freeze({ id, muzzle:Object.freeze(muzzle), bore:Object.freeze(bore), port:Object.freeze(port), time });
 }
 
 export async function createViewModel(renderer, particleMaps, quarters = false) {
@@ -185,7 +198,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
   art.computeVertexNormals();
   art.computeBoundingBox();
   const measureRifle = rifleSockets(longarm.scene.getObjectByName("PBody"),
-    longarm.scene.getObjectByName("Rif"),positions,art.boundingBox);
+    longarm.scene.getObjectByName("Rif"),positions,art.boundingBox,carrier);
   const ejection = new T.Vector3();
   // Other players wear the prop in the author's model space.
   art.applyMatrix4(longarm.scene.matrixWorld.clone().invert());
@@ -202,7 +215,11 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
   const localTip = new T.Vector3(), localForward = new T.Vector3(0,0,1);
   const tipScreen = new T.Vector3(), axisScreen = new T.Vector3();
   const particles = createParticles(muzzleAnchor, maps, 24);
-  let flareTime = 0;
+  const rearSight = new T.Vector3(), frontSight = new T.Vector3();
+  const breech = new T.Vector3(), worldTip = new T.Vector3();
+  const shotToView = new T.Matrix4(), adsAxis = new T.Vector3(0,0,-1);
+  const flashBore = new T.Vector3();
+  let activeShot = null, flashAge = 0;
   const tip = new T.Vector3(),
     forward = new T.Vector3(0, 0, -1);
   let weapon = 0,
@@ -211,16 +228,15 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     clearance = 0,
     probeTime = 0,
     obstruction = 0;
-  let walls = [], worldEye, nearbyWalls, threats;
+  let walls = [], worldEye, nearbyWalls;
   const retention = weaponClearance();
   const wallRay = new T.Raycaster(),
     origin = new T.Vector3(),
     aimLine = new T.Vector3();
-  function setEnvironment(colliders, eye, nearby, units) {
+  function setEnvironment(colliders, eye, nearby) {
     nearbyWalls = nearby;
     walls = colliders;
     worldEye = eye;
-    threats = units;
   }
   function probe(dt) {
     probeTime -= dt;
@@ -238,7 +254,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     clearance = T.MathUtils.damp(clearance, obstruction, 16, dt);
   }
   function equip(slot) {
-    flareTime = 0;
+    activeShot = null;
     weapon = slot;
     recentShot = shotTravel = 0;
     runWeight = 0;
@@ -283,8 +299,14 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
   }
   sideTip.divideScalar(rimCount);
   slideBounds.getCenter(sideBack);
-  sideBody.worldToLocal(sideTip);
-  sideBody.worldToLocal(sideBack);
+  const slideSize = slideBounds.getSize(new T.Vector3());
+  const sideLength = slideSize.z;
+  const rear = sideTip.clone().lerp(sideBack,1.82);
+  const front = sideTip.clone().lerp(sideBack,.11);
+  rear.y = slideBounds.max.y - .002;
+  front.y = slideBounds.max.y - .002;
+  const port = sideBack.clone().add(new T.Vector3(slideSize.x*.40,slideSize.y*.32,-sideLength*.05));
+  const measureSide = weaponSockets(sideBody,sideTip,zeroedBore(sideTip,rear,front),rear,front,port,carrier);
   const eyeRotation = new T.Quaternion();
   const boreCorrection = new T.Quaternion(), boreAxis = new T.Vector3();
   const boreAngles = new T.Euler(0, 0, 0, "YXZ");
@@ -300,7 +322,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     practical = new T.DirectionalLight(0xffd299, 0);
   scene.add(windowLight, practical);
   let stow = 0;
-  let wrist = 0, wristSign = 1, inspectWeight = 0, breathPhase = 0;
+  let inspectWeight = 0, breathPhase = 0;
   // The source cameras frame oversized first-person meshes. Bring their
   // reach into world scale around the camera origin without changing framing.
   const bodycamRigScale = .68;
@@ -313,6 +335,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     dt,
     moving,
     aim,
+    ads,
     crouch,
     sprint,
     phase,
@@ -337,7 +360,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     const lerp = (a, b, rate) =>
       T.MathUtils.lerp(a, b, 1 - Math.exp(-dt * rate));
     stow = lerp(stow, operating ? 1 : 0, 20);
-    zoom = lerp(zoom, aim && !operating ? 1 : 0, 12);
+    zoom = boreRig ? ads : lerp(zoom, aim && !operating ? 1 : 0, 12);
     movingWeight = lerp(movingWeight, moving ? 1 : 0, 8);
     leanX = lerp(leanX, turn, 14);
     leanY = lerp(leanY, tilt, 14);
@@ -424,50 +447,41 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
       windowLight.position.set(light.skyX,light.skyY,light.skyZ).normalize();
     } else windowLight.position.copy(eveningSky);
     if (boreRig) {
-      const tight = retention.advance(dt, worldEye.position, aimVector, walls, nearbyWalls, threats, weapon === 1);
-      const ready = zoom*(1-tight);
-      const loose = 1-ready;
-      const carry = runWeight * (1-tight);
+      const ready = zoom, loose = 1-ready;
+      const carry = runWeight * loose;
       const breath = cameraMotion * (1-.9*focus) * (1+.9*strain) * (1-.8*ready);
       breathPhase = (breathPhase + dt*(1.75+strain*1.5)) % (2*Math.PI);
       inspectWeight = lerp(inspectWeight, inspect && !overlay && !aim && !operating ? 1 : 0, 8);
-      wrist *= Math.exp(-dt*29);
-      carrier.position.x += .088*loose + .033*carry - .05*tight;
-      carrier.position.y -= (weapon ? .051 : .019)*loose + .035*tight + .044*carry;
-      carrier.position.z += (weapon ? .37+.28*tight : .21)*tight - .025*ready;
-      carrier.rotation.z += .083*ready - .43*tight - .34*inspectWeight - .21*carry + .048*torque;
+      carrier.position.x += .088*loose + .033*carry;
+      carrier.position.y -= (weapon ? .051 : .019)*loose + .044*carry;
+      carrier.position.z -= .025*ready;
+      carrier.rotation.z += .083*ready - .34*inspectWeight - .21*carry + .048*torque;
       carrier.position.multiplyScalar(bodycamRigScale);
       carrier.scale.setScalar(bodycamRigScale);
+      measureMuzzle();
       if (!overlay && !operating) {
-        // Reconcile the animated barrel with the chosen bore around the
-        // shoulder pivot, retaining roll and both authored hand contacts.
         boreAxis.copy(aimVector).applyQuaternion(eyeRotation);
         boreAngles.set(
-          Math.sin(breathPhase*2+.4)*.0031*breath + kick*(weapon ? .066 : .047) + .024*wrist
-            - .26*tight*(1-.72*zoom) - .19*carry - .09*inspectWeight,
-          Math.sin(breathPhase)*.0048*breath + .026*wrist*wristSign + .025*torque
-            + .12*tight*(1-.68*zoom) - .32*carry + .14*inspectWeight,
+          Math.sin(breathPhase*2+.4)*.0031*breath + kick*(weapon ? .066 : .047)
+            - .19*carry - .09*inspectWeight,
+          Math.sin(breathPhase)*.0048*breath + .025*torque - .32*carry + .14*inspectWeight,
           0,
         );
-        boreAxis.applyEuler(boreAngles).normalize();
+        boreAxis.applyEuler(boreAngles).lerp(adsAxis,ready).normalize();
+        alignSight(carrier,rearSight,frontSight,boreAxis,ready,boreCorrection,breech);
         measureMuzzle();
-        // Transform the socket and axis by the same rotation, then use the
-        // socket to put the sights into the shoulder's cheek weld on ADS.
-        boreCorrection.setFromUnitVectors(forward, boreAxis);
-        carrier.quaternion.premultiply(boreCorrection);
-        tip.sub(carrier.position).applyQuaternion(boreCorrection).add(carrier.position);
-        const distance = Math.max(.10, -tip.z);
-        carrier.position.x += (boreAxis.x*distance-tip.x)*ready;
-        carrier.position.y += (boreAxis.y*distance-tip.y-.028)*ready;
+        barrelStart(breech).applyMatrix4(worldEye.matrixWorld);
+        worldTip.copy(tip).applyMatrix4(worldEye.matrixWorld);
+        const tight = retention.advance(dt,breech,worldTip,walls,nearbyWalls);
+        // Axial translation clears cover without pivoting the muzzle off aim.
+        carrier.position.addScaledVector(forward,-tight*(weapon ? .36 : .19));
       }
       measureMuzzle();
     }
-    if (quarters && flareTime > 0) {
-      if (!boreRig) measureMuzzle();
-      muzzleAnchor.position.copy(tip);
-      muzzleAnchor.quaternion.setFromUnitVectors(localForward,forward);
-      flare.follow(tip);
-      flareTime -= dt;
+    if (activeShot) {
+      flashAge += dt;
+      positionFlash(activeShot);
+      if (flashAge >= .16) activeShot = null;
     }
     windowLight.position.applyQuaternion(eyeRotation);
     windowLight.intensity = daylight * (quarters ? 1.17 : 1.45);
@@ -491,53 +505,56 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     action.reset().setDuration(duration).setEffectiveWeight(1).play();
   }
   function measureMuzzle() {
-    if (weapon) {
-      measureRifle(tip,ejection,forward);
-    }
-    if (!weapon) {
-      sideBody.localToWorld(tip.copy(sideTip));
-      sideBody.localToWorld(ejection.copy(sideBack));
-      forward.subVectors(tip, ejection).normalize();
-    }
+    const sockets = weapon ? measureRifle : measureSide;
+    sockets(tip,ejection,forward,rearSight,frontSight);
   }
-  function shoot(pulse=1) {
+  function barrelStart(target) {
+    const length = weapon ? .50 : .14;
+    return target.copy(tip).addScaledVector(forward,-length);
+  }
+  function captureShot(worldCamera,id,time) {
+    const muzzle = new T.Vector3(), bore = new T.Vector3();
+    projectBore(tip,forward,worldCamera.matrixWorld,muzzle,bore);
+    return immutableShot(id,muzzle,bore,ejection.clone().applyMatrix4(worldCamera.matrixWorld),time);
+  }
+  function positionFlash(shot) {
+    shotToView.copy(worldEye.matrixWorld).invert();
+    muzzleAnchor.position.copy(shot.muzzle).applyMatrix4(shotToView);
+    flashBore.copy(shot.bore).transformDirection(shotToView);
+    muzzleAnchor.quaternion.setFromUnitVectors(localForward,flashBore);
+    flare.follow(muzzleAnchor.position);
+  }
+  function shoot(pulse=1, shot=null) {
     recentShot = .22;
     shotTravel = weapon ? .024 : .016;
-    wrist = 1;
-    wristSign *= -1;
     longDraw.stop();
-    measureMuzzle();
     let burst;
     if (quarters) {
-      flareTime = .10;
-      muzzleAnchor.position.copy(tip);
-      muzzleAnchor.quaternion.setFromUnitVectors(localForward,forward);
+      if (shot) {
+        activeShot = shot;
+        flashAge = 0;
+        positionFlash(shot);
+      } else {
+        measureMuzzle();
+        muzzleAnchor.position.copy(tip);
+        muzzleAnchor.quaternion.setFromUnitVectors(localForward,forward);
+      }
       tipScreen.copy(tip).project(camera);
       axisScreen.copy(tip).addScaledVector(forward,-.16).project(camera);
       const angle = Math.atan2((axisScreen.x-tipScreen.x)*camera.aspect,tipScreen.y-axisScreen.y);
       const alongView = forward.dot(tip)/Math.max(.001,tip.length());
       burst = {angle, pulse, sideView:Math.sqrt(Math.max(0,1-alongView*alongView))};
     }
-    flare.fire(tip, weapon, undefined, pulse);
+    if (!quarters) measureMuzzle();
+    flare.fire(quarters ? muzzleAnchor.position : tip, weapon, undefined, pulse);
     particles.muzzle(quarters ? localTip : tip, quarters ? localForward : forward, weapon ? 1.12 : .76, !worldEye, burst);
     const clip = weapon === 0 ? fire : longFire;
-    clip
-      .reset()
-      .setDuration(weapon ? 0.125 : 0.2)
-      .setEffectiveWeight(1)
-      .play();
+    clip.reset().setDuration(weapon ? 0.125 : 0.2).setEffectiveWeight(1).play();
     return tip;
   }
   function projectShot(worldCamera, target, direction) {
     if (quarters) {
       projectBore(tip, forward, worldCamera.matrixWorld, target, direction);
-      worldCamera.getWorldPosition(origin);
-      aimLine.subVectors(target, origin);
-      wallRay.far = aimLine.length();
-      wallRay.set(origin, aimLine.normalize());
-      const wall = wallRay.intersectObjects(nearbyWalls ? nearbyWalls(wallRay) : walls, false)[0];
-      // Leave enough room for the encounter ray's near plane to catch cover.
-      if (wall) target.copy(origin).addScaledVector(aimLine, Math.max(.015, wall.distance-.065));
       return;
     }
     // Preserve the screen position when the world and foreground cameras use different FOVs.
@@ -580,8 +597,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     walk.reset().play();
     clearance = obstruction = probeTime = recentShot = shotTravel = 0;
     retention.reset();
-    wrist = inspectWeight = breathPhase = 0;
-    wristSign = 1;
+    inspectWeight = breathPhase = 0;
     movingWeight = runWeight = zoom = leanX = leanY = 0;
   }
   function externalPistol() {
@@ -619,12 +635,17 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     update,
     shoot,
     projectShot,
+    captureShot,
+    barrelLength() { return weapon ? .50 : .14; },
+    sightPoints(worldCamera,rear,front) {
+      rear.copy(rearSight).applyMatrix4(worldCamera.matrixWorld);
+      front.copy(frontSight).applyMatrix4(worldCamera.matrixWorld);
+    },
     boreDirection(worldCamera, target) { return target.copy(forward).transformDirection(worldCamera.matrixWorld); },
-    eject(worldCamera, ruin) {
-      const side = new T.Vector3(1, 0.1, 0).transformDirection(
-        worldCamera.matrixWorld,
-      );
-      ruin.eject(ejection.clone().applyMatrix4(worldCamera.matrixWorld), side);
+    eject(worldCamera, ruin, shot=null) {
+      const side = new T.Vector3(1,.1,0).transformDirection(worldCamera.matrixWorld);
+      if (shot) side.crossVectors(shot.bore,upAxis).addScaledVector(upAxis,.13).normalize();
+      ruin.eject(shot?.port ?? ejection.clone().applyMatrix4(worldCamera.matrixWorld), side);
     },
     refill,
     releaseStarter,

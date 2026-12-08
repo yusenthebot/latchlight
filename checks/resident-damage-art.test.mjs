@@ -7,7 +7,6 @@ import { createResidentDamageArt } from "../src/resident-damage-art.js";
 import { createResidentInjuries, woundResident } from "../src/resident-injuries.js";
 import { createResidentTrace, createResidentRegionLookup } from "../src/resident-shot-surface.js";
 import { houseActorGround as terrain } from "../src/solo-actor-ground.js";
-import { createBodyStains } from "../src/solo-body-stain.js";
 
 function make(rig,id,scene=new T.Scene()){
   const actor=makeInfected(rig,id,null,false,null,false,terrain,true), skin=[];
@@ -146,16 +145,10 @@ for(const [i,rig] of infectionRigs.entries()){
     const a=make(rig,i===0?4:1), head=a.actor.volumes.find(v=>v.part==="head").bone;
     const rays=raysTo(a,"head");
     assert.ok(rays.length>=6);
-    const stains=createBodyStains(a.scene);
-    stains.add(a.hit(rays[1]),"head");
-    const oldMark=a.scene.getObjectByName("Infected impacts · clothing");
-    assert.ok(oldMark.visible && oldMark.geometry.drawRange.count>0);
     const attached=[];head.traverse(n=>{if(n.isMesh && !n.isSkinnedMesh && n.visible)attached.push(n);});
     assert.ok(attached.length>0);
     const {injury,contact}=a.fire(rays[1]);
     assert.ok(injury.dead&&a.art.stats.headBroken);
-    stains.update();
-    assert.equal(oldMark.geometry.drawRange.count,0,"A stain cannot remain suspended on the departed head surface");
     assert.ok(a.art.stats.removedFaces>500);
     assert.ok(attached.every(n=>!n.visible));
     for(const ray of rays){
