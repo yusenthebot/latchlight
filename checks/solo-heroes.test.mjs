@@ -150,6 +150,18 @@ test("upstairs gait contacts use the current surface and the 355 Hz slab and cea
   assert.equal(steps().length, before);
 });
 
+test("a close resident alerted by glare can hold position during lunge cooldown", () => {
+  const { units, advance, player } = fixture();
+  const upper = units[1];
+  player.copy(upper.root.position).x += .6;
+  Object.assign(upper, { sense: .095, glare: true, visible: false, alert: 1, cool: .6 });
+
+  assert.deepEqual(advance(1), []);
+  assert.equal(upper.behavior, "stalk");
+  assert.equal(upper.speed, 0);
+  assert.ok(upper.alert > 0);
+});
+
 test("cracking the door reveals one actor and a latched lunge bashes once", () => {
   const { units, world, advance, director, player, events, bashes } = fixture();
   const lower = units[0];

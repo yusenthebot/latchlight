@@ -47,7 +47,7 @@ try {
     await mkdir(dirname(join(game, item)), { recursive: true });
     await copyFile(join(root, item), join(game, item));
   }
-  for (const library of ["three", "ws", "@dimforge/rapier3d-compat"])
+  for (const library of ["three", "three-mesh-bvh", "ws", "@dimforge/rapier3d-compat"])
     await cp(join(root, "node_modules", library), join(game, "node_modules", library), { recursive: true, dereference: true });
   for (const item of ["en.lproj", "zh.lproj", "host-lifetime.mjs"])
     await cp(join(source, item), join(resources, item), { recursive: true });

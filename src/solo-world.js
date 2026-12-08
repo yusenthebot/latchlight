@@ -3,7 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as house from "./solo-layout.js";
-import { nearWallIndex } from "./near-wall.js";
+import { accelerateCollisionMesh, nearWallIndex } from "./near-wall.js";
 import { createWreckage } from "./wreckage.js";
 import { createWorldPhysics, stepContact } from "./world-physics.js";
 import { bindUtilityCart } from "./supply-cart.js";
@@ -797,6 +797,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   }
 
   function solid(mesh) {
+    accelerateCollisionMesh(mesh);
     colliders.push(mesh);
     clearance.add(mesh);
   }
@@ -1382,6 +1383,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
     });
   }
 
+  for (const mesh of physics.shotMeshes) accelerateCollisionMesh(mesh);
   colliders.push(...physics.shotMeshes);
   const doorPhysics = physics.door;
   const movingShadows = physics.shotMeshes.filter(mesh => mesh.castShadow)

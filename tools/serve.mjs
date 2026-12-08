@@ -35,6 +35,7 @@ const types = {
 };
 const licenseFiles = new Set([
   join(root, "node_modules/three/LICENSE"),
+  join(root, "node_modules/three-mesh-bvh/LICENSE"),
   join(root, "node_modules/ws/LICENSE"),
   join(root, "node_modules/@dimforge/rapier3d-compat/LICENSE"),
   join(root, "THIRD_PARTY.md"),
@@ -68,6 +69,7 @@ const server = http.createServer(async (req, res) => {
       "src",
       "node_modules/three/build",
       "node_modules/three/examples/jsm",
+      "node_modules/three-mesh-bvh/src",
       "node_modules/@dimforge/rapier3d-compat/dist",
     ].some((dir) => file.startsWith(join(root, dir) + sep));
     if (!allowed && !licenseFiles.has(file) && file !== join(root, "index.html"))

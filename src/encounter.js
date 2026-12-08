@@ -14,13 +14,14 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
     createCharacterRoomProbe(world), loadDischarge(scene, world), initializeRagdollPhysics(),
   ]);
   const units = await loadSoloHeroes(scene, { levelGI });
-  const ragdolls = createRagdollWorld(world);
+  const ragdolls = createRagdollWorld(world, { deferJoints: true });
   const fx = createParticles(scene, maps);
   const wounds = createSoloWoundFx(scene, world);
   units.forEach(actor => wounds.prepare(actor));
   const marks = createImpactMarks(scene, world.ruin.plaster);
   const shots = [];
   const line = new Raycaster();
+  line.firstHitOnly = true;
   const contacts = [];
   const ray = new Ray();
   const end = new Vector3(), player = new Vector3();
@@ -123,7 +124,7 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
         Object.assign(event, { exitPoint: clearExit ? exit : null, shot: shot.emission });
         wounds.emit(contact.point, shot.direction, contact.normal, event.part, event.dead, null,
           { ...event, actor: target, bone: contact.capsule.impulseBone ?? contact.capsule.bone,
-            exitNormal: contact.exitNormal, localPoint, localNormal });
+            exitNormal: contact.exitNormal, exitClearanceChecked: clearExit, localPoint, localNormal });
       });
       if (audio.houseImpact) audio.houseImpact(contact.point, injury.part, injury.dead, false, injury);
       else audio.bodyImpact(contact.point, injury.dead, injury.part);

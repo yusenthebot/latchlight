@@ -326,7 +326,7 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
         goal = actor.remembered;
         pace = actor.visible ? 1.19 : .91;
         if ((actor.visible || actor.glare) && sameFloor && distance < .88) goal = null;
-        if (!actor.visible && p.distanceTo(goal) < .21) {
+        if (goal && !actor.visible && p.distanceTo(goal) < .21) {
           actor.alert = 0;
           actor.retreat = 1.7;
         }

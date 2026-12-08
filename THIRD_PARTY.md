@@ -115,6 +115,8 @@ Barlow Semi Condensed Semibold by Jeremy Tribby and the Barlow Project Authors i
 
 Three.js and ws are installed from npm under their respective MIT licenses. The macOS archive bundles an unmodified Node.js runtime and its complete license notice in the application’s Resources directory. Three.js 与 ws 由 npm 安装，各自采用 MIT 许可。macOS 试玩包在应用资源目录中附带原版 Node.js 和完整许可。[Three.js license](https://github.com/mrdoob/three.js/blob/dev/LICENSE) · [ws license](https://github.com/websockets/ws/blob/master/LICENSE)
 
+The `three-mesh-bvh` npm package accelerates collision queries and ships with its MIT license. 碰撞查询使用 `three-mesh-bvh` 加速，随包附带 MIT 许可。[Bundled three-mesh-bvh license](node_modules/three-mesh-bvh/LICENSE)
+
 Rapier 3D by Dimforge is distributed as the `@dimforge/rapier3d-compat` npm package under Apache-2.0. The macOS archive includes the package and its license. [Bundled Rapier license](node_modules/@dimforge/rapier3d-compat/LICENSE)
 
 ## Gameplay media / 实机影像

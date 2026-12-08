@@ -1,4 +1,4 @@
-import { Color, Euler, MathUtils, Matrix4, Quaternion, Vector3 } from "three/webgpu";
+import { BufferAttribute, Color, Euler, MathUtils, Matrix4, Quaternion, Vector3 } from "three/webgpu";
 
 // Color and energy are filtered together in linear space across room boundaries.
 export function createRoomFill(probe, sky, scene) {
@@ -34,12 +34,103 @@ const handPoses = {
   radio: { dorsal: [-.20,.28,.94], fingers: [.55,.82,-.25], wrist: .086, curl: .68 },
 };
 
+const sealedSleeves = new WeakSet();
+export function closeSleeveRims(geometry, { extension = 0, width = 1 } = {}) {
+  const { position } = geometry.attributes;
+  if (!geometry.index || sealedSleeves.has(geometry)) return;
+  sealedSleeves.add(geometry);
+  const welded = new Map(), vertices = [];
+  const point = new Vector3();
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i);
+    const key = point.toArray().map(value => Math.round(value * 1e5)).join(",");
+    if (!welded.has(key)) welded.set(key, i);
+    vertices.push(welded.get(key));
+  }
+  const indices = Array.from(geometry.index.array);
+  const edges = new Map();
+  for (let i = 0; i < indices.length; i += 3) {
+    for (let j = 0; j < 3; j++) {
+      const from = indices[i + j], to = indices[i + (j + 1) % 3];
+      const a = vertices[from], b = vertices[to];
+      if (a === b) continue;
+      const key = a < b ? `${a}:${b}` : `${b}:${a}`;
+      const edge = edges.get(key);
+      if (edge) edge.count++;
+      else edges.set(key, { a, b, from, count: 1 });
+    }
+  }
+  const rim = new Map();
+  for (const edge of edges.values()) if (edge.count === 1) rim.set(edge.a, edge);
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const proximalCut = (geometry.boundingBox.min.z + geometry.boundingBox.max.z) / 2;
+  const originalCount = indices.length;
+  const extended = [], widened = new Map();
+  while (rim.size) {
+    const first = rim.keys().next().value;
+    const ring = [];
+    let next = first;
+    while (rim.has(next)) {
+      const edge = rim.get(next);
+      ring.push(edge.from);
+      rim.delete(next);
+      next = edge.b;
+    }
+    if (next !== first) continue;
+    let closure = ring;
+    if (extension && ring.every(index => position.getZ(index) < proximalCut)) {
+      // Open the narrow jacket seam to its cloth width and continue it
+      // rearward so the fabric crosses the camera edge during a reach.
+      const center = new Vector3();
+      for (const index of ring) center.add(point.fromBufferAttribute(position, index));
+      center.multiplyScalar(1 / ring.length);
+      for (const index of ring) widened.set(vertices[index], center);
+      closure = ring.map(index => position.count + extended.push(index) - 1);
+      for (let i = 0; i < ring.length; i++) {
+        const j = (i + 1) % ring.length;
+        indices.push(ring[j], ring[i], closure[i], ring[j], closure[i], closure[j]);
+      }
+    }
+    // Reverse the open edge winding and reuse the authored skin weights on
+    // each rim vertex, so the sewn end follows every arm pose.
+    for (let i = 1; i + 1 < closure.length; i++) indices.push(closure[0], closure[i + 1], closure[i]);
+  }
+  if (extended.length) {
+    for (const [name, source] of Object.entries(geometry.attributes)) {
+      const { itemSize, normalized } = source;
+      const array = new source.array.constructor((source.count + extended.length) * itemSize);
+      const attribute = new BufferAttribute(array, itemSize, normalized);
+      for (let i = 0; i < attribute.count; i++) {
+        const from = i < source.count ? i : extended[i - source.count];
+        for (let j = 0; j < itemSize; j++) attribute.setComponent(i,j,source.getComponent(from,j));
+        if (name !== "position") continue;
+        const center = widened.get(vertices[from]);
+        if (center) {
+          attribute.setX(i, center.x + (source.getX(from) - center.x) * width);
+          attribute.setY(i, center.y + (source.getY(from) - center.y) * width);
+        }
+        if (i >= source.count) attribute.setZ(i, source.getZ(from) - extension);
+      }
+      geometry.setAttribute(name, attribute);
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
+  if (indices.length > originalCount) geometry.setIndex(indices);
+}
+
+export const radioShoulderLimit = .055;
+
 // The hand is skinned to an IK control separate from the FK sleeve chain.
 // Fit both to the same two-bone solution, leaving the right arm and receiver alone.
 export function createSupportArm(root, sidearm = false) {
   const upper = root.getObjectByName(sidearm ? "UpArm_L_03" : "UpArm_L");
   const forearm = root.getObjectByName(sidearm ? "Forearm_L_04" : "Forearm_L");
   const wrist = root.getObjectByName(sidearm ? "Hand_L_016" : "Hand_L");
+  root.traverse(mesh => {
+    if (mesh.isSkinnedMesh && mesh.material?.name?.startsWith("Shift jacket"))
+      closeSleeveRims(mesh.geometry, { extension: .65, width: 3.3 });
+  });
   const fingers = [];
   let indexTip;
   wrist.traverse(bone => {
@@ -50,13 +141,15 @@ export function createSupportArm(root, sidearm = false) {
   });
   const bones = [upper, forearm, wrist, ...fingers.map(({ bone }) => bone)];
   const rotations = bones.map(() => new Quaternion());
-  const wristLocal = new Vector3(), upperLocal = new Vector3();
+  const wristLocal = new Vector3(), upperLocal = new Vector3(), forearmLocal = new Vector3();
   let modified = false;
   const shoulder = new Vector3(), elbow = new Vector3(), grip = new Vector3();
   const target = new Vector3(), bend = new Vector3(), reach = new Vector3();
   const control = new Vector3(), tip = new Vector3();
   const reachRay = new Vector3(), wristOffset = new Vector3(), reachCenter = new Vector3();
   const shoulderShift = new Vector3();
+  const radioAnchor = new Vector3(), torsoCorrection = new Vector3();
+  let radioAnchored = false;
   const nextElbow = new Vector3(), direction = new Vector3(), desired = new Vector3(), lowerDirection = new Vector3();
   const dorsal = new Vector3(), fingertip = new Vector3(), cross = new Vector3();
   const wristRotation = new Quaternion(), parentRotation = new Quaternion(), localRotation = new Quaternion();
@@ -70,6 +163,7 @@ export function createSupportArm(root, sidearm = false) {
     bones.forEach((bone, i) => bone.quaternion.copy(rotations[i]));
     wrist.position.copy(wristLocal);
     upper.position.copy(upperLocal);
+    forearm.position.copy(forearmLocal);
   }
 
   function rotateLimb(bone, from, to) {
@@ -80,6 +174,8 @@ export function createSupportArm(root, sidearm = false) {
     bone.updateWorldMatrix(false, true);
   }
 
+  function anchorRadio() { upper.getWorldPosition(radioAnchor); radioAnchored = true; }
+
   function pose(gesture, camera) {
     if (!gesture?.point || gesture.weight <= 0) return;
     target.copy(gesture.point).applyMatrix4(camera.matrixWorldInverse);
@@ -88,11 +184,13 @@ export function createSupportArm(root, sidearm = false) {
     bones.forEach((bone, i) => rotations[i].copy(bone.quaternion));
     wristLocal.copy(wrist.position);
     upperLocal.copy(upper.position);
+    forearmLocal.copy(forearm.position);
     upper.getWorldPosition(shoulder);
     forearm.getWorldPosition(elbow);
     wrist.getWorldPosition(grip);
     const { kind, weight, stroke } = gesture;
     const radio = kind === "radio";
+    lowerDirection.subVectors(grip, elbow);
     const finish = handPoses[kind];
     dorsal.fromArray(finish.dorsal);
     fingertip.fromArray(finish.fingers);
@@ -102,12 +200,27 @@ export function createSupportArm(root, sidearm = false) {
     cross.crossVectors(dorsal, fingertip);
     wristRotation.setFromRotationMatrix(matrix.makeBasis(dorsal, fingertip, cross));
 
-    const upperLength = shoulder.distanceTo(elbow), foreLength = elbow.distanceTo(grip);
+    const foreLength = elbow.distanceTo(grip);
+    if (radio) {
+      // Reach from the torso lean with a small extension on the upper-arm
+      // axis, preserving the width and animation of the sleeve.
+      forearm.position.multiplyScalar(1 + .15 * weight);
+      forearm.getWorldPosition(elbow);
+    }
+    const upperLength = shoulder.distanceTo(elbow);
+    // Barrel retention moves the receiver toward the camera. The support
+    // shoulder remains on its captured torso base while the recorder leans.
+    if (radio && radioAnchored) {
+      torsoCorrection.subVectors(radioAnchor, shoulder);
+      shoulder.add(torsoCorrection);
+      elbow.add(torsoCorrection);
+    }
     // Retention pulls the held weapon toward the recorder near a wall.
     // Keep the reaching shoulder forward and below the lens as it releases.
     const shoulderFloor = kind === "breaker" ? -.286 : -.235;
     shoulderShift.set(sidearm ? -.060 : -.112, Math.min(-.044, shoulderFloor - shoulder.y),
       Math.min(-.018, -.205 - shoulder.z)).multiplyScalar(weight);
+    if (radio) shoulderShift.set(-.018, -.042, -.030).multiplyScalar(weight).clampLength(0, radioShoulderLimit);
     shoulder.add(shoulderShift);
     elbow.add(shoulderShift);
     wristOffset.copy(fingertip).multiplyScalar(-finish.wrist).addScaledVector(dorsal, .027);
@@ -136,18 +249,6 @@ export function createSupportArm(root, sidearm = false) {
     target.lerp(grip, 1 - weight);
     target.y -= .053 * Math.sin(Math.PI * weight);
 
-    if (radio) {
-      // Follow the hand with the shoulder as the operator leans over the desk.
-      // The upper and lower arm retain their animated lengths.
-      reach.subVectors(target, shoulder);
-      const excess = reach.length() - maxReach;
-      if (excess > 0) {
-        reach.setLength(excess);
-        shoulder.add(reach);
-        elbow.add(reach);
-        shoulderShift.add(reach);
-      }
-    }
     upper.parent.worldToLocal(upper.position.copy(shoulder));
 
     reach.subVectors(target, shoulder);
@@ -162,7 +263,6 @@ export function createSupportArm(root, sidearm = false) {
     const along = (upperLength ** 2 - foreLength ** 2 + distance ** 2) / (2 * distance);
     const offset = Math.sqrt(Math.max(0, upperLength ** 2 - along ** 2));
     nextElbow.copy(shoulder).addScaledVector(reach, along).addScaledVector(bend, offset);
-    lowerDirection.subVectors(grip, elbow).add(shoulderShift);
     rotateLimb(upper, direction.subVectors(elbow, shoulder), desired.subVectors(nextElbow, shoulder));
     lowerDirection.applyQuaternion(swing);
     rotateLimb(forearm, lowerDirection, desired.subVectors(target, nextElbow));
@@ -173,7 +273,7 @@ export function createSupportArm(root, sidearm = false) {
       wrist.quaternion.slerp(wristRotation.premultiply(parentRotation), weight);
       curlFingers(finish, weight);
     }
-    if (radio && indexTip) return indexTip.getWorldPosition(tip).distanceToSquared(control) < .035 ** 2;
+    if (radio && indexTip) return indexTip.getWorldPosition(tip).distanceToSquared(control) <= .010 ** 2;
     return false;
   }
 
@@ -187,5 +287,5 @@ export function createSupportArm(root, sidearm = false) {
     }
   }
 
-  return { pose, restore };
+  return { anchorRadio, pose, restore };
 }

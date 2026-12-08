@@ -55,7 +55,7 @@ export function createExposureMeter(renderer, worldTexture) {
   return {
     sample(now) {
       if (pending || unavailable || disposed || now < next) return;
-      next = now + (now < fastUntil ? 45 : 125);
+      next = now + (now < fastUntil ? 31 : 125);
       const previous = renderer.getRenderTarget();
       const face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
       try {
@@ -86,6 +86,7 @@ export function createExposureMeter(renderer, worldTexture) {
       next = now;
       fastUntil = now + 900;
     },
+    isFast(now) { return now < fastUntil; },
     desired(now, baseline) {
       return lastSample !== undefined && now - lastSample < 800 ? desired : baseline;
     },

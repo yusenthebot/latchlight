@@ -145,6 +145,9 @@ const clock = (t) =>
   String(Math.floor(t % 60)).padStart(2, "0");
 let lampOn = true, doorOpen = false, doorUnbolted = false, medTaken = false;
 let radioHeld = false, radioContacted = false, tuning = 0;
+const radioKnob = new T.Vector3(), radioLean = new T.Vector3(), radioDirection = new T.Vector3();
+const radioLeanRay = new T.Raycaster(), radioLeanHits = [];
+let radioReachBlend = 0;
 let height = 0, lift = 0, grounded = true;
 let actualLean = 0, eInteracting = false, nextHUD = 0;
 let magUntil = 0, exertion = 0;
@@ -262,6 +265,7 @@ function interact(target) {
     // m1_hero_props places the TUNE cap at Blender (.200, .180, .100).
     const dial = point => radio?.localToWorld(point.set(.200, .100, -.180))
       ?? point.set(-4.542395, RADIO.y + .93, 4.493731);
+    dial(radioKnob);
     rig.triggerInteraction("radio", dial, () => {
       radioContacted = true;
       audio.latch();
@@ -355,6 +359,8 @@ function updatePlace() {
 function reset() {
   lampOn = true;
   height = lift = tuning = 0;
+  radioReachBlend = 0;
+  radioLean.set(0, 0, 0);
   grounded = true;
   medTaken = radioHeld = radioContacted = doorUnbolted = doorOpen = audio.doorOpen = eInteracting = false;
   cracked = false;
@@ -698,6 +704,23 @@ function cameraPose(dt, moving = false) {
   camera.position.copy(bodyEye);
   camera.position.x += cs * actualLean;
   camera.position.z -= sn * actualLean;
+  radioReachBlend = T.MathUtils.clamp(radioReachBlend + dt * (radioHeld ? 1 / .18 : -1 / .14), 0, 1);
+  if (radioReachBlend > 0) {
+    // Lean the recorder with the torso while leaving player collision at the
+    // feet. Stop short of any fixture between the lens and the dial.
+    const distance = radioDirection.subVectors(radioKnob, camera.position).length();
+    if (distance > .24) {
+      radioDirection.multiplyScalar(1 / distance);
+      radioLeanRay.set(camera.position, radioDirection);
+      radioLeanRay.near = .015;
+      radioLeanRay.far = Math.min(.37, distance - .16);
+      radioLeanHits.length = 0;
+      radioLeanRay.intersectObjects(world.nearbyWalls(radioLeanRay), false, radioLeanHits);
+      const reach = Math.min(.32, distance - .24, (radioLeanHits[0]?.distance ?? .39) - .065);
+      radioLean.copy(radioDirection).multiplyScalar(Math.max(0, reach) * T.MathUtils.smoothstep(radioReachBlend, 0, 1));
+      camera.position.add(radioLean);
+    }
+  }
   // Combat uses the physical stance, independent of camera-only movement.
   bodyEye.set(player.x,bodyEye.y,player.z);
   camera.rotation.order = "YXZ";

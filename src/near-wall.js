@@ -1,7 +1,19 @@
 import { Box3, BufferGeometry, Mesh, Raycaster, Sphere, Vector3 } from "three/webgpu";
+import { acceleratedRaycast, MeshBVH } from "../node_modules/three-mesh-bvh/src/index.js";
+
+export function accelerateCollisionMesh(mesh) {
+  if (!mesh.isMesh || mesh.isSkinnedMesh || mesh.isInstancedMesh || mesh.isBatchedMesh) return;
+  const geometry = mesh.geometry;
+  if ((geometry.index?.count ?? geometry.attributes.position.count) < 720) return;
+  // Preserve the render index, material groups and face identities used by
+  // the hit receiver. Rigid moving props can share the same local-space tree.
+  geometry.boundsTree ??= new MeshBVH(geometry, { indirect: true });
+  mesh.raycast = acceleratedRaycast;
+}
 
 export function leanClearance() {
   const cast = new Raycaster();
+  cast.firstHitOnly = true;
   const contacts = [];
   return (position, yaw, offset, world) => {
     if (!offset) return 0;
@@ -25,6 +37,7 @@ export function leanClearance() {
 // Sample the actual animated barrel envelope before retention translation.
 export function weaponClearance() {
   const cast = new Raycaster(), contacts = [];
+  cast.firstHitOnly = true;
   const right = new Vector3(), up = new Vector3();
   const offsets = [[0,0],[.038,0],[-.038,0],[0,.032],[0,-.032]];
   let compression = 0, blocked = false;
@@ -57,6 +70,7 @@ export function weaponClearance() {
 // ahead of the muzzle also belongs here, before the projectile near plane.
 export function muzzleContactQuery() {
   const cast = new Raycaster(), contacts = [];
+  cast.firstHitOnly = true;
   return (muzzle, bore, barrelLength, surfaces) => {
     cast.ray.origin.copy(muzzle).addScaledVector(bore,-barrelLength);
     cast.ray.direction.copy(bore);
@@ -89,14 +103,25 @@ export function fireDoorCrack(world, door) {
 // The viewmodel probes less than a metre. Keep the rendered architecture merged,
 // but limit triangle tests to the original pieces crossed by that short segment.
 export function nearWallIndex() {
-  const entries = [], candidates = [];
+  const entries = [], candidates = [], nearbyEntries = [];
+  const cells = new Map(), cellSize = 1.5;
   const segment = new Box3(), end = new Vector3();
+  let query = 0;
+  const cell = value => Math.floor(value / cellSize);
   function add(mesh) {
     const geometry = mesh.geometry;
     if (!geometry.boundingBox) geometry.computeBoundingBox();
     mesh.updateWorldMatrix(true, false);
     const bounds = geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
-    entries.push({ mesh, bounds });
+    const entry = { mesh, bounds, order: entries.length, visited: 0 };
+    entries.push(entry);
+    for (let x = cell(bounds.min.x); x <= cell(bounds.max.x); x++) {
+      for (let z = cell(bounds.min.z); z <= cell(bounds.max.z); z++) {
+        const key = `${x}:${z}`;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(entry);
+      }
+    }
   }
   function addArchitecture(merged, pieces) {
     let start = 0;
@@ -121,7 +146,26 @@ export function nearWallIndex() {
     cast.ray.at(cast.far, end);
     segment.makeEmpty().expandByPoint(cast.ray.origin).expandByPoint(end).expandByScalar(1e-6);
     candidates.length = 0;
-    for (const { mesh, bounds } of entries)
+    let source = entries;
+    if (cast.far < cellSize) {
+      // Short weapon and particle segments can only reach adjacent cells.
+      const minX = cell(segment.min.x), maxX = cell(segment.max.x);
+      const minZ = cell(segment.min.z), maxZ = cell(segment.max.z);
+      query++;
+      nearbyEntries.length = 0;
+      for (let x = minX; x <= maxX; x++) for (let z = minZ; z <= maxZ; z++) {
+        const bucket = cells.get(`${x}:${z}`);
+        if (!bucket) continue;
+        for (const entry of bucket) {
+          if (entry.visited === query) continue;
+          entry.visited = query;
+          nearbyEntries.push(entry);
+        }
+      }
+      if (minX !== maxX || minZ !== maxZ) nearbyEntries.sort((a,b)=>a.order-b.order);
+      source = nearbyEntries;
+    }
+    for (const { mesh, bounds } of source)
       if (segment.intersectsBox(bounds) && (cast.far<1.5 || cast.ray.intersectsBox(bounds))) candidates.push(mesh);
     return candidates;
   }

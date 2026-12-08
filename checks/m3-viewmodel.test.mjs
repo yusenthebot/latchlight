@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  Bone, Group, HemisphereLight, PerspectiveCamera, Quaternion, Ray, Scene,
+  Bone, CylinderGeometry, Group, HemisphereLight, PerspectiveCamera, Quaternion, Ray, Scene,
   Texture, TextureSource, Vector3,
 } from "three/webgpu";
-import { createRoomFill, createSupportArm } from "../src/first-person-rig.js";
+import { closeSleeveRims, createRoomFill, createSupportArm, radioShoulderLimit } from "../src/first-person-rig.js";
 import { sampleRoomIrradiance } from "../src/level-gi.js";
 import { sightZero, zeroedBore } from "../src/rifle-sockets.js";
 import { alignSight, finishMap, immutableShot, projectBore } from "../src/viewmodel.js";
@@ -179,4 +179,32 @@ test("support-arm IK keeps the wrist within anatomical reach and restores the an
   assert.ok(shoulder.position.equals(shoulderStart));
   assert.ok(shoulder.quaternion.equals(new Quaternion()));
   assert.ok(elbow.quaternion.equals(new Quaternion()));
+  arm.pose({ kind: "radio", point: new Vector3(.10,-.23,-.89), weight: 1, stroke: .8 }, camera);
+  const shoulderTravel = shoulder.getWorldPosition(new Vector3()).distanceTo(shoulderStart);
+  assert.ok(shoulderTravel <= radioShoulderLimit + 1e-9);
+  assert.ok(shoulder.getWorldPosition(new Vector3()).z >= shoulderStart.z - .055);
+  assert.ok(elbow.position.distanceTo(new Vector3(-.045,-.07,-.15).multiplyScalar(1.15)) < 1e-9);
+  arm.restore();
+  assert.ok(shoulder.position.equals(shoulderStart));
+  assert.ok(elbow.position.equals(new Vector3(-.045,-.07,-.15)));
+});
+
+test("open sleeve rims are permanently capped using the original vertices", () => {
+  const geometry=new CylinderGeometry(.1,.1,.3,8,1,true);
+  const original=geometry.index.count, vertexCount=geometry.attributes.position.count;
+  closeSleeveRims(geometry);
+  assert.equal(geometry.index.count,original+36);
+  assert.equal(geometry.attributes.position.count,vertexCount);
+  closeSleeveRims(geometry);
+  assert.equal(geometry.index.count,original+36);
+});
+
+test("the proximal sleeve extension reaches behind the shoulder without extending the cuff", () => {
+  const geometry=new CylinderGeometry(.1,.1,.3,8,1,true).rotateX(Math.PI/2);
+  const original=geometry.attributes.position.count;
+  closeSleeveRims(geometry,{ extension: .30, width: 1.5 });
+  assert.equal(geometry.attributes.position.count,original+8);
+  assert.ok(Math.abs(geometry.boundingBox.min.z+.45)<1e-6);
+  assert.ok(Math.abs(geometry.boundingBox.max.z-.15)<1e-6);
+  assert.ok(Math.abs(geometry.boundingBox.max.x-.15)<1e-6);
 });

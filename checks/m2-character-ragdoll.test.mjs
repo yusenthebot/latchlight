@@ -92,6 +92,20 @@ test("a fatal impulse keeps the animated bone pose and applies directional momen
   assert.deepEqual(actor.root.position.toArray(), [actor.spec.x, actor.spec.y, actor.spec.z]);
 });
 
+test("gameplay connects the captured ragdoll before its first physics step", t => {
+  const physics = createRagdollWorld({}, { deferJoints: true });
+  t.after(() => physics.dispose());
+  const actor = stage(0, .94, 0, 2.1, Math.PI);
+  actor.die(physics, headHit(actor), new Vector3(1, 0, 0), 29);
+  assert.equal(actor.ragdoll.parts.size, 13);
+  assert.equal(physics.world.impulseJoints.len(), 0);
+  physics.advance(dt / 2);
+  assert.equal(actor.ragdoll.age, 0);
+  physics.advance(dt / 2);
+  assert.equal(actor.ragdoll.age, dt);
+  assert.equal(physics.world.impulseJoints.len(), 12);
+});
+
 for (const [name, pose, direction, floor] of [
   ["wall and corridor", [0, 1.31, 0, 2.1, Math.PI / 2], [.83, -.14, -.56], "tile-bottom"],
   ["stair flight", [1, 4.2, 2.08, -.90, Math.PI], [-.05, -.15, 1], "tread-"],

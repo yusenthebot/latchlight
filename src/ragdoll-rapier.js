@@ -1,5 +1,5 @@
 import Rapier from "../node_modules/@dimforge/rapier3d-compat/dist/rapier.mjs";
-import { MathUtils, Quaternion, Vector3 } from "three/webgpu";
+import { MathUtils, Matrix4, Quaternion, Vector3 } from "three/webgpu";
 import { houseActorGround } from "./solo-actor-ground.js";
 import { DOOR, FLOORS, FURNITURE, STAIRS, WALLS } from "./solo-layout.js";
 
@@ -187,32 +187,54 @@ export function createRagdollRig(root, find, meshes = []) {
   });
 
   function handHulls() {
-    const hulls = new Map([...palms].map(([shape]) => [shape, []]));
-    const point = new Vector3(), rotation = new Quaternion();
-    function sample() {
+    const hulls = new Map([...palms].map(([shape, samples]) => [shape, new Float32Array(samples.length * 6)]));
+    const point = new Vector3(), rotation = new Quaternion(), weighted = new Vector3(), skinned = new Vector3();
+    function sample(curling) {
+      // Each pass has a fixed pose. Compose a skin transform once for each
+      // sampled bone instead of multiplying the same matrices per vertex.
+      const skinMatrices = new Map();
       for (const [shape, samples] of palms) {
         const points = hulls.get(shape), hand = shape.frameBone;
         const origin = hand.getWorldPosition(new Vector3());
         const inverse = hand.getWorldQuaternion(new Quaternion()).invert();
+        let next = curling ? samples.length * 3 : 0;
         for (const [mesh, index] of samples) {
-          mesh.getVertexPosition(index, point).applyMatrix4(mesh.matrixWorld);
+          if (!skinMatrices.has(mesh)) skinMatrices.set(mesh, mesh.morphTargetInfluences?.some(Boolean) ? null : []);
+          const matrices = skinMatrices.get(mesh);
+          if (matrices) {
+            const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+            const { skeleton } = mesh;
+            point.fromBufferAttribute(position, index).applyMatrix4(mesh.bindMatrix);
+            skinned.set(0, 0, 0);
+            for (let joint = 0; joint < 4; joint++) {
+              const weight = skinWeight.getComponent(index, joint);
+              if (weight === 0) continue;
+              const bone = skinIndex.getComponent(index, joint);
+              matrices[bone] ??= new Matrix4().multiplyMatrices(skeleton.bones[bone].matrixWorld, skeleton.boneInverses[bone]);
+              skinned.addScaledVector(weighted.copy(point).applyMatrix4(matrices[bone]), weight);
+            }
+            point.copy(skinned).applyMatrix4(mesh.bindMatrixInverse);
+          } else mesh.getVertexPosition(index, point);
+          point.applyMatrix4(mesh.matrixWorld);
           point.sub(origin).applyQuaternion(inverse);
-          points.push(point.x, point.y, point.z);
+          points[next++] = point.x;
+          points[next++] = point.y;
+          points[next++] = point.z;
         }
       }
     }
 
     // Cover both the animated palm and the final curl to keep fingers above
     // the floor and risers without adding separate bodies to their joints.
-    sample();
+    sample(false);
     for (const { bone, axis, start } of fingers) {
       start.copy(bone.quaternion);
       bone.quaternion.multiply(rotation.setFromAxisAngle(axis, fingerCurl));
     }
-    root.updateMatrixWorld(true);
-    sample();
+    for (const shape of palms.keys()) shape.frameBone.updateWorldMatrix(false, true);
+    sample(true);
     for (const { bone, start } of fingers) bone.quaternion.copy(start);
-    root.updateMatrixWorld(true);
+    for (const shape of palms.keys()) shape.frameBone.updateWorldMatrix(false, true);
     return hulls;
   }
 
@@ -385,7 +407,7 @@ function projectBall(part, parent) {
   return true;
 }
 
-export function createRagdollWorld(layout = {}) {
+export function createRagdollWorld(layout = {}, { deferJoints = false } = {}) {
   const world = new Rapier.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = step;
   world.numSolverIterations = 12;
@@ -393,8 +415,11 @@ export function createRagdollWorld(layout = {}) {
   world.maxCcdSubsteps = 4;
   const events = new Rapier.EventQueue(true);
   const statics = new Map();
+  const overlapSurfaces = [];
   const movingParts = new Map();
   const active = new Set();
+  const seating = new Map();
+  const resting = doll => doll.settled || seating.has(doll);
   let accumulator = 0, doorAngle;
 
   function addBox(spec, fixed) {
@@ -402,7 +427,14 @@ export function createRagdollWorld(layout = {}) {
       .setFriction(clamp(spec.friction ?? .72, .4, .85)).setRestitution(.025);
     const collider = fixed ? world.createCollider(desc, fixed) :
       world.createCollider(desc.setTranslation(spec.x, spec.y, spec.z));
-    statics.set(collider.handle, { ...spec, collider, radius: Math.hypot(spec.w, spec.h, spec.d) / 2 });
+    statics.set(collider.handle, { ...spec, collider });
+    // Each fitted body collider stays within .65 m of its center. Cull
+    // distant fixed boxes by axis before asking Rapier for narrow-phase data.
+    const margin = fixed ? Math.hypot(spec.w, spec.h, spec.d) / 2 + .65 : .65;
+    overlapSurfaces.push({ collider, center: spec,
+      x: margin + (fixed ? 0 : spec.w / 2),
+      y: margin + (fixed ? 0 : spec.h / 2),
+      z: margin + (fixed ? 0 : spec.d / 2) });
     return collider;
   }
 
@@ -416,6 +448,7 @@ export function createRagdollWorld(layout = {}) {
   }
   const door = world.createRigidBody(Rapier.RigidBodyDesc.kinematicPositionBased());
   addBox({ ...DOOR, id: "fire-door", kind: "wall", surface: "metal" }, door);
+  const doorBounds = overlapSurfaces.at(-1);
   const readDoor = () => layout.physics?.door?.leaf?.rotation.y ?? layout.doorAngle ?? 0;
   function syncDoor(immediate) {
     const angle = readDoor();
@@ -434,13 +467,16 @@ export function createRagdollWorld(layout = {}) {
 
   function clearStaticOverlap(doll) {
     const parts = [...doll.parts.values()];
+    doorBounds.center = doorBounds.collider.translation();
     for (let pass = 0; pass < 5; pass++) {
       let deepest = null;
       for (const { colliders } of parts) {
         for (const collider of colliders) {
-          const center = vector(collider.translation());
-          for (const surface of statics.values()) {
-            if (center.distanceToSquared(surface.collider.translation()) > (surface.radius + .65) ** 2) continue;
+          const { x, y, z } = collider.translation();
+          for (const surface of overlapSurfaces) {
+            const center = surface.center;
+            if (!center || Math.abs(x - center.x) > surface.x || Math.abs(y - center.y) > surface.y ||
+              Math.abs(z - center.z) > surface.z) continue;
             const contact = collider.contactCollider(surface.collider, 0);
             if (contact && contact.distance < (deepest?.distance ?? -.013)) deepest = contact;
           }
@@ -451,6 +487,14 @@ export function createRagdollWorld(layout = {}) {
       // Move all 13 bodies together to preserve captured pose and joint anchors.
       for (const { body } of parts) body.setTranslation(vector(body.translation()).add(correction), true);
       world.propagateModifiedBodyPositionsToColliders();
+    }
+  }
+
+  function connectJoints(doll) {
+    const { actor, parts } = doll;
+    for (const part of parts.values()) {
+      if (part.parent) part.constraint = attachJoint(world, part, parts.get(part.parent), actor.root.quaternion);
+      for (let ancestor = part; ancestor; ancestor = parts.get(ancestor.parent)) ancestor.chain.push(part);
     }
   }
 
@@ -472,8 +516,7 @@ export function createRagdollWorld(layout = {}) {
       const colliders = [];
       const inverse = orientation.clone().invert();
       for (const shape of part.shapes) {
-        const points = hands.get(shape);
-        const vertices = points ? new Float32Array(points) : shape.points;
+        const vertices = hands.get(shape) ?? shape.points;
         const hull = vertices && Rapier.ColliderDesc.convexHull(vertices);
         const desc = hull ?? (shape.half ? Rapier.ColliderDesc.cuboid(...shape.half) :
           Rapier.ColliderDesc.capsule(shape.halfLength, shape.radius));
@@ -503,11 +546,7 @@ export function createRagdollWorld(layout = {}) {
       doll.parts.set(part.name, { ...part, position, orientation, inverse, body, colliders, find, chain: [],
         stepPosition: new Vector3(), stepRotation: new Quaternion() });
     }
-    for (const part of doll.parts.values()) {
-      if (part.parent) part.constraint = attachJoint(world, part, doll.parts.get(part.parent), actor.root.quaternion);
-      for (let ancestor = part; ancestor; ancestor = doll.parts.get(ancestor.parent)) ancestor.chain.push(part);
-    }
-    clearStaticOverlap(doll);
+    if (!deferJoints) connectJoints(doll);
     const mapped = new Map([...doll.parts.values()].map(part => [part.bone, part]));
     let hitBone = hit.capsule.impulseBone ?? hit.capsule.bone;
     while (hitBone && !mapped.has(hitBone)) hitBone = hitBone.parent;
@@ -520,6 +559,7 @@ export function createRagdollWorld(layout = {}) {
   }
 
   function remove(doll) {
+    seating.delete(doll);
     for (const { body, colliders } of doll.parts.values()) {
       for (const collider of colliders) movingParts.delete(collider.handle);
       world.removeRigidBody(body);
@@ -548,15 +588,18 @@ export function createRagdollWorld(layout = {}) {
     actor.refreshVolumes();
   }
 
-  function seatVisibleMesh(doll) {
+  function* seatVisibleMesh(doll) {
     const { actor } = doll;
-    writePose(doll);
     const point = new Vector3(), vertices = [];
+    let processed = 0;
     for (const mesh of actor.meshes) {
       for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
         mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
         const floor = houseActorGround.surfaceAt(point.x, point.z, actor.root.position.y);
         if (point.y < floor + .04) vertices.push(point.clone());
+        // Sleeping bodies hold the sampled pose fixed. Spread this exact
+        // art-mesh scan across callbacks instead of blocking a combat frame.
+        if (++processed % 3072 === 0) yield;
       }
     }
     const depthAt = dz => vertices.reduce((depth, p) => Math.max(depth,
@@ -581,8 +624,16 @@ export function createRagdollWorld(layout = {}) {
   }
 
   function advance(dt, onImpact, onSettle) {
+    for (const [doll, job] of seating) {
+      if (job.next().done) {
+        seating.delete(doll);
+        doll.settled = true;
+        onSettle?.(doll.actor, vector(doll.parts.get("Hips").body.translation()));
+      }
+      break;
+    }
     const doorMoving = readDoor() !== doorAngle;
-    if (!active.size || (!doorMoving && ![...active].some(doll => !doll.settled))) {
+    if (!active.size || (!doorMoving && ![...active].some(doll => !resting(doll)))) {
       accumulator = 0;
       return;
     }
@@ -590,8 +641,14 @@ export function createRagdollWorld(layout = {}) {
     while (accumulator + 1e-8 >= step) {
       accumulator -= step;
       syncDoor(false);
-      const moving = [...active].filter(doll => !doll.settled);
+      const moving = [...active].filter(doll => !resting(doll));
       for (const doll of moving) {
+        if (doll.age === 0) {
+          // During gameplay the hit arrives after the frame's physics step.
+          // Connect the captured bodies and clear overlap before their first step.
+          if (deferJoints) connectJoints(doll);
+          clearStaticOverlap(doll);
+        }
         doll.age += step;
         for (const part of doll.parts.values()) {
           part.stepPosition.copy(part.body.translation());
@@ -602,8 +659,9 @@ export function createRagdollWorld(layout = {}) {
       world.step(events);
       if (doorMoving) {
         for (const doll of active) {
-          if (!doll.settled || [...doll.parts.values()].every(part => part.body.isSleeping())) continue;
+          if (!resting(doll) || [...doll.parts.values()].every(part => part.body.isSleeping())) continue;
           doll.settled = false;
+          seating.delete(doll);
           doll.quiet = 0;
           moving.push(doll);
         }
@@ -636,7 +694,7 @@ export function createRagdollWorld(layout = {}) {
         const first = event.collider1(), second = event.collider2();
         const doll = movingParts.get(first) ?? movingParts.get(second);
         const surface = statics.get(first) ?? statics.get(second);
-        if (!doll || doll.settled || !surface || doll.age < .05) return;
+        if (!doll || resting(doll) || !surface || doll.age < .05) return;
         const strength = event.maxForceMagnitude();
         if (strength < 180 || strength <= (forces.get(doll)?.strength ?? 0) ||
             doll.soundedSurfaces?.has(surface.id)) return;
@@ -763,13 +821,12 @@ export function createRagdollWorld(layout = {}) {
           const { angle, twist } = ballAngles(part, doll.parts.get(part.parent));
           return angle > part.swing + sleepTolerance || Math.abs(twist) > part.twist + sleepTolerance;
         })) continue;
-        doll.settled = true;
-        seatVisibleMesh(doll);
+        writePose(doll);
         for (const { body } of doll.parts.values()) body.sleep();
-        onSettle?.(doll.actor, vector(doll.parts.get("Hips").body.translation()));
+        seating.set(doll, seatVisibleMesh(doll));
       }
     }
-    for (const doll of active) if (!doll.settled) writePose(doll);
+    for (const doll of active) if (!resting(doll)) writePose(doll);
   }
 
   function reset() {

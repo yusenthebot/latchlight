@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import * as T from "three/webgpu";
-import { adaptSensorGain, bodycamSmear, createBodycamOptics, filterBodycam } from "../src/postfx-bodycam.js";
+import { adaptSensorGain, bodycamSmear, createBodycamOptics, createBreakerIris, filterBodycam } from "../src/postfx-bodycam.js";
+import { accelerateCollisionMesh } from "../src/near-wall.js";
 import { heroWoundUniforms, upgradeHeroMaterials } from "../src/character-shaders.js";
 import { createHeroWoundSpots, createSoloBloodV2 } from "../src/solo-blood-v2.js";
 import { traceHeroCapsule } from "../src/solo-hero-physics.js";
@@ -58,6 +59,46 @@ test("the iris settles after a metered breaker ignition ramp within 0.90 s", () 
   assert.ok((gain - target) / (start - target) <= .05);
   assert.ok(adaptSensorGain(target, start, .90) < start - .20);
   assert.equal(adaptSensorGain(gain, target, 0), gain);
+});
+
+test("breaker iris critically damps a sampled ramp and rejects post-ignition undershoot", () => {
+  const iris=createBreakerIris(), dt=1/60, initial=1.735, steady=1.51;
+  let gain=initial;
+  const frames=[];
+  for(let frame=0;frame<250;frame++){
+    const seconds=frame*dt;
+    if(frame===11) iris.start(gain);
+    const meter=T.MathUtils.lerp(initial,steady,T.MathUtils.smoothstep(seconds,.235,.747))
+      - .025*T.MathUtils.smoothstep(seconds,1.05,1.36)*(1-T.MathUtils.smoothstep(seconds,1.8,2.3));
+    const next=iris.advance(gain,meter,dt);
+    assert(next>=steady-1e-6 && next<=initial+1e-6);
+    assert(Math.abs(next-gain)<.038);
+    frames.push(next);
+    gain=next;
+  }
+  const lastOutside=frames.findLastIndex(gain=>gain-steady>(initial-steady)*.05);
+  assert((lastOutside+1)*dt<=.85);
+  assert.equal(iris.advance(gain,gain+.04,dt),gain);
+});
+
+test("accelerated rigid receiver raycasts preserve exact faces and moving transforms", () => {
+  const material=new T.MeshBasicMaterial({side:T.DoubleSide});
+  const mesh=new T.Mesh(new T.SphereGeometry(.85,32,18),material);
+  mesh.position.set(1.3,.2,-.4);
+  mesh.scale.set(1.4,.8,1.06);
+  mesh.rotation.y=.55;
+  mesh.updateMatrixWorld();
+  const ray=new T.Raycaster(new T.Vector3(1.17,.32,2),new T.Vector3(0,0,-1),0,5);
+  const native=ray.intersectObject(mesh,false);
+  assert(native.length>1);
+  const indices=Array.from(mesh.geometry.index.array);
+  accelerateCollisionMesh(mesh);
+  ray.firstHitOnly=true;
+  const [hit]=ray.intersectObject(mesh,false);
+  assert.equal(hit.object,mesh);
+  assert.equal(hit.faceIndex,native[0].faceIndex);
+  assert(hit.point.distanceTo(native[0].point)<1e-8);
+  assert.deepEqual(Array.from(mesh.geometry.index.array),indices);
 });
 
 function woundFixture(name, z, geometry = new T.PlaneGeometry(2, 2, 2, 2)) {

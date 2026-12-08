@@ -49,6 +49,7 @@ export function createBloodMarks(scene) {
   const atlas=bloodAtlas();
   const shape=new T.Object3D(), normal=new T.Vector3(), tangent=new T.Vector3(), rise=new T.Vector3();
   const check=new T.Raycaster(), hits=[], normalMatrix=new T.Matrix3(), mat=new T.Matrix4(), scale=new T.Vector3();
+  check.firstHitOnly = true;
   const inverse=new T.Matrix4(), localBasis=new T.Matrix3(), localCenter=new T.Vector3();
   const localRight=new T.Vector3(), localUp=new T.Vector3(), bounds=new T.Vector4();
   const dominant = v=>Math.abs(v.x)>Math.abs(v.y) ? (Math.abs(v.x)>Math.abs(v.z) ? 0 : 2)

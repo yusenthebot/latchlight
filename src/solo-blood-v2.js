@@ -321,6 +321,7 @@ export function createSoloBloodV2(scene, world, random = Math.random) {
   }
   const mist = createMist(scene,random);
   const ray = new T.Raycaster(), contacts = [];
+  ray.firstHitOnly = true;
   const facing = new T.Vector3(), travel = new T.Vector3(), start = new T.Vector3();
   const localPoint = new T.Vector3(), localNormal = new T.Vector3(), inverse = new T.Matrix4();
   const normalMatrix = new T.Matrix3();
@@ -353,7 +354,7 @@ export function createSoloBloodV2(scene, world, random = Math.random) {
     if (!exit) return;
     const thickness = start.subVectors(exit,point).dot(travel);
     if (thickness <= .004) return;
-    if (surfaceAt(point,travel,thickness-.003)) return;
+    if (!injury.exitClearanceChecked && surfaceAt(point,travel,thickness-.003)) return;
     spots.stamp(actor, exit, injury.exitNormal ?? travel, part, true, injury.bone);
     mist.emit(exit, travel, .77*scale, true);
     const hit = surfaceAt(start.copy(exit).addScaledVector(travel,.005),travel,downed ? 2.8 : 1.85);

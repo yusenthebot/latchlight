@@ -4,7 +4,7 @@ import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { addBodycamNoise, bodycamGrade, cameraLuma, extractHalation, gradeBodycam, lensGlass } from "./bodycam-grade.js";
 import { createExposureMeter, sensorIsoForGain } from "./bodycam-exposure.js";
 import { createBodycamScatter } from "./bodycam-scatter.js";
-import { adaptSensorGain, createBodycamOptics, filterBodycam } from "./postfx-bodycam.js";
+import { createBodycamOptics, createBreakerIris, filterBodycam } from "./postfx-bodycam.js";
 import { motionScale, updateBodycamOsd } from "./camera-preferences.js";
 import { bodycamBackend, bodycamContactMode, createFrameMetrics } from "./webgpu-bodycam.js";
 import { applyMacroBreakup } from "./level-gi.js";
@@ -118,6 +118,7 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
   const pipeline = new T.RenderPipeline(renderer, vec4(sensor, 1));
   pipeline.outputColorTransform = false;
   const meter = createExposureMeter(renderer, passNode.renderTarget.texture);
+  const iris = createBreakerIris();
   const metrics = createFrameMetrics(renderer, query.get("renderStats") === "1", () => ({
     gain: gain.value, iso: Math.round(iso.value), contactMode, scatterSteps,
     wetFloorMode: reflectedFloor?.mode ?? "environment",
@@ -141,20 +142,23 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
     last = now;
     aspect.value = Math.max(1, camera.aspect);
     const flashFrame = optics.advance(dt, motion, active);
-    gain.value = active ? adaptSensorGain(gain.value, meter.desired(now, exposure.value), dt) : exposure.value;
-    iso.value = sensorIsoForGain(gain.value);
-    scatter?.update();
-    exterior?.update?.();
     if (options.readPowerState) {
       const power = options.readPowerState();
       if (power !== powered) {
         powered = power;
         meter.powerChanged(now);
+        if (power && active) iris.start(gain.value);
+        else iris.stop();
       }
       options.levelGI?.setPowerState(power, dt);
     }
+    if (!active) iris.stop();
+    gain.value = active ? iris.advance(gain.value, meter.desired(now, exposure.value), dt) : exposure.value;
+    iso.value = sensorIsoForGain(gain.value);
+    scatter?.update();
+    exterior?.update?.();
     render();
-    if (meterFrame && active && !flashFrame && shotExposure.value > .97) meter.sample(now);
+    if (active && !flashFrame && shotExposure.value > .97 && (meterFrame || meter.isFast(now))) meter.sample(now);
     meterFrame = false;
     if (active && document.body.dataset.bodycamOsd !== "0") updateBodycamOsd?.(now, shotExposure.value);
     metrics.frame(now, performance.now(), active);

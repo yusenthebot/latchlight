@@ -14,6 +14,8 @@ const visualCapture = process.env.LATCHLIGHT_HOUSE_SCREENSHOTS;
 const tapeCapture = process.env.LATCHLIGHT_M1_SCREENSHOTS;
 const audioReport = process.env.LATCHLIGHT_M2_AUDIO_REPORT;
 const m3Audit = process.env.LATCHLIGHT_M3_AUDIT === "1";
+const climbBudget = process.env.LATCHLIGHT_M3_CLIMB_BUDGET === "1";
+const combatPhaseProfile = climbBudget || process.env.LATCHLIGHT_M3_COMBAT_PHASES === "1";
 const uncapped = process.env.LATCHLIGHT_UNCAPPED === "1";
 if (tapeCapture) mkdirSync(tapeCapture, { recursive: true });
 const upperFrameLimit = Number(process.env.LATCHLIGHT_HOUSE_MAX_UPPER_FRAME_MS);
@@ -65,7 +67,7 @@ try {
       document.dispatchEvent(new Event("pointerlockchange"));
     };
   }, { compat, combatCapture:Boolean(combatCapture) });
-  page.on("pageerror",e=>{errors.push(e.message);console.error(e.message);});
+  page.on("pageerror",e=>{errors.push(e.message);console.error(e.stack ?? e.message);});
   page.on("response",res=>{
     if(/\/assets\/infected\/(hero_downstairs|hero_upstairs|custodian_hero)\.glb$/.test(res.url()))
       roleAssets.set(new URL(res.url()).pathname,res.status());
@@ -163,9 +165,42 @@ try {
     await r.fulfill({response:res,body:src.replace(anchor,
       "  window.attachmentScales=()=>[passNode.getResolutionScale(),front.passNode.getResolutionScale()];\n"+anchor)});
   });
+  if(m3Audit && combatPhaseProfile) await page.route("**/src/encounter.js",async route=>{
+    const response=await route.fetch();
+    let source=await response.text();
+    const markers=[
+      ["const pending = director.tick(dt, eye, player, bodyEye, (actor, contact) => {","director"],
+      ["let retained = 0;","projectiles"],
+      ["fx.update(dt);","effects"],
+      ["wounds.update(dt, eye);","wounds"],
+    ];
+    for(const [marker,name] of markers){
+      assert(source.includes(marker));
+      source=source.replace(marker,`window.m3CombatPhases.${name}=performance.now(); ${marker}`);
+    }
+    await route.fulfill({response,body:source});
+  });
+  if(m3Audit && combatPhaseProfile) await page.route("**/src/solo-hero-director.js",async route=>{
+    const response=await route.fetch();
+    let source=await response.text();
+    for(const [marker,name] of [["beforeImpulse?.(injury);","woundEmit"],
+      ["actor.die(ragdolls, contact, direction, rifle ? 29 : 21);","ragdollSpawn"]]){
+      assert(source.includes(marker));
+      source=source.replace(marker,`const start_${name}=performance.now(); ${marker}
+      window.m3CombatPhases.${name}=performance.now()-start_${name};`);
+    }
+    await route.fulfill({response,body:source});
+  });
   await page.route("**/src/game.js",async r=>{
     const res=await r.fetch();
     let source=await res.text();
+    if(m3Audit){
+      const tick="combat.tick(dt,elapsed,camera.position,yaw,confirmHit,hurt,player,bodyEye);";
+      assert(source.includes(tick));
+      source=source.replace(tick,`const combatStarted=performance.now();
+      ${combatPhaseProfile ? "window.m3CombatPhases={};" : ""} ${tick}
+      window.trackUpperCombat?.(combatStarted,performance.now());`);
+    }
     if(uncapped) source=source.replace('if(mode==="play") resolution.sample(delta);',"");
     if(combatCapture || visualCapture) {
       const anchor="  renderer.setAnimationLoop((frameTime) => {";
@@ -186,6 +221,18 @@ try {
       const take=(event,detail={})=>takeEvents.push({t:performance.now()/1000,event,place:houseArea(player),...detail});
       // Measure the first climb through the visibility changes and into the upper corridor.
       const upperFrames=[];
+      const upperCombat=[];
+      window.m3CombatPhases={};
+      window.trackUpperCombat=(started,finished)=>{
+        if(upperReached || player.y<.98)return;
+        const frame={ms:finished-started,x:player.x,y:player.y,z:player.z};
+        const {director,projectiles,effects,wounds,woundEmit,ragdollSpawn}=window.m3CombatPhases;
+        if(wounds!==undefined) frame.phases={director:projectiles-director,projectiles:effects-projectiles,
+          effects:wounds-effects,wounds:finished-wounds,woundEmit,ragdollSpawn};
+        upperCombat.push(frame);
+      };
+      window.upperCombatSummary=()=>({samples:upperCombat.length,worst:upperCombat.reduce((peak,frame)=>
+        frame.ms>peak.ms ? frame : peak,{ms:0})});
       const routeFrames=[];
       let upperReached=false;
       window.trackFrame=delta=>{
@@ -1031,6 +1078,13 @@ try {
     console.log("m3-wound-projection-ms",JSON.stringify({max:Math.max(...projection),samples:projection}));
     assert.equal(upperFrames.threeSlotHitches,0,JSON.stringify(upperFrames));
     assert(upperFrames.worst.ms<=1000/30+.2,JSON.stringify(upperFrames));
+    const combat=await page.evaluate(()=>window.upperCombatSummary());
+    assert(combat.samples>0);
+    console.log("m3-upper-combat-ms",JSON.stringify(combat));
+    if(climbBudget){
+      assert(combat.worst.ms<4,JSON.stringify(combat));
+      assert(upperFrames.meanFps>=59.5 && upperFrames.p95Ms<=16.85 && upperFrames.missedSlots<=1,JSON.stringify(upperFrames));
+    }
   }
   if(upperFrameLimit)assert.ok(upperFrames.worst.ms<upperFrameLimit,
     "Upper-floor frame budget exceeded: "+JSON.stringify(upperFrames.worst));

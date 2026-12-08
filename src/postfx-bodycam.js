@@ -15,6 +15,36 @@ export function adaptSensorGain(current, target, dt) {
   return current + (target - current) * -Math.expm1(-rate * Math.max(0, dt));
 }
 
+export function createBreakerIris() {
+  let age = Infinity, velocity = 0, initial = 1;
+  const frequency = 68;
+  return {
+    start(gain) { age = 0; velocity = 0; initial = gain; },
+    stop() { age = Infinity; velocity = 0; },
+    advance(current, measured, dt) {
+      age += dt;
+      if (age > 4.6) return adaptSensorGain(current, measured, dt);
+      // Let the iris follow ignition quickly, then ignore the small meter
+      // excursions from ballast shimmer and the monitor coming online.
+      const delta = (age < .20 ? Math.min(initial, measured) : measured) - current;
+      const deadband = Math.min(.039, initial * .022) * smoothstep(age, .65, .73) +
+        (delta > 0 ? .012 * smoothstep(age, .49, .60) : 0);
+      const target = current + Math.sign(delta) * Math.max(0, Math.abs(delta) - deadband);
+      if (target === current || Math.sign(velocity) !== Math.sign(target - current)) velocity = 0;
+      const displacement = current - target;
+      const momentum = velocity + frequency * displacement;
+      const decay = Math.exp(-frequency * dt);
+      const next = (displacement + momentum * dt) * decay;
+      velocity = (velocity - frequency * momentum * dt) * decay;
+      if (next * displacement <= 0) {
+        velocity = 0;
+        return target;
+      }
+      return target + next;
+    },
+  };
+}
+
 export function bodycamSmear({ yaw, pitch, roll, x, y, z, kick, sprint, ads, aspect, dt, motion },
   target = new Vector4()) {
   target.set(0, 0, 0, 0);

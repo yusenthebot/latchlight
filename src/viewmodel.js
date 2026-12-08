@@ -694,6 +694,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false, 
     projectShot,
     captureShot,
     triggerInteraction(kind, target = forwardReach, onContact, direction) {
+      if (kind === "radio") arms?.[weapon].anchorRadio();
       return interactions?.trigger(kind, target, onContact, direction);
     },
     cancelInteraction() {
