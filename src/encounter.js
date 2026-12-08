@@ -20,7 +20,7 @@ import { advanceResidentLunge, handContact, interruptResidentLunge, lungePose, l
   resolveResidentLunge, startResidentLunge, trimLungeAtPlayer } from "./resident-lunge.js";
 const up = new T.Vector3(0, 1, 0),
   lineRay = new T.Raycaster();
-export async function createEncounter(scene, world, audio, maps) {
+export async function createEncounter(scene, world, audio, maps, interactions) {
   const [models, discharge] = await Promise.all([loadInfected(),loadDischarge(scene,world)]);
   const fx = createParticles(scene, maps);
   const wounds = createSoloWoundFx(scene, world);
@@ -60,12 +60,16 @@ export async function createEncounter(scene, world, audio, maps) {
       attackPose: {},
       pose: {},
       motion: {x:0,z:0},
-      step(point, take, weight, kind) {
+      step(point, _take, weight, kind) {
         if (point.distanceToSquared(roomEye) >= 121) return;
         const floor = houseActorGround.surfaceAt(point.x, point.z, root.position.y);
         sole.copy(point).setY(floor);
-        if (audio.playing && audio.enabled) audio.distantStep(sole, take, weight, floor);
-        if (kind === "catch" || kind === "strike" || weight > .76) fx.floorDust(sole);
+        const intensity = (weight ?? .55) * (kind === "catch" || kind === "strike" ? 1.2 : 1);
+        interactions.emitInteraction({
+          type: "footstep", surface: world.surfaceAt(sole).surface,
+          position: { x: sole.x, y: floor + .065, z: sole.z },
+          floorY: floor, intensity, actorId: "resident-" + i,
+        });
       },
       hands: ["left","right"].map(side=>({
         bone:avatar.volumes.findLast(v=>v.part==="arm" && v.side===side).end,
@@ -80,7 +84,8 @@ export async function createEncounter(scene, world, audio, maps) {
       const sameFloor = Math.abs(playerGround.y-u.root.position.y) < .73;
       neighbors.length = units.length - 1 + Number(sameFloor);
       if (sameFloor) neighbors[units.length - 1] = playerSpace;
-      u.moveOptions.doorOpen = doorOpen;
+      u.moveOptions.doorOpen = world.doorPassable;
+      u.moveOptions.doorAngle = world.doorAngle;
       moveHouse(u.root.position,dx,dz,u.moveOptions);
     };
   }
@@ -147,12 +152,13 @@ export async function createEncounter(scene, world, audio, maps) {
     }
   }
   const wallContacts=[];
-  function wallHit(origin, direction, range) {
+  function wallHit(origin, direction, range, sightOnly = false) {
     lineRay.set(origin, direction);
     lineRay.near = 0.015;
     lineRay.far = range;
     wallContacts.length=0;
-    return lineRay.intersectObjects(world.solidSurfaces?.(lineRay)??world.colliders, false,wallContacts)[0];
+    lineRay.intersectObjects(world.solidSurfaces(lineRay), false, wallContacts);
+    return sightOnly ? wallContacts.find(hit => hit.object.userData.surface !== "glass") : wallContacts[0];
   }
   function wake(u, point, stagger = 0) {
     u.target.copy(point);
@@ -181,24 +187,38 @@ export async function createEncounter(scene, world, audio, maps) {
     doorCracked = false;
     playerGround.set(point.x, point.y ?? 0, point.z);
     release(1, playerGround);
-    hear(point, 7.5, false, true);
   }
-  function closeDoor(point) {
+  function closeDoor() {
     doorOpen = doorCracked = false;
     for (const u of units) u.sight = 0;
-    hear(point, 6.2, false, true);
   }
-  function crackDoor(point) {
+  function crackDoor() {
     doorCracked = true;
-    hear(point,6.8,false,true);
+    for (const u of units) u.sight = 0;
   }
   const released = u => u.spec.stage <= stage || (doorCracked && u.spec.ambush === "door");
   const ear = new T.Vector3(), toSound = new T.Vector3(), soundGround = new T.Vector3();
-  function hear(source, radius, shot = false, latch = false) {
-    if (!radius) return;
-    soundGround.set(source.x, shot ? playerGround.y : source.y ?? playerGround.y, source.z);
+  function hearInteraction(event, bus) {
+    if (event.actorId !== "player") return;
     for (const u of units) {
-      if (!u.hp || (u.visible && !latch) || u.lunge || !released(u) || (!shot && !latch && u.noticeAge < .48)) continue;
+      if (!u.hp || u.visible || u.lunge || !released(u) || u.noticeAge < .48) continue;
+      const p = u.root.position;
+      ear.set(p.x, p.y + 1.3, p.z);
+      const heard = bus.hear({ x: ear.x, y: ear.y, z: ear.z, floorY: p.y }, event);
+      if (!heard) continue;
+      soundGround.set(heard.arrival.x, event.floorY ?? p.y, heard.arrival.z);
+      if (heard.vertical) soundGround.copy(p);
+      const alert = u.alert;
+      wake(u, soundGround);
+      u.noticeAge = 0;
+      u.noticeSide = Math.sign(lookAlong(u.root.rotation.y, soundGround.x - p.x, soundGround.z - p.z));
+      u.alert = Math.max(alert, 4);
+    }
+  }
+  function hear(source, radius) {
+    soundGround.set(source.x, playerGround.y, source.z);
+    for (const u of units) {
+      if (!u.hp || u.visible || u.lunge || !released(u)) continue;
       const p = u.root.position;
       ear.set(p.x, p.y + 1.3, p.z);
       toSound.set(source.x, soundGround.y + 1.4, source.z).sub(ear);
@@ -210,7 +230,7 @@ export async function createEncounter(scene, world, audio, maps) {
       wake(u, soundGround);
       u.noticeAge = 0;
       u.noticeSide = Math.sign(lookAlong(u.root.rotation.y, source.x - p.x, source.z - p.z));
-      u.alert = Math.max(alert, shot ? 8 : latch ? 5.5 : 3.8);
+      u.alert = Math.max(alert, 8);
     }
   }
   const clearNeighbor = (a, b) => houseNext(a, b, doorOpen) === b;
@@ -221,7 +241,7 @@ export async function createEncounter(scene, world, audio, maps) {
     return moveResidentBody(u.motion,u.root.position,x,z,dt,mode,u.move);
   }
   function launch(origin, direction, speed, muzzle = origin) {
-    hear(origin, 20, true);
+    hear(origin, 20);
     const hit = wallHit(origin, direction, 58),
       mesh = new T.Mesh(bulletGeo, shotMat);
     mesh.quaternion.setFromUnitVectors(up, direction);
@@ -406,7 +426,7 @@ export async function createEncounter(scene, world, audio, maps) {
         delta.subVectors(eye, view);
         const range = delta.length();
         u.visible = released(u) &&
-          range < (u.sleeping ? 4.7 : 16.5) && withinSightArc(u.root.rotation.y, delta.x, delta.z, distance) && !wallHit(view, delta.normalize(), range - 0.12);
+          range < (u.sleeping ? 4.7 : 16.5) && withinSightArc(u.root.rotation.y, delta.x, delta.z, distance) && !wallHit(view, delta.normalize(), range - 0.12, true);
         if (u.visible) {
           if (u.sleeping) wake(u, playerGround);
           u.target.copy(playerGround);
@@ -678,7 +698,7 @@ export async function createEncounter(scene, world, audio, maps) {
     reset,
     prepareImpactFrames,
     launch,
-    hear,
+    hearInteraction,
     openDoor,
     closeDoor,
     crackDoor,

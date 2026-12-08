@@ -2,7 +2,7 @@
 export const lampRange = 14;
 export const lampAngle = 0.36;
 export const shoulderOptics = Object.freeze({
-  core: .135, halo: .27, cutoff: .39, candela: 124, near: .17, color: 0xe7f0ff,
+  core: .135, halo: .27, cutoff: .39, candela: 112, near: .86, color: 0xe7f0ff,
 });
 
 // Smooth, compact spill outside a Gaussian central reflector. Both lobes use

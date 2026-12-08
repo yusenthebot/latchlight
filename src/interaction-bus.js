@@ -6,6 +6,8 @@ export const interactionProfiles = Object.freeze({
   footstep: Object.freeze({ radius: 8, fx: "foot-contact" }),
   "door-latch": Object.freeze({ radius: 5, fx: "fixture-contact" }),
   "door-creak": Object.freeze({ radius: 8, fx: "fixture-contact" }),
+  "pipe-creak": Object.freeze({ radius: 0, fx: null }),
+  "door-rattle": Object.freeze({ radius: 0, fx: null }),
   "door-slam": Object.freeze({ radius: 17, fx: "door-jolt" }),
   "cart-scrape": Object.freeze({ radius: 12, fx: "scrape" }),
   "cart-squeak": Object.freeze({ radius: 6, fx: "wheel-contact" }),

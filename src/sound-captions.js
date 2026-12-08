@@ -35,6 +35,8 @@ const contactWords = {
   footstep: ["脚步声", "Footsteps"],
   "door-latch": ["门闩轻响", "Door latch clicks"],
   "door-creak": ["门轴吱嘎", "Door hinge creaks"],
+  "pipe-creak": ["管道吱嘎", "Pipes creak"],
+  "door-rattle": ["铁门轻晃", "A steel door rattles"],
   "door-slam": ["门砰地关上", "Door slams"],
   "cart-scrape": ["推车刮过地面", "Cart scrapes across the floor"],
   "cart-squeak": ["推车轮吱响", "Cart wheel squeaks"],

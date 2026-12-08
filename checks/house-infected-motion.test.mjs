@@ -3,7 +3,7 @@ import test from "node:test";
 import { Quaternion, Vector3 } from "three/webgpu";
 import { makeInfected } from "../src/infected.js";
 import { houseActorGround } from "../src/solo-actor-ground.js";
-import { SPAWNS } from "../src/solo-layout.js";
+import { SPAWNS, WALLS } from "../src/solo-layout.js";
 import { houseRestPose } from "../src/solo-alert.js";
 import { infectionRigs } from "../tools/infected-rigs.mjs";
 
@@ -93,7 +93,8 @@ test("the other sleeper withdraws a hand from the jamb before joining the chase"
   const {pose,head,shoe,hand}=dormantResident(2,"left");
   pose(true,0);
   const hold=location(hand), planted=location(shoe), rest=location(head);
-  assert.ok(hold.distanceTo(new Vector3(1.027,1.14,1.81))<.017);
+  const wall = WALLS.find(wall => wall.id === "return-wall");
+  assert.ok(hold.distanceTo(new Vector3(wall.x - wall.w/2 - .024,1.14,SPAWNS[2].z + .11))<.017);
   pose(false,.22);
   assert.ok(location(hand).distanceTo(hold)<.115);
   pose(false,.58);

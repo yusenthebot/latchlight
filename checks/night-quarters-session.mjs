@@ -42,8 +42,24 @@ try {
   page.on("console",m=>{
     if(m.type()!=="error")return;
     const message=m.text().slice(0,280);
-    if(/shader|GPUValidationError|render pipeline|too many.*texture/i.test(message))errors.push(message);
+    errors.push(message);
     if(errors.length<=3)console.error(message);
+  });
+  page.on("console",m=>{
+    if(m.type()==="warning" && /GPUValidationError|render pipeline.*invalid|too many.*texture/i.test(m.text())) {
+      errors.push(m.text());
+      if(errors.length<=3)console.error(m.text());
+    }
+  });
+  await page.addInitScript(()=>{
+    window.gpuValidationErrors=[];
+    if(typeof GPUAdapter==="undefined")return;
+    const request=GPUAdapter.prototype.requestDevice;
+    GPUAdapter.prototype.requestDevice=async function(...args) {
+      const device=await request.apply(this,args);
+      device.addEventListener("uncapturederror",event=>window.gpuValidationErrors.push(event.error.message));
+      return device;
+    };
   });
   if(process.env.LATCHLIGHT_HOUSE_CHECK_SCALE)await page.route("**/src/lens.js",async r=>{
     const res=await r.fetch(),src=await res.text(),anchor="  return { seed, exposure, shotExposure, pipeline,";
@@ -149,7 +165,7 @@ try {
             removed:stats.removedFaces,visibleFragments:stats.debris,artMs:Math.round(performance.now()-begin)});
         };
       }};
-      const { houseNext }=await import("./solo-layout.js");
+      const { houseNext, houseArea }=await import("./solo-layout.js");
       window.DOOR_POINT=DOOR;window.RADIO_POINT=RADIO;
       window.showDefeatForLanguageCheck=()=>hurt(armor,0);
       // The driver steers and presses normal movement/trigger keys. No teleport or damage override.
@@ -352,7 +368,7 @@ try {
     await delay(2200);
     await page.evaluate(()=>stopDriver());
   }
-  const receiver={x:-4.1,z:4.9,y:3.1};
+  const receiver=await page.evaluate(()=>({...RADIO_POINT,x:RADIO_POINT.x+.55}));
   await arrive(receiver,"radio");
   if(process.env.LATCHLIGHT_HOUSE_RADIO)await page.screenshot({path:process.env.LATCHLIGHT_HOUSE_RADIO});
   if(film)await delay(480);
@@ -471,6 +487,7 @@ try {
     await page.selectOption("#quality",quality);
     assert.deepEqual(await page.evaluate(()=>attachmentScales()),[1,1]);
   }
+  assert.deepEqual(await page.evaluate(()=>window.gpuValidationErrors),[]);
   assert.deepEqual(errors,[]);
 } finally {
   if(browser)await browser.close();

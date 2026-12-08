@@ -32,6 +32,7 @@ const insideJamb = {
 // Keep a continuous path from shoulder to knuckles through the opening. If
 // the shoulder is still behind a wall face, the entire arm stays on that face.
 const fireWall=WALLS.find(wall=>wall.id==="fire-wall");
+const corridorWall = WALLS.find(wall => wall.id === "return-wall");
 const jambEdge=fireWall.x+fireWall.w/2;
 const wallBase=fireWall.y-fireWall.h/2, wallTop=fireWall.y+fireWall.h/2;
 function armBarrier(x,z,edge) {
@@ -78,7 +79,7 @@ export function houseRestPose(id, sleeping, age) {
     kind, load,
     attention: sleeping ? 0 : smooth(.015,.26,age)*(1-smooth(.44,.72,age)),
     // Glove lies just inside the return wall's west face.
-    wallX: kind==="jamb" ? 1.027 : undefined,
+    wallX: kind==="jamb" ? corridorWall.x - corridorWall.w / 2 - .024 : undefined,
   };
 }
 

@@ -1,4 +1,4 @@
-import { Source } from "three/webgpu";
+import { TextureSource } from "three/webgpu";
 
 // The three patterns share one fabric atlas and the host body's existing bone palette.
 export async function loadNightShiftWardrobe(loader) {
@@ -51,7 +51,7 @@ function porterCloth(source) {
   }
   context.putImageData(pixels,0,0);
   material.map = map.clone();
-  material.map.source = new Source(canvas);
+  material.map.source = new TextureSource(canvas);
   material.map.needsUpdate = true;
   return material;
 }

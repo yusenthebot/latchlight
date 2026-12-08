@@ -466,14 +466,18 @@ export class FieldAudio {
     if (!held) this.listenTime = 0;
     this.listenHeld = held;
   }
+  setListenFocus(amount) {
+    this.listenFocus = Math.max(0, Math.min(1, amount));
+  }
   get listening() {
     return this.listenTime > 0;
   }
   updateIndoorBreath(dt, sprint) {
     this.listenTime = sprint ? 0 : Math.max(0, (this.listenTime ?? 0) - dt);
     const now = this.ctx.currentTime;
-    this.bodycamClose.gain.setTargetAtTime(this.listening ? .035 : 1, now, .06);
-    this.listenPresence.gain.setTargetAtTime(this.listening ? 2.1 : 0, now, .14);
+    const focus = this.listening ? this.listenFocus ?? 1 : 0;
+    this.bodycamClose.gain.setTargetAtTime(1 - .965 * focus, now, .06);
+    this.listenPresence.gain.setTargetAtTime(2.1 * focus, now, .14);
     this.air.gain.setTargetAtTime(this.indoorZone === "side-room" ? .058 : .027, now, .18);
     if (this.listening || now < (this.nextPlayerBreath ?? 0)) return;
     this.breathTake = ((this.breathTake ?? 0) + 1) % 3;
@@ -600,6 +604,7 @@ export class FieldAudio {
   active(on, fadeSeconds = 0.04) {
     if (!on) {
       this.setListenMode(false);
+      this.setListenFocus(0);
       this.nextPlayerBreath = 0;
       if (this.engineGain) {
         const t = this.ctx.currentTime;

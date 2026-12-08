@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DirectionalLight, Scene, SpotLight, Vector3 } from "three/webgpu";
+import { Box3, DirectionalLight, Scene, SpotLight, Vector3 } from "three/webgpu";
 import { adaptBodycamGain, exposureTarget } from "../src/bodycam-exposure.js";
 import { chestMount } from "../src/chest-mount.js";
 import { bodycamVerticalFov, bodycamWarp } from "../src/lens.js";
 import { cacheFixtureCone, focusQuartersShadows } from "../src/quarters-light.js";
+import { VERTICAL_SLICE_BOUNDS } from "../src/solo-layout.js";
 import { shoulderBeamLevel, shoulderReturnEnergy } from "../src/shoulder-beam.js";
 import { bodycamBackend, bodycamBackendOptions, createFrameMetrics } from "../src/webgpu-bodycam.js";
 
@@ -122,9 +123,13 @@ test("directional shadow corners can be mapped from the slice light frustum", ()
   moon.castShadow = true;
   moon.position.set(-14, 7.7, 3.75);
   scene.add(moon, moon.target);
-  focusQuartersShadows(scene);
-  for (const x of [-5.8, 5.8]) for (const y of [-.4, 5.65]) for (const z of [-6.6, 6.6]) {
-    const p = new Vector3(x, y, z).project(moon.shadow.camera);
-    assert(Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && Math.abs(p.z) <= 1);
-  }
+  const { minX, maxX, minZ, maxZ, rise } = VERTICAL_SLICE_BOUNDS;
+  const bounds = new Box3(new Vector3(minX, -.2, minZ), new Vector3(maxX, 2 * rise, maxZ)).expandByScalar(.07);
+  focusQuartersShadows(scene, bounds);
+  for (const x of [bounds.min.x, bounds.max.x])
+    for (const y of [bounds.min.y, bounds.max.y])
+      for (const z of [bounds.min.z, bounds.max.z]) {
+        const p = new Vector3(x, y, z).project(moon.shadow.camera);
+        assert(Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && Math.abs(p.z) <= 1);
+      }
 });

@@ -1,4 +1,4 @@
-import { Float32BufferAttribute, MathUtils, Source, TextureLoader } from "three/webgpu";
+import { Float32BufferAttribute, MathUtils, TextureSource, TextureLoader } from "three/webgpu";
 
 const loader = new TextureLoader();
 const skinFinish = new WeakMap();
@@ -24,7 +24,7 @@ function porterCornealFinish(source) {
     context.putImageData(pixels,x,y);
   }
   const roughness = source.clone();
-  roughness.source = new Source(canvas);
+  roughness.source = new TextureSource(canvas);
   roughness.needsUpdate = true;
   return roughness;
 }

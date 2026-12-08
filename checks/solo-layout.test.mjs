@@ -6,6 +6,7 @@ import {
   RISE,
   CLEAR_HEIGHT,
   DOOR,
+  FIRE_DOOR_ANGLES,
   HURDLE,
   SPAWNS,
   CORRIDOR_CART,
@@ -50,6 +51,20 @@ test("through the tight corridor, the fire door, then the east stair to the radi
   assert.equal(houseNext(START, radioApproach, false), null);
   assert.ok(nearHouse(walk(START, radioApproach, true), RADIO));
   assert.equal(nearHouse({ ...RADIO, y: 0 }, RADIO), false);
+});
+
+test("fire door keeps the threshold blocked during a crack and follows the swung leaf on the north side", () => {
+  const from = { ...DOOR, z: DOOR.z + .58 };
+  const ajar = { doorOpen: false, doorAngle: FIRE_DOOR_ANGLES.ajar };
+  const blocked = moveHouse({ ...from }, 0, -1.4, ajar);
+  assert.ok(blocked.z > DOOR.z);
+  const open = moveHouse({ ...from }, 0, -1.4, { doorOpen: true });
+  assert.ok(open.z < DOOR.z - .5);
+  // Walk from the vestibule into the swung leaf, where the closed threshold box would miss.
+  const hingeX = DOOR.x + DOOR.w / 2;
+  const north = { x: hingeX - .83, y: 0, z: DOOR.z - .72 };
+  moveHouse(north, 1.5, 0, { doorOpen: true });
+  assert.ok(north.x < hingeX - .13);
 });
 
 test("player can walk through the ajar side-room door to the breaker panel and flank around the desk", () => {

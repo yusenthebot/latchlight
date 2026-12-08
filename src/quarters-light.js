@@ -1,4 +1,4 @@
-import { DOOR, FLOORS, RISE, WALLS } from "./solo-layout.js";
+import { DOOR, FIRE_DOOR_ANGLES, FLOORS, RISE, WALLS } from "./solo-layout.js";
 import { commonReturn, commonReturnAt } from "./quarters-bounce.js";
 import { Box3, Vector3 } from "three/webgpu";
 
@@ -15,7 +15,7 @@ export function focusQuartersShadows(scene, bounds) {
     }
   }
   for (const light of scene.children) {
-    if (!light.castShadow) continue;
+    if (!light.isLight || !light.castShadow) continue;
     if (light.userData.quartersCone) {
       const resolution = light.userData.quartersReturn ? 1024 : 768;
       light.shadow.mapSize.setScalar(resolution);
@@ -104,19 +104,25 @@ function crosses(a, dx, dy, dz, box) {
   }
   return true;
 }
-function visible(a,x,y,z,closed) {
+function visible(a,x,y,z,doorAngle) {
   const dx=x-a.x, dy=y-a.y, dz=z-a.z;
-  return !partitions.some(b=>crosses(a,dx,dy,dz,b)) && !(closed && crosses(a,dx,dy,dz,leaf));
+  if (partitions.some(b=>crosses(a,dx,dy,dz,b))) return false;
+  const hingeX = DOOR.x + DOOR.w / 2;
+  const cos = Math.cos(doorAngle), sin = Math.sin(doorAngle);
+  const localX = a.x - hingeX, localZ = a.z - DOOR.z;
+  const local = {x: hingeX + localX * cos - localZ * sin, y: a.y, z: DOOR.z + localX * sin + localZ * cos};
+  return !crosses(local, dx * cos - dz * sin, dy, dx * sin + dz * cos, leaf);
 }
 
-export function quartersLight(p, yaw, pitch, fixtures, doorOpen) {
+export function quartersLight(p, yaw, pitch, fixtures, doorAngle, apertures = windows) {
+  if (typeof doorAngle === "boolean") doorAngle = doorAngle ? FIRE_DOOR_ANGLES.open : 0;
   let sky = .073, skyPeak = 0, skyX = -1, skyY = .5, skyZ = 0, lamp = 0;
   let dx = 0, dy = 0, dz = 0, color = 0xffd5ab, peak = 0, meter = 0;
   const fx = -Math.sin(yaw)*Math.cos(pitch), fy = Math.sin(pitch), fz = -Math.cos(yaw)*Math.cos(pitch);
-  for (const w of windows) {
+  for (const w of apertures) {
     const wy = (w.top + w.bottom)*.5;
     const vx=w.x-p.x, vy=wy-p.y, vz=w.z-p.z, dist=Math.hypot(vx,vy,vz);
-    if (dist > 9.5 || !visible(p, w.x, wy, w.z, !doorOpen)) continue;
+    if (dist > 9.5 || !visible(p, w.x, wy, w.z, doorAngle)) continue;
     const projectedArea = w.width*(w.top-w.bottom)*Math.abs(vx)/Math.max(.14,dist);
     const fill = projectedArea/(2 + dist*dist);
     sky += fill * .72;
@@ -127,7 +133,7 @@ export function quartersLight(p, yaw, pitch, fixtures, doorOpen) {
   for (const source of fixtures) {
     const q=source.position, vx=q.x-p.x, vy=q.y-p.y, vz=q.z-p.z;
     const d2 = vx*vx+vy*vy+vz*vz;
-    if (vy < -.32 || d2 > 42 || source.intensity <= .01 || !visible(p,q.x,q.y,q.z,!doorOpen)) continue;
+    if (vy < -.32 || d2 > 42 || source.intensity <= .01 || !visible(p,q.x,q.y,q.z,doorAngle)) continue;
     let filter=1;
     const cone=source.userData?.quartersCone;
     if(cone) {

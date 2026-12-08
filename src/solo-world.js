@@ -783,18 +783,19 @@ export async function buildSoloWorld(scene) {
   // =========================================================================
   // 1. Interactive Heavy Steel Fire Door (DOOR at x=1.37, z=-1.60)
   const door = house.DOOR;
+  const { open: openAngle, ajar: ajarAngle } = house.FIRE_DOOR_ANGLES;
   mountPart("FireDoorFrame", door.x, 0, door.z, { parent: scene, surface: "metal", onSolid: solid });
   const leaf = new T.Group();
+  leaf.name = "Fire door hinge";
   leaf.position.set(door.x + door.w / 2, 0, door.z);
   const fireLeafModel = mountPart("FireDoorLeaf", 0, 0, 0, { parent: leaf, surface: "metal" });
-  // Dedicated thin invisible-or-solid collider proxy mesh matching door leaf for solidSurfaces() raycasts
-  const doorCollider = new T.Mesh(
-    new T.BoxGeometry(door.w - 0.04, door.h - 0.03, door.d),
-    new T.MeshBasicMaterial({ visible: false }),
-  );
-  doorCollider.position.set(-door.w / 2, door.h / 2, 0);
-  doorCollider.userData.surface = "metal";
-  leaf.add(doorCollider);
+  const leafSurfaces = [];
+  fireLeafModel.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    if (mesh.material.name === "FireDoor_WiredGlass") mesh.userData.surface = "glass";
+    leafSurfaces.push(mesh);
+    colliders.push(mesh);
+  });
   const doorSign = label("FIRE DOOR", "KEEP SHUT", "#6e3d33");
   for (const sign of [-1, 1]) {
     const signMesh = new T.Mesh(new T.PlaneGeometry(0.52, 0.135), doorSign);
@@ -805,10 +806,6 @@ export async function buildSoloWorld(scene) {
   scene.add(leaf);
   leaf.traverse((m) => {
     if (m.isMesh) m.layers.enable(1);
-  });
-  colliders.push(doorCollider);
-  fireLeafModel.traverse((m) => {
-    if (m.isMesh) colliders.push(m);
   });
 
   // 2. Ajar Heavy Steel Door into the Side Room (SIDE_ROOM_DOOR at x=-0.10, z=0.48)
@@ -1057,8 +1054,8 @@ export async function buildSoloWorld(scene) {
   scene.add(stairSky, stairSky.target);
 
   // Keep shadow-casting SpotLights within WebGPU's 16-sampled-textures-per-stage default limit:
-  // 5 key fixture shadow casters + stairSky + moon + shoulder lamp stay safely <= 15 fragment samplers!
-  const shadowCasterIndices = new Set([1, 2, 3, 4, 6]);
+  // Reserve shadow samplers for the skylight, moon, shoulder lamp and muzzle flash.
+  const shadowCasterIndices = new Set([1, 2, 3, 4]);
   const fixedShadows = points.filter((s, idx) => idx !== 1 && shadowCasterIndices.has(idx));
   for (const [idx, s] of points.entries()) {
     if (!shadowCasterIndices.has(idx)) {
@@ -1170,14 +1167,21 @@ export async function buildSoloWorld(scene) {
     });
   }
 
-  let open = false,
-    previous = null,
+  let targetAngle = 0,
     lastShadow = -Infinity,
     lastLeafShadow = Infinity;
 
+  function updateDoor(dt) {
+    const wasMoving = leaf.rotation.y !== targetAngle;
+    const angle = T.MathUtils.damp(leaf.rotation.y, targetAngle, 11, dt);
+    if (wasMoving) {
+      leaf.rotation.y = Math.abs(angle - targetAngle) < 0.01 ? targetAngle : angle;
+      leaf.updateWorldMatrix(true, true);
+    }
+    return wasMoving && leaf.rotation.y === 0 && targetAngle === 0;
+  }
+
   function updateShadows(time, force = false, viewer) {
-    const dt = previous == null ? 0 : Math.max(0, Math.min(time - previous, 0.12));
-    previous = time;
     const showUpper = !viewer || viewer.y > 0.98,
       showLower = !viewer || viewer.y < house.RISE - 0.25;
     if (upperFurnishings.visible !== showUpper || lowerFurnishings.visible !== showLower) {
@@ -1186,9 +1190,6 @@ export async function buildSoloWorld(scene) {
       for (const light of fixedShadows) light.shadow.needsUpdate = true;
       moon.shadow.needsUpdate = true;
     }
-    const target = open ? -Math.PI * 0.52 : 0;
-    leaf.rotation.y = force ? target : T.MathUtils.damp(leaf.rotation.y, target, 7.8, dt);
-    leaf.updateWorldMatrix(true, true);
     water.sheet.visible = !viewer || viewer.y < house.RISE - 0.14;
     for (let i = 0; i < points.length; i++) bounceLevels[i].value = points[i].intensity / sliceFixtures[i].power;
     if (force || time - lastShadow >= 1 / 14) {
@@ -1207,14 +1208,25 @@ export async function buildSoloWorld(scene) {
 
   function solidSurfaces(ray) {
     const result = clearance.nearby(ray);
-    result.push(doorCollider);
+    result.push(...leafSurfaces);
     return result;
   }
+
+  const { minX, minZ, maxX, maxZ } = house.VERTICAL_SLICE_BOUNDS;
+  const playableShellBounds = new T.Box3(
+    new T.Vector3(minX, -0.2, minZ),
+    new T.Vector3(maxX, house.RISE * 2, maxZ),
+  ).expandByScalar(0.07);
+  const ballastIndex = sliceFixtures.findIndex(spec => spec.flutters);
+  const ballast = { ...points[ballastIndex].position, floorY: sliceFixtures[ballastIndex].ground };
 
   return {
     ruin,
     colliders,
     medkit,
+    playableShellBounds,
+    ballast,
+    ballastLevel: () => ruin.electric.level("residence-" + ballastIndex),
     // Rich spatial metadata exposed for Audio, Infected, and Gameplay modules
     zones: house.ROOM_ZONES,
     portals: house.DOORWAY_PORTALS,
@@ -1222,7 +1234,8 @@ export async function buildSoloWorld(scene) {
     surfaceAt: house.surfaceAt,
     frictionAt: house.frictionAt,
     roomZoneAt: house.roomZoneAt,
-    portalState: (id) => house.portalState(id, open),
+    portalState: (id) => id === "fire-door" && targetAngle === ajarAngle
+      ? "ajar" : house.portalState(id, targetAngle === openAngle),
     isUnderUpstairsThreat: house.isUnderUpstairsThreat,
     takeMedkit(taken) {
       if (tin.visible === !taken) return;
@@ -1230,13 +1243,24 @@ export async function buildSoloWorld(scene) {
       for (const light of fixedShadows) light.shadow.needsUpdate = true;
       moon.shadow.needsUpdate = true;
     },
-    setDoor(value) {
-      open = value;
-      if (!value) {
-        leaf.rotation.y = 0;
+    setDoor(open, immediate = false) {
+      targetAngle = open ? openAngle : 0;
+      if (immediate) {
+        leaf.rotation.y = targetAngle;
         leaf.updateWorldMatrix(true, true);
       }
     },
+    setDoorAjar(angleRadians = ajarAngle) {
+      targetAngle = T.MathUtils.clamp(angleRadians, openAngle, 0);
+    },
+    get doorAngle() { return leaf.rotation.y; },
+    get doorOpening() {
+      return Math.min(1, leaf.rotation.y / openAngle);
+    },
+    get doorPassable() {
+      return targetAngle === openAngle && leaf.rotation.y === openAngle;
+    },
+    updateDoor,
     nearbyWalls(ray) {
       const result = solidSurfaces(ray);
       ruin.addSolidPanes(ray, result);
@@ -1244,7 +1268,7 @@ export async function buildSoloWorld(scene) {
     },
     solidSurfaces,
     fillAt(position, yaw, pitch) {
-      return quartersLight(position, yaw, pitch, points, open);
+      return quartersLight(position, yaw, pitch, points, leaf.rotation.y, sliceWindows);
     },
     updateShadows,
     setPlanarReflection: water.setPlanarReflection,

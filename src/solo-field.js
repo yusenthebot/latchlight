@@ -394,6 +394,13 @@ export class HouseAudio extends FieldAudio {
       s.range/343,s.pan,Math.min(s.cutoff,timber ? 3900 : first ? 9600 : 7200));
   }
 
+  fixtureTick(point) {
+    if (!this.interactions) return super.fixtureTick(point);
+    this.interactions.emitInteraction({
+      type: "ballast-arc", surface: "metal", position: point, floorY: this.ballastFixture.floorY, intensity: .68,
+    });
+  }
+
   doorLatch() {
     this.sample("impact_metal_light_000.ogg",.32,.73,0,.04,5200);
     this.sample("impact_metal_medium_001.ogg",.22,.67,.13,.14,3400);

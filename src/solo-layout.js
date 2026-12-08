@@ -16,6 +16,7 @@ export const VERTICAL_SLICE_BOUNDS = {
 export const START = { x: 0.98, y: 0, z: 4.75 };
 export const STAIRS = { minX: 3.15, maxX: 5.4, near: 3.0, far: -3.0, rise: RISE, steps: 18 };
 export const DOOR = { x: 1.37, y: 0, z: -1.6, w: 1.24, h: 2.18, d: 0.12 };
+export const FIRE_DOOR_ANGLES = { closed: 0, ajar: -.62, open: -Math.PI * .52 };
 export const HURDLE = { x: 0.52, y: 0, z: 3.1, w: 1.48, h: 0.38, d: 0.32 };
 export const RADIO = { x: -4.65, y: RISE, z: 4.9 };
 
@@ -491,7 +492,7 @@ export const SPAWNS = [
   // Stage 0: Side Room (2) + Main Corridor (1)
   spawn(-4.1, 1.55, 0),
   spawn(-2.82, -0.7, 0),
-  spawn(0.8, 1.7, 0),
+  spawn(1.39, 1.72, 0),
   // Stage 1: North Fire Vestibule (2 incl. fire-door ambush) + Stairwell Base (1)
   spawn(-0.55, -3.55, 1),
   spawn(0.06, -2.05, 1, false, "door"),
@@ -540,7 +541,7 @@ function overlaps(b, x, y, z, jump) {
   return dx * dx + dz * dz < radius * radius;
 }
 
-function standable(x, y, z, doorOpen, jump) {
+function standable(x, y, z, doorOpen, jump, doorAngle = doorOpen ? FIRE_DOOR_ANGLES.open : 0) {
   if (
     x < VERTICAL_SLICE_BOUNDS.minX + radius ||
     x > VERTICAL_SLICE_BOUNDS.maxX - radius ||
@@ -549,13 +550,21 @@ function standable(x, y, z, doorOpen, jump) {
   )
     return false;
   if (!doorOpen && overlaps(door, x, y, z, jump)) return false;
+  if (doorAngle && Math.abs(z - DOOR.z) < DOOR.w + radius &&
+      Math.abs(x - DOOR.x) < DOOR.w + radius) {
+    const hingeX = DOOR.x + DOOR.w / 2;
+    const dx = x - hingeX, dz = z - DOOR.z;
+    const cos = Math.cos(doorAngle), sin = Math.sin(doorAngle);
+    if (overlaps(door, hingeX + dx * cos - dz * sin, y, DOOR.z + dx * sin + dz * cos, jump))
+      return false;
+  }
   if (overlaps(cover, x, y, z, jump)) return false;
   return !obstacles.some((b) => overlaps(b, x, y, z, 0) || (jump > 0 && overlaps(b, x, y, z, jump)));
 }
 
-function advance(pos, x, z, { doorOpen = false, jump = 0, units = [] }) {
+function advance(pos, x, z, { doorOpen = false, doorAngle, jump = 0, units = [] }) {
   const y = houseFloor(x, z, pos.y);
-  if (Math.abs(y - (pos.y ?? 0)) > 0.18 || !standable(x, y, z, doorOpen, jump)) return false;
+  if (Math.abs(y - (pos.y ?? 0)) > 0.18 || !standable(x, y, z, doorOpen, jump, doorAngle)) return false;
   if (
     units.some(
       (u) =>

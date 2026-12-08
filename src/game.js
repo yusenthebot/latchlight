@@ -1,4 +1,3 @@
-import { audibleStepRange } from "./listener.js";
 import { menuFrames } from "./menu-frames.js";
 import { lookScale, motionScale } from "./camera-preferences.js";
 import { englishHud } from "./hud-english.js";
@@ -7,10 +6,10 @@ import { quartersFireMode, quartersObjective, quartersPrompt, quartersScreen } f
 import { compatibleGraphics, monitorStartupDevice, onSessionDeviceLoss, showSessionDeviceLoss, showStartupFailure } from "./startup.js";
 import { applyQuality, ultraDetail } from "./quality.js";
 import { quartersResolution } from "./quarters-resolution.js";
-import { createLens } from "./lens.js";
+import { createLens, bodycamVerticalFov } from "./lens.js";
 import * as T from "three/webgpu";
 import { buildSoloWorld } from "./solo-world.js";
-import { START, DOOR, RADIO, HURDLE, RISE, jumpClearance, onHurdle, moveHouse, nearHouse, houseArea, prepareHouseRoutes } from "./solo-layout.js";
+import { START, DOOR, RADIO, HURDLE, RISE, jumpClearance, onHurdle, moveHouse, nearHouse, prepareHouseRoutes } from "./solo-layout.js";
 import { createViewModel } from "./viewmodel.js";
 import { createEncounter } from "./encounter.js";
 import { HouseAudio, canReachFixture } from "./solo-field.js";
@@ -18,15 +17,17 @@ import { LOADOUT } from "./loadout.js";
 import { drawHouseMap } from "./solo-map.js";
 import { strideLength } from "./audio.js";
 import { loadParticles } from "./particles.js";
-import { inspectionLamp } from "./inspection-lamp.js";
-import { shotLight } from "./lighting.js";
+import { bodycamBackendOptions } from "./webgpu-bodycam.js";
+import { shotLight, bodycamShoulderLamp } from "./lighting.js";
 import { spring, kickShot, feelSwipe } from "./kick.js";
 import { chestMount } from "./chest-mount.js";
 import { createSoloTrigger } from "./solo-trigger.js";
 import { createLungeShove } from "./resident-lunge.js";
-import { meterExposure } from "./quarters-light.js";
-import { fireDoorCrack, leanClearance } from "./near-wall.js";
+import { meterExposure, focusQuartersShadows } from "./quarters-light.js";
+import { leanClearance } from "./near-wall.js";
 import { tacticalPace, tacticalStance } from "./stance.js";
+import { createInteractionBus } from "./interaction-bus.js";
+import { interactionCaption } from "./sound-captions.js";
 const vest=chestMount();
 const trigger = createSoloTrigger();
 const contactPush = createLungeShove();
@@ -134,7 +135,21 @@ const clock = (t) =>
 let lampOn = true, doorOpen = false, doorUnbolted = false, medTaken = false, radioHeld = false, tuning = 0;
 let height = 0, lift = 0, grounded = true;
 let actualLean = 0, eInteracting = false, nextHUD = 0;
-let setCrack, cracked = false, crackAngle = 0;
+let cracked = false;
+const interactions = createInteractionBus({ route: (ear, event) => audio.indoorRoute(ear, event) });
+const captionOption = $("#caption-option"), captionToggle = captionOption.querySelector("input");
+const captionHud = $("#creature-caption");
+const captionPreference = "latchlight-solo-sound-captions";
+let captionUntil = 0, upstairsAt = 3.4, upstairsTake = 0, ballastLevel = 1;
+let upstairsLast = -Infinity, upstairsListening = false;
+captionOption.hidden = false;
+try { captionToggle.checked = localStorage.getItem(captionPreference) === "1"; }
+catch { /* Captions still work for the session. */ }
+captionToggle.addEventListener("change", () => {
+  captionHud.textContent = "";
+  try { localStorage.setItem(captionPreference, captionToggle.checked ? "1" : "0"); }
+  catch { /* Keep the current choice in the checkbox. */ }
+});
 const closeDoorCopy = ["E  合上防火门", "E  Pull fire door shut"];
 const crackDoorCopy = ["防火门 · I + E  推开门缝 / 合上", "Fire door · I + E  Crack / shut"];
 const openCrackedCopy = ["E  推开防火门", "E  Push fire door open"];
@@ -145,12 +160,48 @@ const inspectCopy = {
   radio:["值班电台 · 接应频道","Duty radio · Extraction frequency"],
 };
 function movePlayer(x,z) {
-  moveOptions.doorOpen = doorOpen;
+  moveOptions.doorOpen = world.doorPassable;
+  moveOptions.doorAngle = world.doorAngle;
   moveOptions.jump = height;
   moveHouse(player,x,z,moveOptions);
 }
-function surface() {
-  return player.y >= RISE-.02 ? "timber" : player.y > .02 ? "stairs" : "concrete";
+function playerFootstep(intensity, mountLoad = intensity) {
+  const floorY = player.y + height;
+  vest.step(mountLoad);
+  interactions.emitInteraction({
+    type: "footstep",
+    surface: height >= HURDLE.h && onHurdle(player) ? "wood" : world.surfaceAt(player).surface,
+    local: true, actorId: "player", intensity, floorY: player.y,
+    position: { x: player.x, y: floorY + .065, z: player.z },
+  });
+}
+
+function fireDoorContact(type, intensity) {
+  interactions.emitInteraction({
+    type, surface: "metal", actorId: "player", floorY: DOOR.y, intensity,
+    position: { x: DOOR.x - DOOR.w * .34, y: DOOR.y + 1.02, z: DOOR.z },
+  });
+}
+
+function upstairsAmbience(listening) {
+  if (listening && !upstairsListening)
+    upstairsAt = Math.min(upstairsAt, Math.max(elapsed + .48, upstairsLast + 1.7));
+  upstairsListening = listening;
+  if (!world.isUnderUpstairsThreat(player) || elapsed < upstairsAt) return;
+  const { hotspots, surface, floorY } = world.upstairsThreatZone;
+  const nearby = [...hotspots].sort((a, b) =>
+    Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z));
+  const cue = nearby[!listening && upstairsTake % 3 === 1 ? 1 : 0];
+  const type = cue.cue === "pipe_creak" ? "pipe-creak" :
+    cue.cue === "locked_door_rattle" ? "door-rattle" : "footstep";
+  interactions.emitInteraction({
+    type, surface: cue.cue === "stair_scrape" ? "metal" : surface,
+    position: { x: cue.x, y: cue.y + .065, z: cue.z }, floorY,
+    intensity: listening ? .78 : .59, actorId: "upstairs-ambience",
+  });
+  upstairsLast = elapsed;
+  upstairsAt = elapsed + (listening ? 2.6 : 5.3) + (upstairsTake % 3) * .91;
+  upstairsTake++;
 }
 function advanceJump(dt) {
   const support = onHurdle(player) ? HURDLE.h : 0;
@@ -164,8 +215,7 @@ function advanceJump(dt) {
       const effort = Math.min(1,Math.abs(lift)/4);
       height = support; lift = 0; grounded = true;
       chestSpring.impulse(-12*effort);
-      audio.touchdown(surface(),effort);
-      combat.hear(player,3.8*effort);
+      playerFootstep(.62 * effort, effort);
     } else height = Math.max(0,next);
   }
 }
@@ -192,29 +242,33 @@ function clearDoorSwing() {
 }
 function interact(target) {
   if (target === "door") {
-    if (keys.has("KeyI") && setCrack) {
+    if (keys.has("KeyI")) {
+      if (!clearDoorSwing()) return;
       cracked = !cracked;
       if (cracked) {
-        crackAngle = 0;
-        combat.crackDoor?.(player);
+        world.setDoorAjar();
+        combat.crackDoor();
+        fireDoorContact("door-latch", .72);
       } else {
         world.setDoor(false);
-        combat.closeDoor?.(player);
+        combat.closeDoor();
       }
-      audio.doorLatch();
+      fireDoorContact("door-creak", .59);
       return;
     }
+    if (!clearDoorSwing()) return;
     cracked = false;
     doorUnbolted = doorOpen = audio.doorOpen = true;
     world.setDoor(true);
-    audio.doorLatch();
     combat.openDoor(player);
+    fireDoorContact("door-latch", .84);
+    fireDoorContact("door-creak", .9);
     updateMission();
   } else if (target === "close-door") {
     doorOpen = audio.doorOpen = false;
     world.setDoor(false);
-    audio.doorLatch();
-    combat.closeDoor?.(player);
+    combat.closeDoor();
+    fireDoorContact("door-creak", .7);
   } else if (target === "kit" && armor < 100) {
     armor = Math.min(100,armor+45);
     medTaken = true;
@@ -227,7 +281,7 @@ function interact(target) {
     audio.latch();
   }
 }
-const lamp = inspectionLamp(scene,false,true);
+const lamp = bodycamShoulderLamp(scene);
 const flash = shotLight(scene, false, true),
   worldMuzzle = new T.Vector3(),
   shotDirection = new T.Vector3();
@@ -237,6 +291,8 @@ function state(next) {
   if (next !== "play") {
     inputAt = null;
     eInteracting = false;
+    captionHud.textContent = "";
+    captionUntil = 0;
     trigger.clear();
     pendingPull = false;
   }
@@ -266,8 +322,8 @@ function updateRounds() {
     englishHud(name)+"  "+left+" / "+capacity+"  "+fireModeLabel(true));
 }
 function updatePlace() {
-  const place=houseArea(player);
-  copy($("#place"),place,englishHud(place));
+  const place = world.roomZoneAt(player);
+  copy($("#place"), place.labelZh, place.label);
 }
 function reset() {
   lampOn = true;
@@ -275,8 +331,15 @@ function reset() {
   grounded = true;
   medTaken = radioHeld = doorUnbolted = doorOpen = audio.doorOpen = eInteracting = false;
   cracked = false;
-  crackAngle = 0;
-  world?.setDoor(false);
+  upstairsAt = 3.4;
+  upstairsTake = 0;
+  upstairsLast = -Infinity;
+  upstairsListening = false;
+  ballastLevel = 1;
+  world?.setDoor(false, true);
+  if (world) interactions.emitInteraction({
+    type: "ballast-hum", surface: "metal", position: world.ballast, floorY: world.ballast.floorY, intensity: 1,
+  });
   world?.takeMedkit(false);
   Object.assign(player, START);
   yaw = 0.025;
@@ -460,8 +523,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyZ" && !e.repeat) {
     const side = keys.has("KeyA") || keys.has("KeyQ") ? -1 : 1;
     if (stance.evade(side,grounded,keys.has("KeyX") || radioHeld || !!refill)) {
-      audio.step(.92,surface());
-      combat.hear(player,5.2);
+      playerFootstep(.92);
       rollSpring.impulse(-side * 2.8);
     }
   }
@@ -573,7 +635,8 @@ function cameraPose(dt, moving = false) {
     yaw + motion * (mount.yaw + Math.sin(walk)*travel*.006),
     motion * (mount.roll + Math.sin(walk)*.014*travel - sway*.00045 + rollSpring.value*.018 - actualLean*.20),
   );
-  const fov = aim ? 60 : keys.has("KeyI") && actionTarget() ? 72 : 82;
+  const inspect = keys.has("KeyI") && actionTarget();
+  const fov = bodycamVerticalFov(aim, camera.aspect) * (inspect && !aim ? .89 : 1);
   if (Math.abs(camera.fov - fov) > 0.02) {
     camera.fov = T.MathUtils.lerp(camera.fov, fov, 1 - Math.exp(-dt * 12));
     camera.updateProjectionMatrix();
@@ -654,8 +717,7 @@ copy($("#description"), ...briefing.description);
 async function run() {
   renderer = new T.WebGPURenderer({
     canvas,
-    antialias: !compatibleGraphics,
-    forceWebGL: compatibleGraphics || new URLSearchParams(location.search).has("webgl"),
+    ...bodycamBackendOptions(compatibleGraphics, new URLSearchParams(location.search)),
   });
   const boot = monitorStartupDevice(renderer);
   await boot.wait(renderer.init());
@@ -675,11 +737,44 @@ async function run() {
     audio.prepare().catch((e) => console.warn("声音预加载", e)),
   ]));
   world = loadedWorld;
-  setCrack = fireDoorCrack(world,DOOR);
+  lamp.bindScene(world.nearbyWalls, maps);
+  focusQuartersShadows(scene, world.playableShellBounds);
+  audio.useIndoorAcoustics({
+    doorOpening: () => world.doorOpening,
+    ballast: world.ballast,
+    zoneAt: ({ x, z, floorY }) => {
+      const id = world.roomZoneAt({ x, y: floorY, z }).id;
+      if (id === "duty_records_room") return "side-room";
+      return ["stairwell_return", "stairwell", "upper_landing", "upper_duty_gallery"].includes(id)
+        ? "stairwell" : "corridor";
+    },
+  });
+  audio.bindInteractions(interactions, (event, mix) => {
+    if (!captionToggle.checked || mode !== "play") return;
+    const caption = interactionCaption(event, mix, english() ? "en" : "zh");
+    if (!caption) return;
+    captionHud.textContent = caption;
+    captionUntil = performance.now() + Math.max(.85, mix.duration) * 1000;
+  });
+  const normal = new T.Vector3(), impactPoint = new T.Vector3();
+  interactions.subscribe(event => {
+    const { type, position, surface, intensity } = event;
+    if (intensity > 0) {
+      impactPoint.copy(position);
+      if (type === "door-latch" || type === "door-slam") {
+        const side = Math.sign(player.z - DOOR.z) || 1;
+        impactPoint.z += side * DOOR.d * .5;
+        lamp.contactDebris(impactPoint, normal.set(0, 0, side), surface);
+      } else if (type === "ballast-arc" || (type === "footstep" && intensity >= .76 && event.actorId !== "upstairs-ambience")) {
+        lamp.contactDebris(impactPoint, normal.set(0, type === "ballast-arc" ? -1 : 1, 0), surface);
+      }
+    }
+    combat?.hearInteraction(event, interactions);
+  });
   prepareHouseRoutes();
   rig = loadedRig;
   rig.setEnvironment(world.colliders, camera, world.nearbyWalls);
-  combat = await boot.wait(createEncounter(scene, world, audio, maps));
+  combat = await boot.wait(createEncounter(scene, world, audio, maps, interactions));
   moveOptions.units = combat.units;
   startupStage = "graphics";
   const lens = createLens(renderer, scene, camera, rig, true);
@@ -771,6 +866,11 @@ async function run() {
     }
     if (mode === "play") {
       elapsed += delta;
+      if (world.updateDoor(dt)) fireDoorContact("door-slam", .8);
+      if (captionUntil && now > captionUntil) {
+        captionHud.textContent = "";
+        captionUntil = 0;
+      }
       const duck = keys.has("KeyC");
       crouch += (Number(duck) - crouch) * (1 - Math.exp(-dt * 10));
       if (refill) {
@@ -831,27 +931,24 @@ async function run() {
         if (grounded) stepAt += dist / stride;
         if (stepAt >= 1) {
           stepAt %= 1;
-          combat.hear(player, audibleStepRange(dist / dt, crouch > 0.5));
-          audio.step(
-            crouch > 0.5 ? 0.36 : speed > 3 ? 1.22 : 0.82,
-            surface(),
-          );
+          playerFootstep(crouch > .5 ? .36 : speed > 3 ? 1.22 : .82,
+            crouch > .5 ? .45 : speed > 3 ? 1.25 : .8);
         }
       }
       for (const axis of springs) axis.advance(dt);
       kick = shoulderSpring.value;
 
-      audio.motion(dt, moved && speed > 3, player.x, player.z, player.y);
-      if (audio.setListenFocus) audio.setListenFocus(stance.focus);
-      else if (stance.focus > .005 && audio.air?.gain && audio.ctx) {
-        const breath = .09 + (1 + Math.sin(audio.breathPhase || 0)) * .26 * (audio.strain || 0);
-        audio.air.gain.setTargetAtTime(breath*(1-.89*stance.focus),audio.ctx.currentTime,.043);
-      }
       sway *= Math.exp(-dt * 9);
       tilt *= Math.exp(-dt * 9);
 
       cameraPose(dt, moved && grounded);
-      audio.listener(camera.position.x, camera.position.z, yaw, camera.position.y);
+      audio.listener(camera.position.x, camera.position.z, camera.rotation.y, camera.position.y, {
+        pitch: camera.rotation.x, roll: camera.rotation.z, floorY: player.y,
+      });
+      audio.setListenMode(listening);
+      audio.setListenFocus(stance.focus);
+      audio.motion(dt, moved && speed > 3, player.x, player.z, player.y);
+      upstairsAmbience(audio.listening);
       combat.tick(dt,elapsed,camera.position,yaw,confirmHit,hurt,player,bodyEye);
       if (mode === "play") {
         damageTint = Math.max(0, damageTint - dt * 1.7);
@@ -866,7 +963,7 @@ async function run() {
           updateMission();
           updatePlace();
           const target = actionTarget();
-          const prompt = keys.has("KeyI") && target === "door" && setCrack ? crackDoorCopy :
+          const prompt = keys.has("KeyI") && target === "door" ? crackDoorCopy :
             keys.has("KeyI") && inspectCopy[target] ? inspectCopy[target] :
             target === "close-door" ? closeDoorCopy : target === "door" && cracked ? openCrackedCopy :
               quartersPrompt(target, armor, tuning);
@@ -889,11 +986,15 @@ async function run() {
     hitHud.style.opacity = hitUntil > simTime ? "1" : "0";
     if (mode === "play") {
       world.updateShadows(simTime,false,player);
-      if (cracked) {
-        crackAngle = T.MathUtils.damp(crackAngle,-.36,12,dt);
-        setCrack(crackAngle);
-      }
       world.ruin.update(dt, elapsed, audio, camera.position);
+      const level = world.ballastLevel();
+      if (level !== ballastLevel) {
+        ballastLevel = level;
+        interactions.emitInteraction({
+          type: "ballast-hum", surface: "metal", position: world.ballast,
+          floorY: world.ballast.floorY, intensity: level,
+        });
+      }
     }
     lamp.update(mode === "play" ? camera.position : null, camera.rotation.y, camera.rotation.x-.016, lampOn, simTime);
     flash.update(dt);
