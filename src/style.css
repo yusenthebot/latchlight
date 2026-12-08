@@ -189,38 +189,62 @@ button:focus-visible {
 .camline i {
   background: #ed9e76;
 }
+.bodycam-record { display: inline-flex; align-items: center; gap: 6px; }
 .camline :is(.bodycam-stamp, .bodycam-device, .bodycam-telemetry) { display: none; }
 body[data-solo][data-bodycam-osd="0"] .camline { display: none; }
 body[data-solo] .camline {
   background: transparent;
   border: 0;
   padding: 2px 0;
-  gap: 5px 9px;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 5px 12px;
   max-width: calc(100vw - 2 * var(--pad));
-  flex-wrap: wrap;
-  justify-content: flex-end;
   color: #edf1eb;
-  font: 500 clamp(10px, 1vw, 12px)/1.3 ui-monospace, monospace;
+  font: 600 clamp(10px, 1.025vw, 13px)/1.3 ui-monospace, monospace;
+  letter-spacing: .045em;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 3px #000, 1px 0 2px #000;
 }
-body[data-solo] .camline i { background: #e16855; width: 6px; height: 6px; }
+body[data-solo] .camline #clock { display: none; }
+body[data-solo] .camline i {
+  background: #eb5747;
+  width: 6px;
+  height: 6px;
+  animation: recorder-led 2s ease-in-out infinite;
+}
+@keyframes recorder-led { 50% { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { body[data-solo] .camline i { animation: none; } }
 body[data-solo] .camline :is(.bodycam-stamp, .bodycam-device, .bodycam-telemetry) { display: inline-block; }
-.bodycam-stamp { white-space: nowrap; }
-.bodycam-device { opacity: .82; margin-left: 3px; }
-.bodycam-telemetry { opacity: .74; white-space: nowrap; }
-.bodycam-mic, .bodycam-battery::after {
+.bodycam-stamp { white-space: pre; }
+.bodycam-device { grid-column: 2; grid-row: 2; text-align: right; opacity: .78; font-size: .88em; }
+.bodycam-telemetry { grid-column: 1; grid-row: 2; opacity: .66; white-space: nowrap; }
+.bodycam-mic, .bodycam-battery {
   display: inline-block;
   width: 13px;
   height: 6px;
   margin: 0 2px;
-  border: 1px solid currentColor;
   vertical-align: 1px;
 }
-.bodycam-mic { background: linear-gradient(90deg, currentColor calc(var(--mic, .25) * 100%), transparent 0); }
+.bodycam-mic {
+  background: linear-gradient(90deg, currentColor calc(var(--mic, .25) * 100%), #e5e7df30 0);
+  mask-image: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 3px);
+  clip-path: polygon(0 74%, 29% 74%, 29% 53%, 52% 53%, 52% 32%, 75% 32%, 75% 10%, 100% 10%, 100% 100%, 0 100%);
+}
+.bodycam-battery {
+  position: relative;
+  border: 1px solid currentColor;
+  background: linear-gradient(90deg, currentColor calc(var(--charge, 1) * 100%), transparent 0) content-box;
+  padding: 1px;
+}
 .bodycam-battery::after {
   content: "";
-  background: linear-gradient(90deg, currentColor calc(var(--charge, 1) * 100%), transparent 0);
+  position: absolute;
+  right: -3px;
+  top: 1px;
+  width: 1px;
+  height: 2px;
+  background: currentColor;
 }
 .site {
   bottom: var(--pad);
@@ -353,6 +377,12 @@ body[data-solo] .camline :is(.bodycam-stamp, .bodycam-device, .bodycam-telemetry
   top: 14%;
   pointer-events: none;
 }
+body[data-solo]:not([data-bodycam-hud="1"]) :is(#action-prompt, #transition) {
+  background: transparent;
+  color: #edf1eb;
+  font: 500 clamp(12px, 1.1vw, 15px)/1.35 ui-monospace, monospace;
+  text-shadow: 0 1px 3px #000, 0 0 6px #000;
+}
 #action-prompt:has(#prompt:empty),
 #transition:empty {
   display: none;
@@ -421,6 +451,30 @@ body[data-mode="win"] #controls {
   padding: 5px 10px;
 }
 
+body[data-solo]:not([data-bodycam-hud="1"]) #hud :is(.site, #rounds, #channels, .cross, #hitmark) {
+  visibility: hidden;
+}
+.bodycam-mag {
+  position: absolute;
+  right: var(--pad);
+  bottom: var(--pad);
+  color: #e7ebdc;
+  font: 500 11px/1.3 ui-monospace, monospace;
+  letter-spacing: .085em;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.bodycam-mag[data-show] { opacity: .8; }
+.bodycam-mag::after {
+  content: "";
+  display: block;
+  height: 3px;
+  margin-top: 4px;
+  background: linear-gradient(90deg, currentColor calc(var(--mag, 1) * 100%), #e5e7df36 0);
+  mask-image: repeating-linear-gradient(90deg, #000 0 22%, transparent 22% 25%);
+}
+body[data-bodycam-hud="1"] .bodycam-mag { display: none; }
+
 .credits {
   color: #645e55;
   font-size: 13px;
@@ -443,6 +497,27 @@ body[data-mode="fail"] #hud > :not(#damage) { display: none; }
 #damage[data-swipe] {
   background: radial-gradient(ellipse 73% 81% at var(--contact-x) var(--contact-y),
     #a44236d6 0%, #8b362767 38%, transparent 83%);
+}
+.bodycam-exertion {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse 69% 78% at 50% 46%, transparent 52%, #060605b8 100%);
+}
+body[data-solo]:not([data-bodycam-hud="1"]) #damage[data-swipe] {
+  background: radial-gradient(ellipse 65% 79% at var(--contact-x) var(--contact-y),
+    #1e0b0ad9 3%, #35100d62 32%, transparent 73%);
+}
+body[data-solo]:not([data-bodycam-hud="1"]) #damage[data-swipe]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(ellipse 9px 6px at 12% 69%, #200c0a75 5%, #4e19187d 46%, transparent 100%),
+    radial-gradient(ellipse 5px 7px at 17% 73%, #210b0b83 5%, transparent 100%),
+    radial-gradient(ellipse 8px 5px at 85% 24%, #4419148c 15%, transparent 100%),
+    radial-gradient(ellipse 5px 3px at 90% 20%, #2a120b8a 10%, transparent 100%);
+  filter: blur(1.1px);
 }
 #mapbox {
   position: fixed;
@@ -684,7 +759,7 @@ html[lang="en"] #mast > span { display: none; }
 #look-value { text-align: right; font-variant-numeric: tabular-nums; }
 #look-scale { grid-column: 1 / -1; width: 100%; margin: 0 0 5px; accent-color: #854933; }
 #camera-motion { max-width: 100%; min-width: 0; font: inherit; }
-body:not([data-solo]) .bodycam-osd-option { display: none; }
+body:not([data-solo]) .solo-camera-option { display: none; }
 @media (max-width: 670px) {
   #mast > span { display: none; }
   #mast { padding: 0 10px; gap: 6px; }

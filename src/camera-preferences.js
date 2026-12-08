@@ -7,6 +7,8 @@ const storageKey = "latchlight-camera-preferences";
 let look = 1;
 let motion = "full";
 let osd = true;
+let freeAim = true;
+let hud = false;
 export let updateBodycamOsd;
 
 function sensitivity(value) {
@@ -20,11 +22,17 @@ function movement(value) {
 }
 export const lookScale = () => look;
 export const motionScale = () => motion === "stable" ? .22 : 1;
+export const freeAimEnabled = () => freeAim && motion !== "stable";
+const enabled = value => value === "1" ? true : value === "0" ? false : undefined;
 
 export function cameraUrl(url) {
   const current = new URL(location.href);
   if (current.searchParams.has("osd") || (url.origin !== current.origin && !osd))
     url.searchParams.set("osd", osd ? "1" : "0");
+  for (const [key, value, fallback] of [["freeAim", freeAim, true], ["hud", hud, false]]) {
+    if (current.searchParams.has(key) || (url.origin !== current.origin && value !== fallback))
+      url.searchParams.set(key, value ? "1" : "0");
+  }
   if (url.origin !== current.origin || current.searchParams.has("look") || current.searchParams.has("motion")) {
     url.searchParams.set("look", String(look));
     url.searchParams.set("motion", motion);
@@ -37,29 +45,38 @@ export function bindCameraPreferences() {
   const slider = document.getElementById("look-scale");
   const value = document.getElementById("look-value");
   const select = document.getElementById("camera-motion");
-  let checkbox = document.getElementById("camera-osd");
   const options = panel.querySelector?.(".camera-options");
-  if (options && !checkbox) {
-    checkbox = document.createElement("input");
+  function soloOption(id, zh, en) {
+    const existing = document.getElementById(id);
+    if (existing || !options) return existing;
+    const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
-    checkbox.id = "camera-osd";
-    checkbox.className = "bodycam-osd-option";
+    checkbox.id = id;
+    checkbox.className = "solo-camera-option";
     const label = document.createElement("label");
-    label.htmlFor = checkbox.id;
-    label.className = "bodycam-osd-option";
-    copy(label, "随身记录叠层", "Bodycam overlay");
+    label.htmlFor = id;
+    label.className = "solo-camera-option";
+    copy(label, zh, en);
     options.append(label, checkbox);
-    updateBodycamOsd = mountBodycamOsd();
+    return checkbox;
   }
+  const checkbox = soloOption("camera-osd", "随身记录叠层", "Bodycam overlay");
+  const aimCheckbox = soloOption("camera-free-aim", "自由瞄准", "Free aim");
+  const hudCheckbox = soloOption("camera-hud", "经典游戏界面", "Classic HUD");
+  updateBodycamOsd ??= mountBodycamOsd();
   const url = new URL(location.href);
   let saved;
   try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch { /* Optional storage. */ }
   const requestedLook = sensitivity(url.searchParams.get("look"));
   const requestedMotion = movement(url.searchParams.get("motion"));
-  const requestedOsd = url.searchParams.get("osd");
+  const requestedOsd = enabled(url.searchParams.get("osd"));
+  const requestedAim = enabled(url.searchParams.get("freeAim"));
+  const requestedHud = enabled(url.searchParams.get("hud"));
   look = requestedLook ?? sensitivity(saved?.look) ?? 1;
   motion = requestedMotion ?? movement(saved?.motion) ?? "full";
-  osd = requestedOsd === "0" || requestedOsd === "1" ? requestedOsd === "1" : saved?.osd !== false;
+  osd = requestedOsd ?? (saved?.osd !== false);
+  freeAim = requestedAim ?? (saved?.freeAim !== false);
+  hud = requestedHud ?? (saved?.hud === true);
 
   function render() {
     slider.value = String(look);
@@ -67,10 +84,22 @@ export function bindCameraPreferences() {
     value.value = look + "×";
     slider.setAttribute("aria-valuetext", value.value);
     if (checkbox) checkbox.checked = osd;
-    if (document.body) document.body.dataset.bodycamOsd = osd ? "1" : "0";
+    if (aimCheckbox) {
+      aimCheckbox.checked = freeAimEnabled();
+      aimCheckbox.disabled = motion === "stable";
+    }
+    if (hudCheckbox) hudCheckbox.checked = hud;
+    if (document.body) {
+      document.body.dataset.bodycamOsd = osd ? "1" : "0";
+      document.body.dataset.bodycamHud = hud ? "1" : "0";
+    }
   }
   function persist() {
-    const encoded = JSON.stringify(osd ? { look, motion } : { look, motion, osd });
+    const settings = { look, motion };
+    if (!osd) settings.osd = false;
+    if (!freeAim) settings.freeAim = false;
+    if (hud) settings.hud = true;
+    const encoded = JSON.stringify(settings);
     let stored = false;
     try {
       localStorage.setItem(storageKey, encoded);
@@ -81,20 +110,34 @@ export function bindCameraPreferences() {
       next.searchParams.delete("look");
       next.searchParams.delete("motion");
       next.searchParams.delete("osd");
+      next.searchParams.delete("freeAim");
+      next.searchParams.delete("hud");
     } else {
       next.searchParams.set("look", String(look));
       next.searchParams.set("motion", motion);
       if (!osd || next.searchParams.has("osd")) next.searchParams.set("osd", osd ? "1" : "0");
+      if (!freeAim || next.searchParams.has("freeAim")) next.searchParams.set("freeAim", freeAim ? "1" : "0");
+      if (hud || next.searchParams.has("hud")) next.searchParams.set("hud", hud ? "1" : "0");
     }
     if (next.href !== location.href) history.replaceState(history.state, "", next);
     document.dispatchEvent(new Event("latchlight-camera-change"));
   }
 
   render();
-  if (requestedLook !== undefined || requestedMotion !== undefined || requestedOsd === "0" || requestedOsd === "1")
+  if ([requestedLook, requestedMotion, requestedOsd, requestedAim, requestedHud].some(value => value !== undefined))
     persist();
   checkbox?.addEventListener("change", () => {
     osd = checkbox.checked;
+    render();
+    persist();
+  });
+  aimCheckbox?.addEventListener("change", () => {
+    freeAim = aimCheckbox.checked;
+    render();
+    persist();
+  });
+  hudCheckbox?.addEventListener("change", () => {
+    hud = hudCheckbox.checked;
     render();
     persist();
   });

@@ -99,7 +99,9 @@ try {
       };
       window.upperFrameSummary=()=>{
         const sorted=upperFrames.slice().sort((a,b)=>a.ms-b.ms);
-        return {reached:upperReached,samples:sorted.length,p95Ms:sorted[Math.ceil(sorted.length*.95)-1]?.ms,
+        const total=sorted.reduce((ms,frame)=>ms+frame.ms,0);
+        return {reached:upperReached,samples:sorted.length,meanFps:total?1000*sorted.length/total:null,
+          p95Ms:sorted[Math.ceil(sorted.length*.95)-1]?.ms,
           worst:sorted.at(-1)};
       };
       const samples=[];
@@ -159,32 +161,43 @@ try {
       };
       window.takeEvents=takeEvents;
       window.readHouse=()=>({mode,reports,flashes,kicks,contacts,bodyHits,bodyBreaks,headKills,contactsFromLunges,peakFragments,peakMissingFaces,peakDroplets,peakStains,samples:samples.slice(),reactions:[...reactions],automatic:trigger.automatic,rounds,refill,x:player.x,z:player.z,y:player.y,height,armor,doorOpen,hits,shots,eliminated,tuning,grounded,slot,prompt:actionTarget(),loaded:audio.samples.size,soundRunning:audio.ctx?.state==="running",backend:$("#backend").textContent,stage:combat?.units.filter(u=>!u.sleeping).length});
-      window.trackActors=()=>{for(const u of combat.units){
-        const art=u.damageArt;
-        if(trackedArts.has(art))continue;
-        trackedArts.add(art);
-        const strike=art.strike.bind(art);
-        art.strike=(v,event,...args)=>{
-          const begin=performance.now();
-          strike(v,event,...args);
-          const stats=art.stats;
-          peakMissingFaces=Math.max(peakMissingFaces,stats.removedFaces);
-          peakFragments=Math.max(peakFragments,stats.debris);
-          if(event.dead)headKills++;else bodyHits++;
-          if(!event.dead && event.ruptured){
-            bodyBreaks++;
-            woundedResident??=u.i;
-          }
-          take(event.dead?"head-break":"wound",{id:u.i,region:event.region,stage:event.stage,alive:u.hp>0,
-            removed:stats.removedFaces,visibleFragments:stats.debris,artMs:Math.round(performance.now()-begin)});
+      window.trackActors=()=>{
+        const launch=combat.launch.bind(combat);
+        combat.launch=(origin,direction,...args)=>{
+          if(!origin.equals(worldMuzzle) || direction.dot(shotDirection)<.999999)
+            throw Error("Ballistics diverged from the displayed muzzle");
+          launch(origin,direction,...args);
         };
-      }};
+        for(const u of combat.units){
+          const art=u.damageArt;
+          if(trackedArts.has(art))continue;
+          trackedArts.add(art);
+          const strike=art.strike.bind(art);
+          art.strike=(v,event,...args)=>{
+            const begin=performance.now();
+            strike(v,event,...args);
+            const stats=art.stats;
+            peakMissingFaces=Math.max(peakMissingFaces,stats.removedFaces);
+            peakFragments=Math.max(peakFragments,stats.debris);
+            if(event.dead)headKills++;else bodyHits++;
+            if(!event.dead && event.ruptured){
+              bodyBreaks++;
+              woundedResident??=u.i;
+            }
+            take(event.dead?"head-break":"wound",{id:u.i,region:event.region,stage:event.stage,alive:u.hp>0,
+              removed:stats.removedFaces,visibleFragments:stats.debris,artMs:Math.round(performance.now()-begin)});
+          };
+        }
+      };
       const { houseNext, houseArea }=await import("./solo-layout.js");
       window.DOOR_POINT=DOOR;window.RADIO_POINT=RADIO;
       window.showDefeatForLanguageCheck=()=>hurt(armor,0);
       // The driver steers and presses normal movement/trigger keys. No teleport or damage override.
       const cameraCast=new T.Raycaster(), toActor=new T.Vector3();
+      const driveMuzzle=new T.Vector3(), driveBore=new T.Vector3(), requestedBore=new T.Vector3();
       const difference=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
+      const azimuth=v=>Math.atan2(-v.x,-v.z);
+      const elevation=v=>Math.atan2(v.y,Math.hypot(v.x,v.z));
       const turn=(angle,dt,rate)=>yaw+=T.MathUtils.clamp(difference(yaw,angle),-dt*rate,dt*rate);
       let fingerDown=false, nextPull=0, holdTo=0, stairStart=-1, stairDone=false;
       let woundedResident, waitForLungeUntil=0, baitId, baitExpires=0;
@@ -192,6 +205,18 @@ try {
       function finger(down) {
         if(down===fingerDown)return;
         fingerDown=down; keyEvent(down?"keydown":"keyup","KeyF");
+      }
+      function raiseSights(on) {
+        if(aim===on)return;
+        canvas.dispatchEvent(new MouseEvent(on?"mousedown":"mouseup",{button:2,bubbles:true}));
+      }
+      function clearFrom(origin, target) {
+        toActor.subVectors(target,origin);
+        const range=toActor.length();
+        cameraCast.set(origin,toActor.normalize());
+        cameraCast.near=.025;
+        cameraCast.far=range-.045;
+        return cameraCast.far>cameraCast.near && !cameraCast.intersectObjects(world.solidSurfaces(cameraCast),false).length;
       }
       function setAuto(on) {
         if(trigger.automatic===on)return;
@@ -234,7 +259,7 @@ try {
             const range=toActor.length();
             // At the receiver, turn toward approaching footsteps behind the player.
             // Solid walls still prevent the driver from acquiring or firing at a hidden resident.
-            const closeFootsteps=guarding && range<4.2 && Math.abs(u.root.position.y-player.y)<.65;
+            const closeFootsteps=(range<1.85 || u.i===threatId || guarding && range<4.2) && Math.abs(u.root.position.y-player.y)<.65;
             if(range>5.6 || (!closeFootsteps && Math.abs(difference(yaw,Math.atan2(-toActor.x,-toActor.z)))>1.16))return false;
             cameraCast.set(camera.position,toActor.normalize());
             cameraCast.near=.06;cameraCast.far=Math.max(.08,range-.09);
@@ -245,40 +270,51 @@ try {
             window.receiverClear=quietAtDesk>.8;
           }
           if(threat?.i!==threatId){threatId=threat?.i;reaction=0;holdTo=0;}
-          let wantsFire=false;
+          let wantsFire=false, keepDistance=false, canAim=false, trapped=false;
+          raiseSights(!!threat && !refill);
           if(threat) {
             reaction+=dt;
             if(reaction>.18){
-              const knee=threat.avatar.volumes.find(v=>v.part==="leg" && v.end?.name.endsWith("Foot"));
+              const leg=threat.avatar.volumes.find(v=>v.part==="leg" && v.end?.name.endsWith("Leg"));
               // Another actor may cross the doorway first. Follow visible
               // contact until a living resident actually sustains the rupture.
               const first=woundedResident===undefined || threat.i===woundedResident;
-              const showLeg=first && !threat.injuries.limp && !!knee;
+              const range=Math.hypot(threat.root.position.x-player.x, threat.root.position.z-player.z);
+              keepDistance=range<1.15;
               const showBody=first && threat.injuries.zones.torso<3;
               const head=threat.avatar.volumes.find(v=>v.part==="head");
-              const point=(showLeg?knee:showBody?threat.avatar.volumes[2]:head).pos;
-              const p=point.clone();
+              rig.projectShot(camera,driveMuzzle,driveBore);
+              const showLeg=!reactions.has("kneel") && !threat.injuries.limp && !!leg && range>.95 && clearFrom(driveMuzzle,leg.pos);
+              const p=(showLeg?leg:showBody?threat.avatar.volumes[2]:head).pos.clone();
               if(!showLeg && !showBody)p.y+=.055;
-              const vx=p.x-player.x, vz=p.z-player.z;
-              look=Math.atan2(-vx,-vz);
-              tiltTarget=Math.atan2(p.y-camera.position.y,Math.hypot(vx,vz));
+              // Aim off the rendered bore, accounting for recoil and the sight
+              // offset at close range. The center of the frame is the recorder.
+              requestedBore.subVectors(p,driveMuzzle).normalize();
+              const horizontal=difference(azimuth(driveBore),azimuth(requestedBore));
+              const vertical=elevation(requestedBore)-elevation(driveBore);
+              const bearing=Math.atan2(player.x-p.x,player.z-p.z);
+              const cantReach=requestedBore.dot(driveBore)<.35;
+              look=cantReach ? bearing : yaw+T.MathUtils.clamp(horizontal,-.45,.45);
+              tiltTarget=T.MathUtils.clamp(pitch+vertical,-1.30,1.30);
+              canAim=clearFrom(driveMuzzle,p) && !cantReach;
+              trapped=keepDistance && cantReach;
               if(!rounds&&!refill){finger(false);keyEvent("keydown","KeyR");keyEvent("keyup","KeyR");}
               if(first && !showBody && !waitForLungeUntil)waitForLungeUntil=elapsed+3.7;
               if(!first && doorOpen && !contactsFromLunges && baitId===undefined){
                 baitId=threat.i;baitExpires=elapsed+2.8;
               }
-              const wait=!contactsFromLunges && ((first && !showBody && elapsed<waitForLungeUntil) ||
+              const wait=${Boolean(film)} && !contactsFromLunges && ((first && !showBody && elapsed<waitForLungeUntil) ||
                 (threat.i===baitId && elapsed<baitExpires));
-              if(reaction>.26 && Math.abs(difference(yaw,look))<.076 &&
-                Math.abs(pitch-tiltTarget)<.075 && elapsed>=nextPull && !refill && !wait) {
-                setAuto(!first && doorOpen && (!stairDone || hits>4));
+              if(canAim && reaction>.21 && Math.abs(horizontal)<.078 && Math.abs(vertical)<.074 &&
+                elapsed>=nextPull && !refill && !wait) {
+                setAuto(doorOpen && (!first || range<1.4) && (!stairDone || hits>4));
                 wantsFire=true;
                 holdTo=trigger.automatic?elapsed+.29:0;
-                nextPull=elapsed+(showLeg?.78:trigger.automatic?.56:.43);
+                nextPull=elapsed+(showLeg?.77:trigger.automatic?.43:.34);
               }
             }
           }
-          turn(look,dt,threat?4.8:3.8);
+          turn(look,dt,threat?7:3.8);
           pitch+=T.MathUtils.clamp(tiltTarget-pitch,-3.8*dt,3.8*dt);
           let listen=false;
           if(!stairDone && houseArea(player)==="东侧楼梯" && player.y>=.5 && player.y<=2.25) {
@@ -292,7 +328,23 @@ try {
             if(at>=1.64){stairDone=true;nextPull=elapsed+.2;}
           }
           finger(listen?wantsFire:wantsFire || elapsed<holdTo);
-          if(walking && !listen && (!threat || reaction<.18 || refill)) {
+          if(keepDistance && !listen && Math.abs(difference(yaw,look))<.55) {
+            keys.add("KeyS");
+            if(trapped && grounded && !stance.dodge && stance.stamina>=.39) {
+              const left={...player}, right={...player};
+              const x=.69*Math.cos(yaw), z=-.69*Math.sin(yaw);
+              moveHouse(left,-x,-z,moveOptions);
+              moveHouse(right,x,z,moveOptions);
+              const p=threat.root.position;
+              const separation=point=>Math.hypot(point.x-p.x,point.z-p.z);
+              const safest=separation(left)>separation(right)?left:right;
+              if(separation(safest)>separation(player)+.12){
+                if(safest===left)keys.add("KeyA");
+                keyEvent("keydown","KeyZ");keyEvent("keyup","KeyZ");
+              }
+            }
+          }
+          if(walking && !listen && !keepDistance && (!canAim || reaction<.18 || refill)) {
             const diff=difference(yaw,route);
             if(Math.abs(diff)<.86) keys.add("KeyW");
             if(Math.sin(diff)>.53)keys.add("KeyA");
@@ -300,7 +352,7 @@ try {
           }
         };
       };
-      window.stopDriver=()=>{window.drive=null;finger(false);holdTo=0;keys.clear();};
+      window.stopDriver=()=>{window.drive=null;finger(false);raiseSights(false);holdTo=0;keys.clear();};
     `+(film?captureAudio:"")});
   });
   await page.goto(url+"/?solo=1&quality="+(profile?1:0)+"&lang="+language+(process.env.LATCHLIGHT_HOUSE_COMPAT?"&compat=1&webgl=1":""));
@@ -322,6 +374,10 @@ try {
     }
   }
   const read=()=>page.evaluate(()=>readHouse());
+  const hudCards=page.locator("#rounds, .site, #channels, .cross, #hitmark");
+  const hudVisibility=()=>hudCards.evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).visibility));
+  assert.deepEqual(await hudVisibility(),Array(5).fill("hidden"));
+  assert.ok(await page.locator(".bodycam-stamp").isVisible());
   console.log("entry",await read());
   const stopFilm=film?await recordQuarters(page):null;
   if(profile){
@@ -369,7 +425,7 @@ try {
         await page.evaluate(()=>stopDriver());
         return;
       }
-      assert.equal(s.mode,"play");
+      assert.equal(s.mode,"play",JSON.stringify(s));
     }
     throw Error("Route stalled "+JSON.stringify(await read()));
   }
@@ -456,14 +512,22 @@ try {
   await page.evaluate(()=>checkCrackedWindow());
   assert.equal((await read()).shots,0);
   assert.equal((await read()).automatic,false);
+  assert.equal(await page.locator(".bodycam-mag").getAttribute("data-show"),null);
+  await page.keyboard.press("KeyR");
+  assert.equal(await page.locator(".bodycam-mag").getAttribute("data-show"),"");
+  assert.equal((await read()).rounds,24);
   await page.keyboard.press("KeyP");
   await page.waitForFunction(()=>readHouse().mode==="pause");
+  await page.locator("#camera-preferences summary").click();
+  await page.locator("#camera-hud").check();
+  assert.equal(await page.locator("body").getAttribute("data-bodycam-hud"),"1");
   await page.selectOption("#language",opposite);
   assert.ok(opposite==="en" ? !/\p{Script=Han}/u.test(await page.locator("#description").innerText()) :
     /\p{Script=Han}/u.test(await page.locator("#description").innerText()));
   await page.selectOption("#language",language);
   await page.locator("#start").click();
   await page.waitForFunction(()=>readHouse().mode==="play");
+  assert.deepEqual(await hudVisibility(),Array(5).fill("visible"));
   if(process.env.LATCHLIGHT_HOUSE_COMPAT)await page.mouse.move(360,260);
   await page.mouse.down();await page.keyboard.down("KeyF");await delay(420);
   assert.equal((await read()).shots,1,"one pull while both controls are held");
@@ -508,6 +572,7 @@ try {
   }
   assert.deepEqual(await page.evaluate(()=>window.gpuValidationErrors),[]);
   assert.deepEqual(errors,[]);
+  console.log("Replay, classic HUD toggle, trigger handling, and error checks passed.");
 } finally {
   if(browser)await browser.close();
   if(host.exitCode===null)host.kill();

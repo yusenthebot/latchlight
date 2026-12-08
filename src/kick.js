@@ -30,9 +30,9 @@ export function spring(frequency, decay) {
 // Called once by the accepted local shot, before scene queries or visual effects.
 export function kickShot(shoulder, chest, roll, slot, aim, quarters = false) {
   const force = (aim ? 0.82 : 1) * (slot ? 1 : 0.88);
-  shoulder.impulse((quarters ? 66 : 46) * force);
-  chest.impulse((quarters ? 34 : 27) * force);
-  roll.impulse((Math.random() - 0.55) * (quarters ? 23 : 17) * force);
+  shoulder.impulse((quarters ? 57 : 46) * force);
+  chest.impulse((quarters ? 24 : 27) * force);
+  roll.impulse((Math.random() - 0.55) * (quarters ? 16 : 17) * force);
 }
 
 export function presentShot(audio, rig, shoulder, chest, roll, slot, aim, source) {
