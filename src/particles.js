@@ -2,11 +2,11 @@ import * as T from "three/webgpu";
 import { shoulderBeamLevel, shoulderOptics } from "./shoulder-beam.js";
 
 export function createBeamMotes(scene) {
-  const count = 48;
+  const count = 64;
   const geometry = new T.IcosahedronGeometry(1, 0);
   const material = new T.MeshBasicMaterial({
     transparent: true, blending: T.AdditiveBlending, depthWrite: false,
-    opacity: .23, toneMapped: false,
+    opacity: .34, toneMapped: false,
   });
   const mesh = new T.InstancedMesh(geometry, material, count);
   mesh.name = "Illuminated airborne dust";
@@ -17,7 +17,8 @@ export function createBeamMotes(scene) {
   const points = Array.from({ length: count }, () => ({
     position: new T.Vector3(Infinity, 0, 0),
     phase: Math.random() * 6.28,
-    size: .002 + Math.random() ** 3 * .011,
+    size: .0014 + Math.random() ** 4 * .008,
+    scatter: .53 + Math.random() * .47,
   }));
   const transform = new T.Object3D(), tint = new T.Color(), delta = new T.Vector3();
   const right = new T.Vector3(), up = new T.Vector3(), vertical = new T.Vector3(0, 1, 0);
@@ -36,13 +37,13 @@ export function createBeamMotes(scene) {
       let visible = 0;
       for (const mote of points) {
         const point = mote.position;
-        point.x += Math.sin(now + mote.phase) * dt * .07;
-        point.y += Math.cos(now * .83 + mote.phase) * dt * .047 - dt * .028;
-        point.z += Math.cos(now + mote.phase) * dt * .06;
+        point.x += Math.sin(now * .72 + mote.phase) * dt * .082;
+        point.y += Math.cos(now * .83 + mote.phase) * dt * .042 - dt * .018;
+        point.z += Math.cos(now * .59 + mote.phase) * dt * .075;
         delta.subVectors(point, origin);
         let along = delta.dot(axis), range = delta.length();
         if (!Number.isFinite(range) || range > 10 || along < -1.6 || along > far || along < range * .75) {
-          along = .55 + Math.random() * (far - .55);
+          along = .55 + Math.random() ** 1.32 * (far - .55);
           const coneRadius = Math.tan(shoulderOptics.cutoff) * along * Math.sqrt(Math.random());
           const angle = Math.random() * Math.PI * 2;
           point.copy(origin).addScaledVector(axis, along)
@@ -50,7 +51,7 @@ export function createBeamMotes(scene) {
             .addScaledVector(up, coneRadius * Math.sin(angle));
           range = point.distanceTo(origin);
         }
-        const light = shoulderBeamLevel(along / range) / (1 + .15 * range * range);
+        const light = mote.scatter * shoulderBeamLevel(along / range) / (1 + .14 * range * range);
         const edge = T.MathUtils.smoothstep(along, .55, 1.1) *
           (1 - T.MathUtils.smoothstep(along, far - .35, far));
         if (light * edge < .004) continue;
@@ -58,7 +59,7 @@ export function createBeamMotes(scene) {
         transform.scale.setScalar(mote.size);
         transform.updateMatrix();
         mesh.setMatrixAt(visible, transform.matrix);
-        mesh.setColorAt(visible++, tint.setRGB(.80, .90, 1).multiplyScalar(light * edge));
+        mesh.setColorAt(visible++, tint.setRGB(.88, .94, 1).multiplyScalar(light * edge));
       }
       mesh.count = visible;
       mesh.visible = visible > 0;

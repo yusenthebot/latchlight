@@ -19,7 +19,11 @@ export function focusQuartersShadows(scene, bounds) {
     if (light.userData.quartersCone) {
       const resolution = light.userData.quartersReturn ? 1024 : 768;
       light.shadow.mapSize.setScalar(resolution);
-      light.shadow.normalBias = .0045;
+      // Keep the shadow attached to nosings and thin metal uprights at
+      // grazing angles. The static receiver layers and refresh schedule
+      // are left to the level's existing shadow updater.
+      light.shadow.normalBias = .0032;
+      light.shadow.bias = -.00020;
       light.shadow.needsUpdate = true;
     } else if (light.isDirectionalLight) {
       const shadow = light.shadow;
@@ -116,7 +120,7 @@ function visible(a,x,y,z,doorAngle) {
 
 export function quartersLight(p, yaw, pitch, fixtures, doorAngle, apertures = windows) {
   if (typeof doorAngle === "boolean") doorAngle = doorAngle ? FIRE_DOOR_ANGLES.open : 0;
-  let sky = .073, skyPeak = 0, skyX = -1, skyY = .5, skyZ = 0, lamp = 0;
+  let sky = .061, skyPeak = 0, skyX = -1, skyY = .5, skyZ = 0, lamp = 0;
   let dx = 0, dy = 0, dz = 0, color = 0xffd5ab, peak = 0, meter = 0;
   const fx = -Math.sin(yaw)*Math.cos(pitch), fy = Math.sin(pitch), fz = -Math.cos(yaw)*Math.cos(pitch);
   for (const w of apertures) {

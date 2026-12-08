@@ -30,6 +30,13 @@ export function adaptBodycamGain(current, target, dt) {
   return current + (target - current) * -Math.expm1(-rate * Math.max(0, dt));
 }
 
+// Automatic exposure maps to the gain-dependent sensor noise floor.
+// A muzzle flash uses the separate shot-exposure gate and never changes ISO.
+export function sensorIsoForGain(gain) {
+  const headroom = clamp((gain - .43) / (1.85 - .43), 0, 1);
+  return 100 * 2 ** (6 * headroom);
+}
+
 export function createExposureMeter(renderer, worldTexture) {
   const { dot, screenUV, texture, vec3, vec4 } = TSL;
   const target = new RenderTarget(width, height, { depthBuffer: false });
