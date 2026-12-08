@@ -1,5 +1,16 @@
 // The animation consumes displacement after collision, so a shoulder caught on
 // a doorway cannot play the same step as a resident crossing it at full pace.
+export function advanceStrideLoad(body, dt, stepping, id) {
+  if (!stepping) body.gatherAge = Math.hypot(body.x, body.z) > .23 ? .3 : 0;
+  else body.gatherAge = Math.min(.3, (body.gatherAge ?? 0) + dt);
+  const age = body.gatherAge;
+  const delay = .105 + (id % 3) * .027;
+  const release = Math.max(0, Math.min(1, (age - delay * .56) / .135));
+  body.gatherPace = release * release * (3 - 2 * release);
+  const load = stepping ? Math.sin(Math.PI * Math.min(1, age / (delay + .12))) : 0;
+  return load * (id % 2 ? -1 : 1);
+}
+
 export function moveResidentBody(body, point, wishX, wishZ, dt, mode, move) {
   if (dt <= 0) return 0;
   const response = mode === "fall" ? 16 : mode === "hit" ? 7.2 : mode === "plant" ? 17 : 12;

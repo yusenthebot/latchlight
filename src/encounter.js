@@ -1,12 +1,12 @@
 import { houseActorGround } from "./solo-actor-ground.js";
 import { advanceHouseStage, crowdLoad, fireDoorAmbush, houseAmbush, houseHears, houseRestPose, houseShoulder, rushPose } from "./solo-alert.js";
-import { advanceCrowdGait } from "./infected-state.js";
+import { advanceCrowdGait, advanceThresholdPeek } from "./infected-state.js";
 import { goggleView } from "./goggle-view.js";
 import { advanceDoorwayBrake, doorwayPace } from "./doorway-crowd.js";
 import { chaseHeading, inSwipeLane, lookAlong, withinSightArc, strikeBearing, turnIntoSwipe } from "./infected-swing.js";
 import * as T from "three/webgpu";
 import { loadInfected, makeInfected } from "./infected.js";
-import { SPAWNS, RISE, houseFloor, houseNext, moveHouse } from "./solo-layout.js";
+import { DOOR, SPAWNS, RISE, houseFloor, houseNext, moveHouse } from "./solo-layout.js";
 import { createImpactMarks } from "./impact-marks.js";
 import { infectedShadeMaterial } from "./infected-shadow.js";
 import { createParticles } from "./particles.js";
@@ -15,7 +15,7 @@ import { createSoloWoundFx } from "./solo-wound-fx.js";
 import { createResidentInjuries, woundResident } from "./resident-injuries.js";
 import { createResidentRegionLookup, createResidentTrace } from "./resident-shot-surface.js";
 import { createResidentDamageArt } from "./resident-damage-art.js";
-import { advanceResidentRecovery, interruptResidentBody, moveResidentBody, reachPace, startResidentRecovery } from "./resident-motion.js";
+import { advanceResidentRecovery, advanceStrideLoad, interruptResidentBody, moveResidentBody, reachPace, startResidentRecovery } from "./resident-motion.js";
 import { advanceResidentLunge, handContact, interruptResidentLunge, lungePose, lungeReach,
   resolveResidentLunge, startResidentLunge, trimLungeAtPlayer } from "./resident-lunge.js";
 const up = new T.Vector3(0, 1, 0),
@@ -30,12 +30,14 @@ export async function createEncounter(scene, world, audio, maps) {
   const shotMat = new T.MeshBasicMaterial({
     color: new T.Color(3.2, 1.6, 0.54),
   });
-  const stepSound = (point, take, weight) => audio.distantStep(point, take, weight, point.y);
+  const sole = new T.Vector3();
+  const roomEye = new T.Vector3();
+  const duckGaze = new T.Vector3(), projectileEnd = new T.Vector3();
   const playerGround = new T.Vector3();
   const playerSpace = {hp:1,root:{position:playerGround}};
-  let stage = 0, doorOpen = false;
+  let stage = 0, doorOpen = false, doorCracked = false;
   const units = SPAWNS.map((spec, i) => {
-    const avatar = makeInfected(models[i % models.length], i, null, false, null, false, houseActorGround, true, spec.ambush === "door"),
+    const avatar = makeInfected(models[spec.ambush === "door" ? 0 : i % models.length], i, null, false, null, false, houseActorGround, true, spec.ambush === "door"),
       root = avatar.root;
     const skin = [];
     root.traverse(node => { if (node.isSkinnedMesh) skin.push(node); });
@@ -53,13 +55,35 @@ export async function createEncounter(scene, world, audio, maps) {
       inhale: (pitch, delay) => audio.infected(root.position, "breath", pitch, delay),
       shadow,
       target: new T.Vector3(),
+      gazePoint: new T.Vector3(),
+      threshold: {age:0,used:false,holding:false},
+      attackPose: {},
+      pose: {},
       motion: {x:0,z:0},
+      step(point, take, weight, kind) {
+        if (point.distanceToSquared(roomEye) >= 121) return;
+        const floor = houseActorGround.surfaceAt(point.x, point.z, root.position.y);
+        sole.copy(point).setY(floor);
+        if (audio.playing && audio.enabled) audio.distantStep(sole, take, weight, floor);
+        if (kind === "catch" || kind === "strike" || weight > .76) fx.floorDust(sole);
+      },
       hands: ["left","right"].map(side=>({
         bone:avatar.volumes.findLast(v=>v.part==="arm" && v.side===side).end,
         prior:new T.Vector3(),
       })),
     };
   });
+  for (const u of units) {
+    const neighbors = units.filter(peer => peer !== u);
+    u.moveOptions = {doorOpen:false,units:neighbors};
+    u.move = (_point,dx,dz) => {
+      const sameFloor = Math.abs(playerGround.y-u.root.position.y) < .73;
+      neighbors.length = units.length - 1 + Number(sameFloor);
+      if (sameFloor) neighbors[units.length - 1] = playerSpace;
+      u.moveOptions.doorOpen = doorOpen;
+      moveHouse(u.root.position,dx,dz,u.moveOptions);
+    };
+  }
   function clear(list) {
     for (const item of list) {
       scene.remove(item.mesh);
@@ -68,7 +92,7 @@ export async function createEncounter(scene, world, audio, maps) {
   }
   function reset() {
     audio.clearVoices();
-    doorOpen = false;
+    doorOpen = doorCracked = false;
     stage = 0;
     clear(shots);
     marks.reset();
@@ -107,11 +131,14 @@ export async function createEncounter(scene, world, audio, maps) {
         wind: 0,
         lunge: null,
         pressureGrace: 0,
+        swipeMissed: false,
         swipeResolved: false,
         cool: 0,
         stun: 0,
       });
-      u.motion.x = u.motion.z = 0;
+      u.motion.x = u.motion.z = u.motion.gatherAge = 0;
+      u.threshold.age = 0;
+      u.threshold.holding = u.threshold.used = false;
       u.root.position.set(u.spec.x, u.spec.y, u.spec.z);
       u.root.rotation.set(0, u.spec.yaw ?? 0.72 * u.i, 0);
       u.target.copy(u.root.position);
@@ -151,15 +178,27 @@ export async function createEncounter(scene, world, audio, maps) {
   }
   function openDoor(point) {
     doorOpen = true;
+    doorCracked = false;
     playerGround.set(point.x, point.y ?? 0, point.z);
     release(1, playerGround);
+    hear(point, 7.5, false, true);
   }
+  function closeDoor(point) {
+    doorOpen = doorCracked = false;
+    for (const u of units) u.sight = 0;
+    hear(point, 6.2, false, true);
+  }
+  function crackDoor(point) {
+    doorCracked = true;
+    hear(point,6.8,false,true);
+  }
+  const released = u => u.spec.stage <= stage || (doorCracked && u.spec.ambush === "door");
   const ear = new T.Vector3(), toSound = new T.Vector3(), soundGround = new T.Vector3();
-  function hear(source, radius, shot = false) {
+  function hear(source, radius, shot = false, latch = false) {
     if (!radius) return;
     soundGround.set(source.x, shot ? playerGround.y : source.y ?? playerGround.y, source.z);
     for (const u of units) {
-      if (!u.hp || u.visible || u.wind > 0 || u.spec.stage > stage || (!shot && u.noticeAge < .72)) continue;
+      if (!u.hp || (u.visible && !latch) || u.lunge || !released(u) || (!shot && !latch && u.noticeAge < .48)) continue;
       const p = u.root.position;
       ear.set(p.x, p.y + 1.3, p.z);
       toSound.set(source.x, soundGround.y + 1.4, source.z).sub(ear);
@@ -167,18 +206,19 @@ export async function createEncounter(scene, world, audio, maps) {
       if (range > radius) continue;
       const blocked = range > .1 && !!wallHit(ear, toSound.normalize(), range - .09);
       if (!houseHears(p, soundGround, radius, blocked)) continue;
+      const alert = u.alert;
       wake(u, soundGround);
-      u.alert = Math.max(u.alert, shot ? 8 : 4);
+      u.noticeAge = 0;
+      u.noticeSide = Math.sign(lookAlong(u.root.rotation.y, source.x - p.x, source.z - p.z));
+      u.alert = Math.max(alert, shot ? 8 : latch ? 5.5 : 3.8);
     }
   }
   const clearNeighbor = (a, b) => houseNext(a, b, doorOpen) === b;
   function moveResident(u, dx, dz) {
-    const neighbors = units.filter(peer => peer !== u);
-    if (Math.abs(playerGround.y-u.root.position.y) < .73) neighbors.push(playerSpace);
-    moveHouse(u.root.position, dx, dz, {doorOpen, units:neighbors});
+    u.move(u.root.position,dx,dz);
   }
   function carryResident(u, x, z, dt, mode) {
-    return moveResidentBody(u.motion,u.root.position,x,z,dt,mode,(_point,dx,dz)=>moveResident(u,dx,dz));
+    return moveResidentBody(u.motion,u.root.position,x,z,dt,mode,u.move);
   }
   function launch(origin, direction, speed, muzzle = origin) {
     hear(origin, 20, true);
@@ -238,7 +278,8 @@ export async function createEncounter(scene, world, audio, maps) {
   function prepareImpactFrames(eye) {
     const incoming=new T.Vector3(0,0,-1);
     for(const [i,part] of ["torso","head"].entries()){
-      const u=units[i];
+      const u=units[i] ?? units[0];
+      if (!u) break;
       u.root.position.set(eye.x+(i-.5)*.66,0,eye.z-2.1);
       u.root.rotation.set(0,0,0);
       u.avatar.reset();
@@ -294,10 +335,9 @@ export async function createEncounter(scene, world, audio, maps) {
     let landed=false;
     for (const hand of u.hands) {
       hand.bone.getWorldPosition(wrist);
-      const contact = open && !landed && handContact(hand.prior,wrist,chestTarget);
+      const contact = open && !landed && handContact(hand.prior,wrist,chestTarget,.31,contactPoint);
       hand.prior.copy(wrist);
       if (!contact) continue;
-      contactPoint.copy(contact);
       armStart.set(p.x,p.y+1.04,p.z);
       landed = !between(armStart,contactPoint) && !between(contactPoint,chestTarget);
     }
@@ -315,10 +355,12 @@ export async function createEncounter(scene, world, audio, maps) {
     if (move>0) moveResident(u,sin*move,cos*move);
     u.motion.x=(p.x-x)/Math.max(dt,.001);
     u.motion.z=(p.z-z)/Math.max(dt,.001);
-    return {speed:Math.hypot(u.motion.x,u.motion.z),room};
+    u.attackPose.forward = room;
+    return Math.hypot(u.motion.x,u.motion.z);
   }
-  function tick(dt, time, eye, yaw, onHit, onDamage, ground) {
+  function tick(dt, time, eye, yaw, onHit, onDamage, ground, bodyEye = eye) {
     pendingLunges.length=0;
+    roomEye.copy(eye);
     playerGround.set(ground?.x ?? eye.x, ground?.y ?? houseFloor(eye.x, eye.z, eye.y - 1.4), ground?.z ?? eye.z);
     release(advanceHouseStage(stage, doorOpen, playerGround, RISE), playerGround);
     for (const u of units) {
@@ -335,7 +377,7 @@ export async function createEncounter(scene, world, audio, maps) {
           u.recovery = advanceResidentRecovery(u.recovery,dt,recoverySpace(u));
           u.avatar.update(dt,{down:false,speed:u.speed,poseTime:time,fallingStep:true,wounded:true,
             residentRecovery:u.recovery},
-            p.distanceToSquared(eye) < 81 && audio.playing && audio.enabled ? stepSound : undefined);
+            u.step);
           continue;
         }
         u.fallAge += dt;
@@ -363,7 +405,7 @@ export async function createEncounter(scene, world, audio, maps) {
         view.set(p.x, p.y + 1.2, p.z);
         delta.subVectors(eye, view);
         const range = delta.length();
-        u.visible = u.spec.stage <= stage &&
+        u.visible = released(u) &&
           range < (u.sleeping ? 4.7 : 16.5) && withinSightArc(u.root.rotation.y, delta.x, delta.z, distance) && !wallHit(view, delta.normalize(), range - 0.12);
         if (u.visible) {
           if (u.sleeping) wake(u, playerGround);
@@ -389,25 +431,32 @@ export async function createEncounter(scene, world, audio, maps) {
       if (cue && priorStir < cue.stepAt && u.stir >= cue.stepAt && !u.stun)
         audio.houseRush?.(p, cue.side, u.spec.ambush);
       const rush = cue && u.stir < 1.8 ? rushPose(cue, u.stir, distance, u.visible) : null;
-      const atFireDoor = u.spec.ambush==="door" && !u.spentDoorStrike && u.stir<2.08;
-      const readyToLunge = cue ? u.stir > .57 && u.exposedAge >= .20 : u.stir > .68;
+      const jamb = DOOR.x - DOOR.w / 2;
+      const inDoorCover = (doorOpen || doorCracked) && u.spec.ambush === "door" && !u.spentDoorStrike &&
+        p.x > jamb-.14 && p.x < jamb+.53 && Math.abs(p.z-DOOR.z) < .78;
+      const atStairCorner = u.spec.ambush === "stair" && Math.abs(p.y-cue.corner.y) < .25 &&
+        Math.hypot(p.x-cue.corner.x,p.z-cue.corner.z) < .47;
+      const holdingPeek = advanceThresholdPeek(u.threshold, dt,
+        active && (inDoorCover || atStairCorner) && !recovering && !u.stun && !u.lunge, u.visible);
+      const atFireDoor = u.spec.ambush==="door" && !u.spentDoorStrike && (u.stir<2.08 || (inDoorCover && holdingPeek));
+      const readyToLunge = !holdingPeek && (cue ? u.stir > .57 && u.exposedAge >= .20 : u.stir > .68);
       let preparing = active && readyToLunge && !u.lunge && !recovering && !u.stun && u.visible &&
         u.cool<.22 && distance < lungeReach(injuries) && Math.abs(playerGround.y-p.y) < .48;
       if (preparing) {
         view.set(p.x,p.y+.75,p.z);
-        chestTarget.set(eye.x,playerGround.y+.85,eye.z);
+        chestTarget.set(bodyEye.x,playerGround.y+.85,bodyEye.z);
         preparing = !between(view,chestTarget);
       }
       let turningToSwipe = false;
       if (preparing) {
-        const facing = Math.atan2(eye.x - p.x, eye.z - p.z);
+        const facing = Math.atan2(bodyEye.x - p.x, bodyEye.z - p.z);
         u.root.rotation.y = turnIntoSwipe(u.root.rotation.y, facing, dt);
         turningToSwipe = u.root.rotation.y !== facing;
         if (!u.cool && u.speed < 1.38 && !turningToSwipe) {
           u.lunge=startResidentLunge(facing,injuries,atFireDoor);
           if (atFireDoor) {
             u.spentDoorStrike=true;
-            u.lunge.strikeTarget=new T.Vector3().copy(eye);
+            u.lunge.strikeTarget=u.gazePoint.copy(bodyEye);
           }
           u.swipeMissed = false;
           u.swipeResolved = false;
@@ -418,7 +467,7 @@ export async function createEncounter(scene, world, audio, maps) {
       const attack = !!u.lunge;
       let wishX=0, wishZ=0, pathPace=0, pursuing=false;
       let doorwayBrake = 0;
-      const canAdvance = cue ? u.stir >= cue.stepAt : u.stir >= .72 && u.noticeAge >= .72;
+      const canAdvance = !holdingPeek && (cue ? u.stir >= cue.stepAt : u.stir >= .72 && u.noticeAge >= .45);
       if (active && canAdvance && !recovering && !u.stun && !attack && !preparing && (!u.visible || distance > 1.08)) {
         if (cue && Math.hypot(p.x-cue.corner.x,p.z-cue.corner.z) < .17) u.roundedCorner = true;
         const goal = cue && !u.roundedCorner && u.stir < 1.9 ? cue.corner : u.target;
@@ -442,16 +491,18 @@ export async function createEncounter(scene, world, audio, maps) {
           pursuing = true;
         }
       }
+      const strideLoad = advanceStrideLoad(u.motion,dt,pursuing,u.i);
       let speed, attackPose;
       if (attack) {
-        const frame=lungeForward(u,advanceResidentLunge(u.lunge,dt),dt);
-        speed=frame.speed;
-        attackPose=lungePose(u.lunge.phase,u.swipeMissed,frame.room);
-        attackPose.forward=frame.room;
+        speed=lungeForward(u,advanceResidentLunge(u.lunge,dt),dt);
+        attackPose=lungePose(u.lunge.phase,u.swipeMissed,u.attackPose.forward,u.attackPose);
         attackPose.arm=injuries?.arm ?? 0;
         u.wind=u.lunge.duration-u.lunge.elapsed;
-      } else speed = carryResident(u,wishX,wishZ,dt,u.stun || recovering ? "hit" : pursuing ? "chase" : "plant");
-      if (pursuing && speed < .13 && pathPace > .46 && dt > 0) {
+      } else {
+        const pace = u.motion.gatherPace;
+        speed = carryResident(u,wishX*pace,wishZ*pace,dt,u.stun || recovering ? "hit" : pursuing ? "chase" : "plant");
+      }
+      if (pursuing && u.motion.gatherPace >= 1 && speed < .13 && pathPace > .46 && dt > 0) {
         const side = u.i % 2 ? 1 : -1;
         moveResident(u,-side*wishZ*dt*.34,side*wishX*dt*.34);
         speed = Math.hypot(p.x-oldX,p.z-oldZ)/dt;
@@ -459,50 +510,65 @@ export async function createEncounter(scene, world, audio, maps) {
       }
       if (pursuing) u.root.rotation.y = chaseHeading(u.root.rotation.y,p.x-oldX,p.z-oldZ,rush ? dt*1.5 : dt);
       u.speed = speed;
+      if (holdingPeek) u.root.rotation.y = chaseHeading(u.root.rotation.y, u.target.x-p.x, u.target.z-p.z,dt*.38);
       const audible = distance < 11 && audio.playing && audio.enabled;
       const doorAmbush = (atFireDoor || u.lunge?.fireDoor) && !u.recovery && !u.stun
-        ? fireDoorAmbush(u.stir,u.exposedAge,p,u.lunge) : null;
+        ? fireDoorAmbush(holdingPeek ? .64 : u.stir,u.exposedAge,p,u.lunge) : null;
       if (doorAmbush) {
         if (u.visible) doorAmbush.target=eye;
+        else {
+          // Remember a sound at head height while the jacket remains in cover.
+          duckGaze.copy(u.target).y += 1.42;
+          doorAmbush.target=duckGaze;
+          doorAmbush.lock=.42;
+          doorAmbush.neck=.51;
+        }
+        if (holdingPeek) {
+          const focus = T.MathUtils.smootherstep(u.threshold.age,.035,.20);
+          doorAmbush.lock = Math.max(doorAmbush.lock,focus*.88);
+          doorAmbush.neck = Math.max(doorAmbush.neck,focus*.97);
+        }
         doorAmbush.strikeTarget=u.lunge?.strikeTarget;
       }
       u.doorwayBrake = doorwayBrake;
       u.shoulderPass = houseShoulder(u, units, time, active && !u.stun && !attack && speed > .32, clearNeighbor);
-      const landing = u.avatar.update(dt, {
-        gaitClip: advanceCrowdGait(u, speed, dt),
-        shoulderPass: u.shoulderPass,
-        yardLurker: u.stir < .72 && !rush,
-        houseRush: rush,
-        doorAmbush,
-        roomRest: houseRestPose(u.i,false,u.stir),
-        residentRecovery:u.recovery,
-        stirAge: u.stir,
-        doorwayBrake,
-        turningToSwipe,
-        poseTime: time, breathOrigin: 0,
-        speed,
-        wounded: Math.max(injuries?.limp ?? 0, injuries?.load ?? 0, injuries?.arm ?? 0)>.12,
-        gaze: active ? lookAlong(u.root.rotation.y, u.target.x - p.x, u.target.z - p.z)*(doorAmbush?.neck ?? 1) : 0,
-        noiseAge: u.noticeAge,
-        noiseSide: doorAmbush ? 0 : u.noticeSide,
-        attacking: attack,
-        swipeMissed: attack && u.swipeMissed,
-        attackLength:u.lunge?.duration,
-        attackRemaining:u.wind,
-        residentLunge:attackPose,
-        down: false,
-      }, audible ? stepSound : undefined, audible ? u.inhale : undefined);
+      const pose = u.pose;
+      pose.gaitClip = advanceCrowdGait(u,speed,dt);
+      pose.shoulderPass = u.shoulderPass;
+      pose.yardLurker = u.stir < .72 && !rush;
+      pose.houseRush = rush;
+      pose.doorAmbush = doorAmbush;
+      pose.roomRest = houseRestPose(u.i,false,u.stir);
+      pose.residentRecovery = u.recovery;
+      pose.stirAge = u.stir;
+      pose.doorwayBrake = doorwayBrake;
+      pose.turningToSwipe = turningToSwipe;
+      pose.poseTime = time;
+      pose.breathOrigin = 0;
+      pose.speed = speed;
+      pose.strideLoad = strideLoad;
+      pose.thresholdPeek = atStairCorner && holdingPeek ? u.threshold.age : 0;
+      pose.wounded = Math.max(injuries.limp,injuries.load,injuries.arm) > .12;
+      pose.gaze = active ? lookAlong(u.root.rotation.y,u.target.x-p.x,u.target.z-p.z)*(doorAmbush?.neck ?? 1) : 0;
+      pose.noiseAge = u.noticeAge;
+      pose.noiseSide = doorAmbush ? 0 : u.noticeSide;
+      pose.attacking = attack;
+      pose.swipeMissed = attack && u.swipeMissed;
+      pose.attackLength = u.lunge?.duration;
+      pose.attackRemaining = u.wind;
+      pose.residentLunge = attackPose;
+      const landing = u.avatar.update(dt,pose,u.step,audible ? u.inhale : undefined);
       if (landing) {
         audio.bodyLand(landing);
         fx.floorDust(landing);
       }
       if (attack) {
-        const result=resolveResidentLunge(u.lunge,landedLunge(u,eye));
+        const result=resolveResidentLunge(u.lunge,landedLunge(u,bodyEye));
         if (result==="hit") {
           u.swipeResolved = true;
           pendingLunges.push({actor:u,attack:u.lunge,
             power:Math.round((15+(u.i%3)*2)*(1-.27*(injuries?.arm ?? 0))),
-            bearing:strikeBearing(p,eye,u.lunge.yaw),
+            bearing:strikeBearing(p,bodyEye,u.lunge.yaw),
           });
         } else if (result==="miss") {
           u.swipeResolved = u.swipeMissed = true;
@@ -517,7 +583,7 @@ export async function createEncounter(scene, world, audio, maps) {
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i],
         step = Math.min(s.range, s.speed * dt),
-        end = s.pos.clone().addScaledVector(s.direction, step);
+        end = projectileEnd.copy(s.pos).addScaledVector(s.direction, step);
       let spent = false,
         closest = Infinity,
         victim = null,
@@ -614,6 +680,8 @@ export async function createEncounter(scene, world, audio, maps) {
     launch,
     hear,
     openDoor,
+    closeDoor,
+    crackDoor,
     muzzleSmoke: discharge.fire,
     tick,
     living: () => units.filter((u) => u.hp > 0),

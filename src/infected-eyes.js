@@ -5,6 +5,14 @@ function blink(age) {
   return MathUtils.smoothstep(age, 0, .075) * (1 - MathUtils.smoothstep(age, .105, .258));
 }
 
+export function fixationTwitch(time, id) {
+  if (!Number.isFinite(time)) return 0;
+  const age = ((time * 1.67 + id * .618) % 1 + 1) % 1;
+  const glance = MathUtils.smootherstep(age,.06,.095) * (1-MathUtils.smootherstep(age,.14,.205));
+  const settle = MathUtils.smootherstep(age,.177,.212) * (1-MathUtils.smootherstep(age,.25,.33));
+  return (Math.floor(time * 1.67 + id * .618) % 2 ? -.029 : .029) * (glance - .32*settle);
+}
+
 function porterGaze(body) {
   if (!body.getObjectByName("DoorPorterFace")) return null;
   const eyes=["PorterLeftEye","PorterRightEye"].map(name=>body.getObjectByName(name));
@@ -18,10 +26,11 @@ function porterGaze(body) {
   function reset() {
     for (const joint of joints) joint.eye.quaternion.copy(joint.rest);
   }
-  function pose(door) {
+  function pose(door, twitch) {
     reset();
     if (!door) return;
-    for (const [index,joint] of joints.entries()) {
+    for (let index = 0; index < joints.length; index++) {
+      const joint = joints[index];
       const {eye, yaw, pitch, front}=joint;
       const clear=index===0;
       let horizontal=clear ? -.38 : .30, vertical=clear ? -.17 : .10;
@@ -35,7 +44,7 @@ function porterGaze(body) {
         horizontal=MathUtils.lerp(horizontal,targetYaw,fixation);
         vertical=MathUtils.lerp(vertical,targetPitch,fixation);
       }
-      eye.rotateOnAxis(yaw,horizontal*door.strength);
+      eye.rotateOnAxis(yaw,(horizontal + twitch * door.lock * (clear ? 1 : .22))*door.strength);
       eye.rotateOnAxis(pitch,vertical*door.strength);
     }
   }
@@ -49,9 +58,10 @@ export function porterExpression(body, id) {
   if (!jaw) return null;
   const lids = ["PorterLeftLid", "PorterRightLid"].map(name => body.getObjectByName(name));
   const gaze = porterGaze(body);
+  const expressionJoints = [jaw, ...lids];
   return {
     reset() {
-      for (const joint of [jaw, ...lids]) joint.position.set(0, 0, 0);
+      for (const joint of expressionJoints) joint.position.set(0, 0, 0);
       gaze?.reset();
     },
     pose(state, inhale) {
@@ -81,7 +91,7 @@ export function porterExpression(body, id) {
         }
         lids[i].position.fromArray(lids[i].userData.closeOffset).multiplyScalar(closed);
       }
-      gaze?.pose(!state.down && door);
+      gaze?.pose(!state.down && door, fixationTwitch(state.poseTime,id));
     },
   };
 }
@@ -109,7 +119,7 @@ export function infectedEyes(id, leftLid, rightLid, leftEye, rightEye) {
     for (const joint of eyes) joint.bone.quaternion.copy(joint.rest);
   }
 
-  function pose(state) {
+  function pose(state, gaze = state.gaze, noiseSide = state.noiseSide, microMotion = false) {
     const squint = state.dazzled ? .48 : 0;
     const elapsed = state.poseTime - state.breathOrigin - first;
     const cycle = Number.isFinite(elapsed) && elapsed >= 0 ? elapsed % period : -1;
@@ -121,11 +131,12 @@ export function infectedEyes(id, leftLid, rightLid, leftEye, rightEye) {
     // a newly constructed actor gets the same fixation as a running one.
     let turn = 0;
     if (!state.down && !state.sleeping && !state.listener && state.calling == null) {
-      turn = .34 * MathUtils.clamp(state.gaze || 0, -.85, .85);
-      if (state.noiseSide && notice >= 0 && notice < .48) {
+      turn = .34 * MathUtils.clamp(gaze || 0, -.85, .85);
+      if (noiseSide && notice >= 0 && notice < .48) {
         const acquire = MathUtils.smoothstep(notice, 0, .055) * (1 - MathUtils.smoothstep(notice, .22, .48));
-        turn = MathUtils.lerp(turn, .29 * Math.sign(state.noiseSide), acquire);
+        turn = MathUtils.lerp(turn, .29 * Math.sign(noiseSide), acquire);
       }
+      if (microMotion) turn += fixationTwitch(state.poseTime,id) * Math.min(1, Math.abs(turn) * 8);
     }
     for (const eye of eyes) {
       eye.bone.quaternion.copy(eye.rest);

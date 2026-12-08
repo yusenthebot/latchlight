@@ -1,3 +1,5 @@
+import { Source } from "three/webgpu";
+
 // The three patterns share one fabric atlas and the host body's existing bone palette.
 export async function loadNightShiftWardrobe(loader) {
   const [base, mill] = await Promise.all([
@@ -21,20 +23,59 @@ export async function loadYardWardrobe(loader) {
   return scene;
 }
 
-export function fitNightShiftWardrobe(wardrobe, body, kind, id, caller = false, yardWardrobe = null) {
+const doorCloth = new WeakMap();
+
+function porterCloth(source) {
+  const material = source.clone(), map = source.map;
+  material.color.setRGB(.71,.74,.75);
+  material.roughness = .95;
+  if (!map?.image) return material;
+  const {width,height} = map.image;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  context.drawImage(map.image,0,0);
+  const pixels = context.getImageData(0,0,Math.floor(width/2),Math.floor(height*.625));
+  // The canvas shell gets a washed blue-grey finish. Keep the two sewn
+  // tape bands and their worn grain from the original albedo and normal maps.
+  for (let y = 0; y < pixels.height; y++) {
+    if (y >= height*.275 && y < height*.347) continue;
+    for (let x = 0; x < pixels.width; x++) {
+      const i = 4*(y*pixels.width+x);
+      const shade = .21*pixels.data[i] + .72*pixels.data[i+1] + .07*pixels.data[i+2];
+      pixels.data[i] = shade * .63;
+      pixels.data[i+1] = shade * .77;
+      pixels.data[i+2] = shade * .89;
+    }
+  }
+  context.putImageData(pixels,0,0);
+  material.map = map.clone();
+  material.map.source = new Source(canvas);
+  material.map.needsUpdate = true;
+  return material;
+}
+
+export function fitNightShiftWardrobe(wardrobe, body, kind, id, caller = false, yardWardrobe = null, doorPorter = false) {
   const yard = kind === 0 && id === 0 && !caller && yardWardrobe;
   if (!wardrobe && !yard) return;
   let skin;
   body.traverse(node => { if (!skin && node.isSkinnedMesh) skin = node; });
   if (!skin) throw Error("Infected body has no skin for workwear");
-  const pattern = caller ? 2 : (Math.floor(id / 2) + kind) % 3;
+  const pattern = doorPorter ? 0 : caller ? 2 : (Math.floor(id / 2) + kind) % 3;
   const original = yard ? yard.getObjectByName("YardShunter") : wardrobe.getObjectByName("Workwear_" + kind + "_" + pattern);
   if (!original) throw Error("Missing infected workwear pattern");
   if (kind === 1 && id === 1 && !caller) {
     const trousers = wardrobe.getObjectByName("MillTrousers");
     if (trousers) bindWorkwear(skin, trousers, "Mill work trousers");
   }
-  return bindWorkwear(skin, original, yard ? "Yard shunter" : ["Line vest", "Machine apron", "Stores vest"][pattern]);
+  const coat = bindWorkwear(skin, original, yard ? "Yard shunter" : ["Line vest", "Machine apron", "Stores vest"][pattern]);
+  if (doorPorter) {
+    const source = coat.material;
+    if (!doorCloth.has(source)) doorCloth.set(source,porterCloth(source));
+    coat.material = doorCloth.get(source);
+  }
+  return coat;
 }
 
 function bindWorkwear(skin, original, name) {

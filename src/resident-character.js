@@ -9,12 +9,13 @@ function anatomical(bone) {
   };
 }
 
-export function residentCharacter(head, spine, id) {
+export function residentCharacter(head, spine, id, porter = false) {
   const skull=anatomical(head), chest=anatomical(spine);
   const legs=[0,0], arms=[0,0];
   const view={eyes:0,head:0,body:0,legBias:0,armBias:0,tired:0};
   let centre=0, leftArm=0, rightArm=0;
   const neckRate=9+.4*(id%4);
+  const side = porter ? 1 : id % 2 ? -1 : 1;
   function goal(state) {
     if (state.sleeping || state.down) return 0;
     // The first small eye movement can precede the reactive glance. The
@@ -40,10 +41,26 @@ export function residentCharacter(head, spine, id) {
   function pose(state,phase,moving,flinch) {
     const support = 1-MathUtils.smoothstep(state.residentRecovery?.load??0,.06,.62);
     const limited=(1-.62*flinch)*support*(1-.78*(state.residentLunge?.reach??0));
-    if (state.down || state.sleeping || limited<.001) return;
+    if (state.down || (state.sleeping && !state.doorAmbush) || limited<.001) return;
+    const doorway = state.doorAmbush?.cover ?? 0;
+    const twitchAge = ((state.poseTime ?? 0) + id * .39) % 3.23;
+    const twitch = Math.sin(Math.PI * MathUtils.clamp(twitchAge/.135,0,1)) ** 2;
+    if (porter || !state.wounded) {
+      const posture = porter ? limited : limited * MathUtils.smootherstep(state.stirAge ?? 2,.44,1.15);
+      spine.rotateOnAxis(chest.roll, side * (.07 + .04 * doorway) * posture);
+      spine.rotateOnAxis(chest.pitch, (.055 + .023 * twitch) * posture);
+      // The ears sit out of level even while the eyes hold their fixation.
+      head.rotateOnAxis(skull.roll,-side * ((porter ? .31 : .19) + .027 * twitch) * posture);
+    }
     head.rotateOnAxis(skull.yaw,view.head*.55*limited);
     spine.rotateOnAxis(chest.yaw,view.body*.18*limited);
-    if (!state.wounded) return;
+    if (state.thresholdPeek > 0) {
+      const load = MathUtils.smootherstep(state.thresholdPeek,0,.19) * limited;
+      head.rotateOnAxis(skull.pitch,-.14*load);
+      head.rotateOnAxis(skull.roll,-.08*side*load);
+      spine.rotateOnAxis(chest.roll,-.17*side*load);
+    }
+    if (!state.wounded || state.sleeping) return;
     const walking=moving ? 1 : .4;
     const stance=.72 + .27*Math.cos(Math.PI*2*phase);
     // Leg bias moves the trunk over the other shoe. A damaged arm draws that

@@ -9,12 +9,18 @@ const shape = {
 export function residentPose(root, body, hips, spine, head, feet, hands, terrain) {
   const baseQ = new Quaternion(), pelvis = new Vector3(), shifted = new Vector3();
   const target = new Vector3(), marker = new Vector3(), landing = new Vector3();
+  const clearanceBones = [[hips,.14],[spine,.15],[head,.15]];
   const ankles = new Map();
+  for (const name of feet.keys()) ankles.set(name,{x:0,z:0,heel:0,rotation:[0,0,0,1]});
+  const footTarget = {x:0,y:0,z:0,rotation:null};
+  const leftHand = hands.find(hand=>hand.side==="left");
+  const rightHand = hands.find(hand=>hand.side==="right");
   let applied = false, baseX = 0, baseZ = 0, last;
   const surface = (x,z) => {
     const support = terrain.surfaceAt(x,z,root.position.y);
     return Math.abs(support-root.position.y)<.72 ? support : root.position.y;
   };
+  const kneeFloor = (x,z) => surface(x,z)+.089;
   function restore() {
     if (applied) {
       body.quaternion.copy(baseQ);
@@ -33,11 +39,12 @@ export function residentPose(root, body, hips, spine, head, feet, hands, terrain
     const {drop,lean,bend,step} = shape[type];
     const yaw = root.rotation.y, sin = Math.sin(yaw), cos = Math.cos(yaw);
     if (recovery !== last) {
-      ankles.clear();
       for (const [name,foot] of feet) {
-        const point = foot.capture().clone();
-        ankles.set(name,{point, rotation:foot.orientation.toArray(),
-          heel:MathUtils.clamp(point.y-surface(point.x,point.z),.065,.17)});
+        const point = foot.capture(), anchor = ankles.get(name);
+        anchor.x = point.x;
+        anchor.z = point.z;
+        anchor.heel = MathUtils.clamp(point.y-surface(point.x,point.z),.065,.17);
+        foot.orientation.toArray(anchor.rotation);
       }
       last = recovery;
     }
@@ -58,7 +65,7 @@ export function residentPose(root, body, hips, spine, head, feet, hands, terrain
     body.position.z -= shifted.x*sin+shifted.z*cos;
     body.position.y -= shifted.y + drop*weight;
     let bodyClearance = 0;
-    for (const [bone,radius] of [[hips,.14],[spine,.15],[head,.15]]) {
+    for (const [bone,radius] of clearanceBones) {
       bone.getWorldPosition(marker);
       bodyClearance = Math.max(bodyClearance,surface(marker.x,marker.z)+radius-marker.y);
     }
@@ -74,8 +81,8 @@ export function residentPose(root, body, hips, spine, head, feet, hands, terrain
       const catchStep = name===support ? 0 : step*transfer;
       const sideTravel = side*catchStep*space*(type==="spill" ? .88 : .43);
       const forwardTravel = catchStep*(type==="kneel" ? .31+forward*.4 : forward);
-      const x = anchor.point.x + sideTravel*cos + forwardTravel*sin;
-      const z = anchor.point.z - sideTravel*sin + forwardTravel*cos;
+      const x = anchor.x + sideTravel*cos + forwardTravel*sin;
+      const z = anchor.z - sideTravel*sin + forwardTravel*cos;
       const lift = name===support ? 0 : Math.sin(Math.PI*transfer)*.083;
       const reach = Math.hypot(x-planted.x,z-planted.z);
       const floor = surface(x,z);
@@ -83,12 +90,15 @@ export function residentPose(root, body, hips, spine, head, feet, hands, terrain
       if (pin < .001) continue;
       const atX = MathUtils.lerp(planted.x,x,pin), atZ = MathUtils.lerp(planted.z,z,pin);
       const floorLimit = surface(atX,atZ)+.063;
-      const targetY = Math.max(floor+anchor.heel+lift,planted.y+(floorLimit-planted.y)/pin);
-      foot.pin({x,y:targetY,z,rotation:anchor.rotation},pin,(kx,kz)=>surface(kx,kz)+.089);
+      footTarget.x = x;
+      footTarget.y = Math.max(floor+anchor.heel+lift,planted.y+(floorLimit-planted.y)/pin);
+      footTarget.z = z;
+      footTarget.rotation = anchor.rotation;
+      foot.pin(footTarget,pin,kneeFloor);
     }
 
     if (falling || type==="brace") return null;
-    const receiving = hands.find(hand=>hand.side===(side>0 ? "left" : "right"));
+    const receiving = side>0 ? leftHand : rightHand;
     if (!receiving) return null;
     const palmWeight = MathUtils.smoothstep(weight,.50,.92)*wall;
     const palmAcross = side*(type==="spill" ? .58 : .33)*space;
@@ -105,5 +115,5 @@ export function residentPose(root, body, hips, spine, head, feet, hands, terrain
     recovery.contact = true;
     return landing.set(marker.x,floor,marker.z);
   }
-  return { pose, restore, reset() { restore(); last=null; ankles.clear(); } };
+  return { pose, restore, reset() { restore(); last=null; } };
 }

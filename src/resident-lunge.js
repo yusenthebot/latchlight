@@ -6,6 +6,7 @@ const smooth = (a,b,value) => {
 
 export const LUNGE_CONTACT_FROM = .46;
 export const LUNGE_CONTACT_TO = .66;
+export const LUNGE_CATCH_PLANT = .88;
 const doorFollowThrough = .45;
 
 // A landed grab displaces the player through the normal room collision path.
@@ -58,21 +59,26 @@ export function advanceResidentLunge(lunge, dt) {
   // sooner, while the same collision-checked contact window stays in force.
   const start=lunge.fireDoor ? .20 : .27, end=lunge.fireDoor ? .53 : .57;
   const travel=(smooth(start,end,phase)-smooth(start,end,before))*lunge.distance*(1-.42*lunge.bruised);
+  const catchTravel = lunge.resolve === "miss"
+    ? (smooth(.65,.94,phase)-smooth(.65,.94,before)) * lunge.distance * .32 : 0;
   lunge.check=before<=LUNGE_CONTACT_TO && phase>=LUNGE_CONTACT_FROM;
-  return travel;
+  return travel + catchTravel;
 }
 
-export function lungePose(phase, missed=false, wall=1) {
-  const load=smooth(0,.23,phase)*(1-smooth(.27,.39,phase));
-  const launch=smooth(.26,.45,phase)*(1-smooth(.56,.76,phase));
-  const reach=smooth(.19,.47,phase)*(1-smooth(.61,.83,phase))*wall;
+export function lungePose(phase, missed=false, wall=1, pose={}) {
+  pose.phase=phase;
+  pose.missed=missed;
+  pose.load=smooth(0,.23,phase)*(1-smooth(.27,.39,phase));
+  pose.launch=smooth(.26,.45,phase)*(1-smooth(.56,.76,phase));
+  pose.reach=smooth(.19,.47,phase)*(1-smooth(.61,.83,phase))*wall;
   const catchStep=smooth(.55,.71,phase)*(1-smooth(.75,.98,phase));
-  return {load,launch,reach,catchStep:catchStep*(missed ? 1 : .55)};
+  pose.catchStep=catchStep*(missed ? 1 : .55);
+  return pose;
 }
 
 // Clip a short sweep against the player's horizontal capsule; test the
 // implied hand position against real geometry before recording the contact.
-export function handContact(from,to,chest,radius=.31) {
+export function handContact(from,to,chest,radius=.31,out={}) {
   const dx=to.x-from.x, dy=to.y-from.y, dz=to.z-from.z;
   const lower=chest.y-.35, upper=chest.y+.35;
   if (Math.max(from.y,to.y)<lower || Math.min(from.y,to.y)>upper) return null;
@@ -80,7 +86,9 @@ export function handContact(from,to,chest,radius=.31) {
   const t=clamp(((chest.x-from.x)*dx+(chest.z-from.z)*dz)/Math.max(.00001,dx*dx+dz*dz),
     Math.max(0,Math.min(a,b)),Math.min(1,Math.max(a,b)));
   const x=from.x+dx*t, y=from.y+dy*t, z=from.z+dz*t;
-  return Math.hypot(x-chest.x,z-chest.z)<=radius ? {x,y,z} : null;
+  if (Math.hypot(x-chest.x,z-chest.z)>radius) return null;
+  out.x=x; out.y=y; out.z=z;
+  return out;
 }
 
 export function resolveResidentLunge(lunge, contact) {
