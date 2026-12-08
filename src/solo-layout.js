@@ -471,40 +471,16 @@ export function isUnderUpstairsThreat(pos) {
   return x >= u.minX && x <= u.maxX && z >= u.minZ && z <= u.maxZ && !(x >= STAIRS.minX && z >= STAIRS.far && z <= STAIRS.near);
 }
 
-function spawn(x, z, stage, upper = false, ambush) {
-  const position = { x, y: upper ? RISE : 0, z };
-  const lookAt =
-    ambush === "door"
-      ? { x: 1.44, z: -2.04 }
-      : ambush === "stair"
-        ? { x: 3.77, z: -3.72 }
-        : stage === 0
-          ? START
-          : stage === 1
-            ? DOOR
-            : stage === 2
-              ? { x: 4.2, z: -3.2 }
-              : { x: -3.2, z: -3.2 };
-  return { ...position, stage, ambush, name: houseArea(position), yaw: Math.atan2(lookAt.x - x, lookAt.z - z) };
-}
-
-export const SPAWNS = [
-  // Stage 0: Side Room (2) + Main Corridor (1)
-  spawn(-4.1, 1.55, 0),
-  spawn(-2.82, -0.7, 0),
-  spawn(1.39, 1.72, 0),
-  // Stage 1: North Fire Vestibule (2 incl. fire-door ambush) + Stairwell Base (1)
-  spawn(-0.55, -3.55, 1),
-  spawn(0.06, -2.05, 1, false, "door"),
-  spawn(4.15, 4.1, 1),
-  // Stage 2: 2F Upper Landing (2 incl. stair ambush)
-  spawn(-0.85, -4.35, 2, true),
-  spawn(2.35, -3.72, 2, true, "stair"),
-  // Stage 3: 2F Overhead Maintenance Gallery & Radio Alcove (3)
-  spawn(-3.35, -1.25, 3, true),
-  spawn(-3.15, 1.35, 3, true),
-  spawn(-3.65, 3.85, 3, true),
-];
+export const SPAWNS = Object.freeze([
+  Object.freeze({
+    id: "downstairs_custodian", role: "hero_downstairs", name: "Custodian",
+    asset: "assets/infected/hero_downstairs.glb", x: .08, y: 0, z: -2.08, yaw: Math.PI / 2,
+  }),
+  Object.freeze({
+    id: "upstairs_staff", role: "hero_upstairs", name: "Staff",
+    asset: "assets/infected/hero_upstairs.glb", x: 1.85, y: RISE, z: -4.15, yaw: -Math.PI / 2,
+  }),
+]);
 
 export function houseFloor(x, z, previousY = 0) {
   if (x >= STAIRS.minX && z >= STAIRS.far && z <= STAIRS.near) {
