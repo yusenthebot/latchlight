@@ -215,7 +215,7 @@ try {
   const bootMs = performance.now() - bootStarted;
   const warmShaders = await page.evaluate(() => Object.keys(window.lightingGpu.fragmentTextures));
   await page.evaluate(pose => { window.lightingPose = [...pose, false]; }, views[0].slice(1, 5));
-  await page.locator("#start").click();
+  await page.keyboard.press("Enter");
   const canvas = page.locator("canvas[data-backend]");
   assert.equal(await canvas.getAttribute("data-backend"), backend);
   const results = {};
@@ -293,7 +293,7 @@ try {
   for (const result of Object.values(results)) {
     assert.deepEqual(result.canvas, [1920, 1080]);
     assert.equal(result.contactMode, backend === "webgpu" ? "gtao" : "shadow-maps");
-    assert.equal(result.wetFloorMode, backend === "webgpu" ? "ssr" : "environment");
+    assert.equal(result.wetFloorMode, backend === "webgpu" ? "planar" : "environment");
     if (uncapped && !quick) assert(result.worldScale === 1 && result.completedFps >= 60, "Below 60 completed FPS at native 1080p");
   }
   if (!quick) {
@@ -319,8 +319,8 @@ try {
   }
   if (backend === "webgpu") {
     const shaders = Object.entries(gpu.fragmentTextures);
-    assert(shaders.some(([name, count]) => name.includes("SSRNode.SSR") && count >= 3));
-    assert(warmShaders.some(name => name.includes("SSRNode.SSR")), "SSR must warm before play");
+    assert(shaders.some(([name, count]) => name.includes("planar wet reflection") && count >= 3));
+    assert(warmShaders.some(name => name.includes("planar wet reflection")), "Planar puddles must warm before play");
     assert(warmShaders.some(name => name.includes("GTAO")), "GTAO must warm before play");
     assert.equal(warmShaders.filter(name => name.includes("Bloom_separable")).length, 5);
   }

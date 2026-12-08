@@ -8,7 +8,7 @@ import { motionScale, updateBodycamOsd } from "./camera-preferences.js";
 import { bodycamBackend, bodycamContactMode, createFrameMetrics } from "./webgpu-bodycam.js";
 import { applyMacroBreakup } from "./level-gi.js";
 import { prepareQuartersYard } from "./quarters-yard-light.js";
-import { createWetFloorSSR } from "./wet-floor-ssr.js";
+import { createWetFloorReflections } from "./wet-floor-reflections.js";
 
 const distortion = { centerScale: .859, barrel: .126, chromatic: .005 };
 
@@ -48,8 +48,8 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
       macroMeshes.set(mesh, material);
     }
   }
-  const reflectedFloor = query.get("ssr") === "0" ? null : createWetFloorSSR({
-    backend, worldPass: passNode, camera, scene,
+  const reflectedFloor = query.get("ssr") === "0" ? null : createWetFloorReflections({
+    backend, scene,
   });
   const contactMode = bodycamContactMode(backend);
   const contact = contactMode === "gtao" ? ao(depth, null, camera) : null;
@@ -101,7 +101,6 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
     const contactStrength = smoothstep(.22, 1.15, reflected).mul(-.35).add(.61);
     world = background.mul(occlusion.mul(contactStrength).oneMinus());
   }
-  if (reflectedFloor) world = world.add(reflectedFloor.sample(uv));
   const linear = composite(world.add(air), uv).mul(sensorGain).add(glare.mul(shotExposure));
   const vignette = exp(radius.mul(-.45)).mul(smoothstep(.42, 1, radius).mul(-.26).add(1));
   const corrected = gradeBodycam(linear).mul(vignette);

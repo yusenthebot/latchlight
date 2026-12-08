@@ -22,7 +22,7 @@ import {
 } from "./quarters-furnishings.js";
 import { dutyBoard, handoverSlip, timeCards } from "./quarters-paper.js";
 import { createCrtMonitor } from "./crt-monitor.js";
-import { createBakedWetPuddleMaterial } from "./wet-floor-ssr.js";
+import { createBakedWetPuddleMaterial } from "./wet-floor-reflections.js";
 
 function paint(width, height, draw) {
   const canvas = document.createElement("canvas");

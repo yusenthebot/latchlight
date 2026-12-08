@@ -80,7 +80,7 @@
   "src/transfer-gallery.js",
   "src/viewmodel.js",
   "src/webgpu-bodycam.js",
-  "src/wet-floor-ssr.js",
+  "src/wet-floor-reflections.js",
   "src/world-physics.js",
   "src/wreckage.js",
   "src/yard-acoustics.js",

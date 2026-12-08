@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Box3, Color, HalfFloatType, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PerspectiveCamera,
+import { Box3, Color, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PerspectiveCamera,
   PlaneGeometry, Scene, SpotLight, SRGBColorSpace, Texture, Vector3, TSL } from "three/webgpu";
 import { advancePowerBlend, applyMacroBreakup, createLevelGI, sampleRoomIrradiance } from "../src/level-gi.js";
 import { bodycamShoulderLamp, shoulderShadow } from "../src/lighting.js";
 import { eveningYard, prepareQuartersYard } from "../src/quarters-yard-light.js";
 import { createRainExterior, rainDepthRange } from "../src/rain-exterior.js";
-import { createWetFloorSSR, isWetFloor, wetFloorMode } from "../src/wet-floor-ssr.js";
+import { createWetFloorReflections, isWetFloor, wetFloorMode } from "../src/wet-floor-reflections.js";
 
 test("dual-state GI is frame-rate independent and only replaces UV1-enabled lit materials", async () => {
   const off = new Texture(), on = new Texture();
@@ -104,37 +104,42 @@ test("macro breakup preserves map identity and adds only procedural color and ro
   assert.equal(source.colorNode, undefined);
 });
 
-test("WebGL leaves the beauty pass unchanged while WebGPU builds one packed SSR input attachment", () => {
+test("WebGPU shares one ground-plane reflector between puddles and WebGL retains its materials", () => {
   const scene = new Scene();
   const camera = new PerspectiveCamera();
   const wet = new Mesh(new PlaneGeometry(), new MeshStandardMaterial({ roughness: .16 }));
   wet.name = "WetPuddle_Hallway";
+  const second = wet.clone();
+  second.name = "WetPuddle_SideRoom";
   const dry = new Mesh(new PlaneGeometry(), new MeshStandardMaterial({ roughness: .65 }));
   dry.name = "DryFloor";
   const shinyProp = new Mesh(new PlaneGeometry(), new MeshStandardMaterial({ roughness: .12 }));
   shinyProp.name = "DoorHandle";
-  scene.add(wet, dry, shinyProp);
+  scene.add(wet, second, dry, shinyProp);
   const original = wet.material;
   const pass = TSL.pass(scene, camera);
   assert.equal(wetFloorMode("webgl2"), "environment");
-  assert.equal(createWetFloorSSR({ backend: "webgl2", worldPass: pass, scene, camera }), null);
+  assert.equal(createWetFloorReflections({ backend: "webgl2", scene }), null);
   assert.equal(wet.material, original);
   assert.equal(pass.getMRT(), null);
   assert.equal(isWetFloor(wet), true);
   assert.equal(isWetFloor(dry), false);
   assert.equal(isWetFloor(shinyProp), false);
-  const effect = createWetFloorSSR({ backend: "webgpu", worldPass: pass, scene, camera });
-  assert.equal(effect.reflections.constructor.type, "SSRNode");
-  assert.equal(effect.reflections.resolutionScale, .75);
-  assert.equal(effect.reflections.quality.value, 1);
-  assert.equal(effect.reflections.binaryRefine, true);
-  assert.equal(pass.getTexture("wetSurface").type, HalfFloatType);
-  assert.deepEqual(pass.renderTarget.textures.map(texture => texture.name), ["output", "wetSurface"]);
-  assert.deepEqual(Object.keys(wet.material.mrtNode.outputNodes), ["wetSurface"]);
-  assert.equal(dry.material.mrtNode, undefined);
-  assert.equal(shinyProp.material.mrtNode, undefined);
+  const effect = createWetFloorReflections({ backend: "webgpu", scene });
+  assert.equal(effect.reflection.constructor.type, "ReflectorNode");
+  assert.equal(effect.reflection.reflector.resolutionScale, .75);
+  assert.equal(effect.reflection.reflector.samples, 4);
+  assert.equal(effect.reflection.target.position.y, .004);
+  assert.equal(effect.reflection.target.rotation.x, -Math.PI / 2);
+  assert.equal(pass.getMRT(), null);
+  assert.equal(wet.material, second.material);
+  assert.ok(wet.material.emissiveNode.isNode);
+  assert.equal(dry.material.emissiveNode, undefined);
+  assert.equal(shinyProp.material.emissiveNode, undefined);
   effect.dispose();
   assert.equal(wet.material, original);
+  assert.equal(second.material, original);
+  assert.equal(effect.reflection.target.parent, null);
 });
 
 test("3D rain yards span 4–28 metres and near geometry exhibits greater 0.5 m motion parallax", () => {

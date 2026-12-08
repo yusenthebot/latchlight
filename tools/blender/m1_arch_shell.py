@@ -945,7 +945,9 @@ def _build_trim_and_conduits(mats: Dict[str, bpy.types.Material], coll: bpy.type
             for f in ff:
                 for l in f.loops:
                     u = (l.vert.co.y - (-tz - w * 0.5)) / max(w, 0.01)
-                    if sign > 0:
+                    # Blender Y maps to -Z in glTF. At a -X-facing plaque,
+                    # the reader's right is +Z.
+                    if sign < 0:
                         u = 1.0 - u
                     v = (l.vert.co.z - (ty - h * 0.5)) / max(h, 0.01)
                     l[uv_layer].uv = (u, v)

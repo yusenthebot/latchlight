@@ -1,7 +1,7 @@
 import * as T from "three/webgpu";
 import { seededRandom } from "./seeded-random.js";
 import { DEBRIS_PATCHES, RISE } from "./solo-layout.js";
-import { createWetPuddleMaterial } from "./wet-floor-ssr.js";
+import { createWetPuddleMaterial } from "./wet-floor-reflections.js";
 
 // Thin leak on scuffed institutional tile/concrete. Local lights reflect in the damp surface.
 export function leakingFloor(scene, waterMap, normalMap) {
@@ -24,7 +24,7 @@ export function leakingFloor(scene, waterMap, normalMap) {
   scene.add(sheet);
   return {
     sheet,
-    // Existing quality presets still call this legacy hook. The lens owns SSR.
+    // Existing quality presets still call this legacy hook. The lens owns wet reflections.
     setPlanarReflection() {},
   };
 }
