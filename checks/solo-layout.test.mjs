@@ -77,7 +77,7 @@ test("player can walk through the ajar side-room door to the breaker panel and f
 });
 
 test("infected can pursue around solid furnishings and change floors on stairs", () => {
-  assert.equal(SPAWNS.length, 11);
+  assert.deepEqual(SPAWNS.map(({ id, y }) => [id, y]), [["downstairs_custodian", 0], ["upstairs_staff", RISE]]);
   for (const spawn of SPAWNS) assert.ok(walk(spawn, START, true), JSON.stringify(spawn));
 });
 

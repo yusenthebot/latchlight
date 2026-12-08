@@ -3,10 +3,15 @@ import test from "node:test";
 import { Quaternion, Vector3 } from "three/webgpu";
 import { makeInfected } from "../src/infected.js";
 import { houseActorGround } from "../src/solo-actor-ground.js";
-import { SPAWNS, WALLS } from "../src/solo-layout.js";
+import { WALLS } from "../src/solo-layout.js";
 import { houseRestPose } from "../src/solo-alert.js";
 import { infectionRigs } from "../tools/infected-rigs.mjs";
 
+// Fixtures for the legacy procedural rest poses, independent of the solo director.
+const restPositions = {
+  1: { x: -2.82, y: 0, z: -.7, yaw: Math.atan2(3.8, 5.45) },
+  2: { x: 1.39, y: 0, z: 1.72, yaw: Math.atan2(-.41, 3.03) },
+};
 const dt = 1/120;
 const idle = {speed:0, clipTime:.36, down:false};
 const make = (asset,id,solo = true) => makeInfected(asset,id,null,false,null,false,houseActorGround,solo);
@@ -94,7 +99,7 @@ test("the other sleeper withdraws a hand from the jamb before joining the chase"
   pose(true,0);
   const hold=location(hand), planted=location(shoe), rest=location(head);
   const wall = WALLS.find(wall => wall.id === "return-wall");
-  assert.ok(hold.distanceTo(new Vector3(wall.x - wall.w/2 - .024,1.14,SPAWNS[2].z + .11))<.017);
+  assert.ok(hold.distanceTo(new Vector3(wall.x - wall.w/2 - .024,1.14,restPositions[2].z + .11))<.017);
   pose(false,.22);
   assert.ok(location(hand).distanceTo(hold)<.115);
   pose(false,.58);
@@ -109,8 +114,8 @@ function location(node) {
 
 function dormantResident(id, side="right") {
   const actor=make(infectionRigs[id%2],id);
-  actor.root.position.copy(SPAWNS[id]);
-  actor.root.rotation.y=SPAWNS[id].yaw;
+  actor.root.position.copy(restPositions[id]);
+  actor.root.rotation.y=restPositions[id].yaw;
   const pose=(sleeping,age)=>actor.update(1/60,{
     speed:0,sleeping,poseTime:age,clipTime:.36,yardLurker:true,stirAge:age,
     roomRest:houseRestPose(id,sleeping,age),

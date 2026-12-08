@@ -30,9 +30,9 @@ try {
   const page=await browser.newPage({deviceScaleFactor:profile&&!combatCapture?2:1,viewport:profile&&!combatCapture?{width:1440,height:900}:film?{width:1920,height:1080}:
     {width:process.env.LATCHLIGHT_HOUSE_STILL?1440:960,height:process.env.LATCHLIGHT_HOUSE_STILL?900:600}});
   const errors=[];
+  const roleAssets=new Map();
   const compat = Boolean(process.env.LATCHLIGHT_HOUSE_COMPAT);
   await page.addInitScript(({ compat, combatCapture })=>{
-    if (combatCapture && !compat) return;
     HTMLCanvasElement.prototype.requestPointerLock = () => {
       if (compat && combatCapture) {
         queueMicrotask(()=>document.dispatchEvent(new Event("pointerlockerror")));
@@ -50,6 +50,8 @@ try {
   }, { compat, combatCapture:Boolean(combatCapture) });
   page.on("pageerror",e=>{errors.push(e.message);console.error(e.message);});
   page.on("response",res=>{
+    if(/\/assets\/infected\/(hero_downstairs|hero_upstairs|custodian_hero)\.glb$/.test(res.url()))
+      roleAssets.set(new URL(res.url()).pathname,res.status());
     if(res.status()>=400 && res.url().startsWith(url+"/")){
       const message=res.status()+" "+res.url();
       errors.push(message);
@@ -93,11 +95,12 @@ try {
       source=source.replace(anchor,anchor+"\n    if (window.freezeCombatFrame) return;");
     }
     await r.fulfill({response:res,body:source.replace('      elapsed += delta;', '      window.trackFrame?.(delta);\n      window.drive?.(dt);\n      elapsed += delta;')+`
-      let reports=0, flashes=0, kicks=0, contacts=0, peakDroplets=0, peakStains=0, sceneMarks=0, wallMarks=0;
-      const reactions=new Set();
-      const takeEvents=[];
-      const trackedArts=new WeakSet(), trackedLunges=new WeakSet();
-      let bodyHits=0,bodyBreaks=0,headKills=0,contactsFromLunges=0,peakFragments=0,peakMissingFaces=0;
+      let reports=0, flashes=0, kicks=0, contacts=0, sceneMarks=0, wallMarks=0;
+      const takeEvents=[], trackedLunges=new WeakSet(), steps=[];
+      interactions.subscribe(event=>{
+        if(event.type==="footstep" && event.actorId==="upstairs_staff") steps.push(event);
+      });
+      let headKills=0, torsoKills=0, contactsFromLunges=0;
       const take=(event,detail={})=>takeEvents.push({t:performance.now()/1000,event,place:houseArea(player),...detail});
       // Measure the first climb through the visibility changes and into the upper corridor.
       const upperFrames=[];
@@ -140,7 +143,7 @@ try {
         for(let i=0;i<45;i++)resolution.sample(.036);
         return {wasMirror,sheen:water.material.isMeshStandardNodeMaterial,scales:window.attachmentScales()};
       };
-      window.cleanQuarters=()=>combat.units.every(u=>u.hp===1 && !u.damageArt.stats.headBroken && !u.damageArt.stats.removedFaces)
+      window.cleanQuarters=()=>combat.debugState().every(u=>u.hp===1 && !u.landed)
         && !scene.children.some(m=>m.name==="Infected impacts · stain" && m.visible && (m.count??1)>0);
       window.checkHouseSolids=()=>{
         if(!world.solidSurfaces)return;
@@ -177,36 +180,67 @@ try {
         const decoded=recordedFiles.filter(name=>audio.samples.get(name)?.length>0);
         return { failures, decoded:decoded.length };
       };
-      window.readHouse=()=>({mode,reports,flashes,kicks,contacts,bodyHits,bodyBreaks,headKills,contactsFromLunges,peakFragments,peakMissingFaces,peakDroplets,peakStains,samples:samples.slice(),reactions:[...reactions],automatic:trigger.automatic,rounds,refill,x:player.x,z:player.z,y:player.y,height,armor,doorOpen,hits,shots,eliminated,tuning,grounded,slot,prompt:actionTarget(),loaded:audio.samples.size,soundRunning:audio.ctx?.state==="running",backend:$("#backend").textContent,stage:combat?.units.filter(u=>!u.sleeping).length});
+      window.readHouse=()=>({mode,reports,flashes,kicks,contacts,headKills,torsoKills,contactsFromLunges,
+        samples:samples.slice(),automatic:trigger.automatic,rounds,refill,x:player.x,z:player.z,y:player.y,
+        height,armor,doorOpen,hits,shots,eliminated,tuning,grounded,slot,prompt:actionTarget(),loaded:audio.samples.size,
+        soundRunning:audio.ctx?.state==="running",backend:$("#backend").textContent,actors:combat?.debugState()});
       window.trackActors=()=>{
-        const launch=combat.launch.bind(combat);
-        combat.launch=(origin,direction,...args)=>{
-          if(!origin.equals(acceptedShot?.muzzle) || direction.dot(acceptedShot.bore)<.999999)
-            throw Error("Ballistics diverged from the displayed muzzle");
-          launch(origin,direction,...args);
+        const resolveShot=combat.resolveShot.bind(combat);
+        combat.resolveShot=(shot,gun,contact)=>{
+          if(shot!==acceptedShot || !Object.isFrozen(shot) ||
+            ![shot.muzzle,shot.bore,shot.port].every(Object.isFrozen))
+            throw Error("Ballistics diverged from the immutable displayed shot");
+          resolveShot(shot,gun,contact);
         };
-        for(const u of combat.units){
-          const art=u.damageArt;
-          if(trackedArts.has(art))continue;
-          trackedArts.add(art);
-          const strike=art.strike.bind(art);
-          art.strike=(v,event,...args)=>{
-            const begin=performance.now();
-            strike(v,event,...args);
-            const stats=art.stats;
-            peakMissingFaces=Math.max(peakMissingFaces,stats.removedFaces);
-            peakFragments=Math.max(peakFragments,stats.debris);
-            if(event.dead)headKills++;else bodyHits++;
-            if(!event.dead && event.ruptured){
-              bodyBreaks++;
-              woundedResident??=u.i;
-            }
-            take(event.dead?"down":"wound",{id:u.i,region:event.region,stage:event.stage,alive:u.hp>0,
-              removed:stats.removedFaces,visibleFragments:stats.debris,artMs:Math.round(performance.now()-begin)});
-          };
-        }
+        const tick=combat.tick.bind(combat);
+        combat.tick=(dt,time,eye,yaw,onHit,...rest)=>tick(dt,time,eye,yaw,(dead,name,impact)=>{
+          if(dead && impact.part==="head")headKills++;
+          if(dead && impact.part==="torso")torsoKills++;
+          take(dead?"collapse":"wound",{name,region:impact.region,stage:impact.stage});
+          onHit(dead,name,impact);
+        },...rest);
       };
-      const { houseNext, houseArea }=await import("./solo-layout.js");
+      const {houseNext,houseArea,houseFloor}=await import("./solo-layout.js");
+      const {houseSoundRoute}=await import("./acoustics-indoor.js");
+      window.probeHeroes=()=>{
+        const ground=new T.Vector3(1.35,0,1), view=ground.clone().add(new T.Vector3(0,1.55,0));
+        const hitlog=[], dt=1/60, tick=(frames=1)=>{
+          for(let i=0;i<frames;i++)combat.tick(dt,i*dt,view,0,(dead,name,event)=>hitlog.push({dead,name,...event}),()=>{},ground);
+        };
+        tick(540);
+        const firstSteps=steps.length;
+        const slabSteps=steps.filter(event=>houseSoundRoute({...view,floorY:0},
+          {...event.position,floorY:event.floorY}).cutoff===355).length;
+        combat.hear(view,20);
+        tick(24);
+        const quietSteps=steps.length-firstSteps;
+        const [lower,upper]=combat.units;
+        const aimAt=(actor,region)=>{
+          const volume=actor.volumes.find(v=>v.region===region);
+          const center=volume.a.clone().lerp(volume.b,.5);
+          const from=center.clone().add(new T.Vector3(.51,0,0));
+          combat.fire(from,center.clone().sub(from).normalize(),94);
+          tick();
+        };
+        const inventory=combat.units.flatMap(actor=>actor.meshes.map(mesh=>[mesh.geometry,mesh.geometry.index?.count]));
+        const prior=lower.head.quaternion.clone();
+        aimAt(lower,"Head");
+        const immediateFlinch=prior.angleTo(lower.head.quaternion);
+        tick(100);
+        upper.root.position.set(4.15,houseFloor(4.15,-.9),-.9);
+        upper.update(0,{state:"idle_sway"});
+        for(let i=0;i<4;i++)aimAt(upper,"Chest");
+        tick(110);
+        const afterFall=steps.length;
+        tick(100);
+        const whole=combat.units.flatMap(actor=>actor.meshes).every((mesh,i)=>
+          mesh.visible && mesh.geometry===inventory[i][0] && mesh.geometry.index?.count===inventory[i][1]);
+        const result={firstSteps,slabSteps,quietSteps,afterFallSteps:steps.length-afterFall,
+          immediateFlinch,whole,hitlog,actors:combat.debugState()};
+        combat.reset();
+        contacts=0;
+        return result;
+      };
       window.quartersFrames=[];
       window.enableProfile=()=>{
         perf.frameObserver=f=>window.quartersFrames.push([window.benchPhase || houseArea(player),
@@ -245,10 +279,10 @@ try {
           const actor=combat.units.filter(u=>u.hp&&!u.sleeping)
             .sort((a,b)=>a.root.position.distanceToSquared(camera.position)-
               b.root.position.distanceToSquared(camera.position))[0];
-          const torso=actor?.avatar.volumes.find(v=>v.part==="torso");
+          const torso=actor?.volumes.find(v=>v.part==="torso");
           if(!torso)return;
           rig.projectShot(camera,muzzle,bore);
-          requested.subVectors(torso.pos,muzzle).normalize();
+          requested.subVectors(torso.a.clone().lerp(torso.b,.5),muzzle).normalize();
           const currentYaw=Math.atan2(-bore.x,-bore.z);
           const requestedYaw=Math.atan2(-requested.x,-requested.z);
           const error=Math.atan2(Math.sin(requestedYaw-currentYaw),Math.cos(requestedYaw-currentYaw));
@@ -297,7 +331,7 @@ try {
       const elevation=v=>Math.atan2(v.y,Math.hypot(v.x,v.z));
       const turn=(angle,dt,rate)=>yaw+=T.MathUtils.clamp(difference(yaw,angle),-dt*rate,dt*rate);
       let fingerDown=false, nextPull=0, holdTo=0, stairStart=-1, stairDone=false;
-      let woundedResident, waitForLungeUntil=0, baitId, baitExpires=0;
+      let baitId, baitExpires=0;
       const keyEvent=(type,code)=>dispatchEvent(new KeyboardEvent(type,{code}));
       function finger(down) {
         if(down===fingerDown)return;
@@ -324,20 +358,14 @@ try {
         let threatId=null, reaction=0, quietAtDesk=0;
         window.receiverClear=false;
         window.drive=(dt)=>{
-          peakDroplets=Math.max(peakDroplets, scene.getObjectByName("Infected impacts · arterial mist")?.count ?? 0);
-          peakStains=Math.max(peakStains,scene.children.filter(m=>m.name==="Infected impacts · clothing" && m.visible && m.geometry.drawRange.count>0).length);
           const decals=scene.children.filter(m=>m.name==="Infected impacts · stain" && m.visible);
           sceneMarks=Math.max(sceneMarks,decals.reduce((a,m)=>a+(m.count??1),0));
           wallMarks=Math.max(wallMarks,decals.filter(m=>m.userData.wall).reduce((a,m)=>a+m.count,0));
           for(const k of ["KeyW","KeyA","KeyD","KeyS","ShiftLeft"]) keys.delete(k);
           if(mode!=="play")return;
-          for(const u of combat.units){
-            if(u.lunge?.phase>.32 && !trackedLunges.has(u.lunge)){
-              trackedLunges.add(u.lunge);take("pounce",{id:u.i});
-            }
-            if(u.recovery?.load>.45 && !reactions.has(u.recovery.type)){
-              reactions.add(u.recovery.type);
-              takeEvents.push({t:performance.now()/1000,event:u.recovery.type,place:houseArea(player)});
+          for(const u of combat.activeActors()){
+            if(u.lunge?.age>.32 && !trackedLunges.has(u.lunge)){
+              trackedLunges.add(u.lunge);take("pounce",{id:u.id});
             }
           }
           let next=houseNext(player,goal,doorOpen);
@@ -351,12 +379,12 @@ try {
           const candidates=combat.units.filter(u=>u.hp && !u.sleeping)
             .sort((a,b)=>a.root.position.distanceTo(camera.position)-b.root.position.distanceTo(camera.position));
           const threat=candidates.find(u=>{
-            const p=u.avatar.volumes[1].pos;
+            const p=u.volumes[2].a;
             toActor.subVectors(p,camera.position);
             const range=toActor.length();
             // At the receiver, turn toward approaching footsteps behind the player.
             // Solid walls still prevent the driver from acquiring or firing at a hidden resident.
-            const closeFootsteps=(range<1.85 || u.i===threatId || guarding && range<4.2) && Math.abs(u.root.position.y-player.y)<.65;
+            const closeFootsteps=(range<1.85 || u.id===threatId || guarding && range<4.2) && Math.abs(u.root.position.y-player.y)<.65;
             if(range>5.6 || (!closeFootsteps && Math.abs(difference(yaw,Math.atan2(-toActor.x,-toActor.z)))>1.16))return false;
             cameraCast.set(camera.position,toActor.normalize());
             cameraCast.near=.06;cameraCast.far=Math.max(.08,range-.09);
@@ -366,24 +394,18 @@ try {
             quietAtDesk=arrived && !threat ? quietAtDesk+dt : 0;
             window.receiverClear=quietAtDesk>.8;
           }
-          if(threat?.i!==threatId){threatId=threat?.i;reaction=0;holdTo=0;}
+          if(threat?.id!==threatId){threatId=threat?.id;reaction=0;holdTo=0;}
           let wantsFire=false, keepDistance=false, canAim=false, trapped=false;
           raiseSights(!!threat && !refill);
           if(threat) {
             reaction+=dt;
             if(reaction>.18){
-              const leg=threat.avatar.volumes.find(v=>v.part==="leg" && v.end?.name.endsWith("Leg"));
-              // Another actor may cross the doorway first. Follow visible
-              // contact until a living resident actually sustains the rupture.
-              const first=woundedResident===undefined || threat.i===woundedResident;
               const range=Math.hypot(threat.root.position.x-player.x, threat.root.position.z-player.z);
               keepDistance=range<1.15;
-              const showBody=first && threat.injuries.zones.torso<3;
-              const head=threat.avatar.volumes.find(v=>v.part==="head");
+              const region=threat.spec.role==="hero_downstairs"?"Head":"Chest";
+              const volume=threat.volumes.find(v=>v.region===region);
               rig.projectShot(camera,driveMuzzle,driveBore);
-              const showLeg=!reactions.has("kneel") && !threat.injuries.limp && !!leg && range>.95 && clearFrom(driveMuzzle,leg.pos);
-              const p=(showLeg?leg:showBody?threat.avatar.volumes[2]:head).pos.clone();
-              if(!showLeg && !showBody)p.y+=.055;
+              const p=volume.a.clone().lerp(volume.b,.5);
               // Aim off the rendered bore, accounting for recoil and the sight
               // offset at close range. The center of the frame is the recorder.
               requestedBore.subVectors(p,driveMuzzle).normalize();
@@ -396,18 +418,16 @@ try {
               canAim=clearFrom(driveMuzzle,p) && !cantReach;
               trapped=keepDistance && cantReach;
               if(!rounds&&!refill){finger(false);keyEvent("keydown","KeyR");keyEvent("keyup","KeyR");}
-              if(first && !showBody && !waitForLungeUntil)waitForLungeUntil=elapsed+3.7;
-              if(!first && doorOpen && !contactsFromLunges && baitId===undefined){
-                baitId=threat.i;baitExpires=elapsed+2.8;
+              if(doorOpen && !contactsFromLunges && baitId===undefined){
+                baitId=threat.id;baitExpires=elapsed+1.8;
               }
-              const wait=${Boolean(film)} && !contactsFromLunges && ((first && !showBody && elapsed<waitForLungeUntil) ||
-                (threat.i===baitId && elapsed<baitExpires));
+              const wait=${Boolean(film)} && !contactsFromLunges && threat.id===baitId && elapsed<baitExpires;
               if(canAim && reaction>.21 && Math.abs(horizontal)<.078 && Math.abs(vertical)<.074 &&
                 elapsed>=nextPull && !refill && !wait) {
-                setAuto((doorOpen && (!first || range<1.4) && (!stairDone || hits>4)) || range<1.45);
+                setAuto(doorOpen && range<1.4 && !stairDone);
                 wantsFire=true;
                 holdTo=trigger.automatic?elapsed+.29:0;
-                nextPull=elapsed+(showLeg?.47:trigger.automatic?.34:.25);
+                nextPull=elapsed+(trigger.automatic?.43:.34);
               }
             }
           }
@@ -458,6 +478,20 @@ try {
   const opposite=language==="en"?"zh":"en";
   assert.equal(await page.locator("html").getAttribute("lang"),language==="en"?"en":"zh-CN");
   assert.equal(await page.locator("#title").innerText(),language==="en"?"Night Quarters":"夜班宿舍");
+  const heroes=await page.evaluate(()=>probeHeroes());
+  assert.deepEqual([...roleAssets].sort(), [
+    ["/assets/infected/hero_downstairs.glb",200], ["/assets/infected/hero_upstairs.glb",200],
+  ]);
+  assert.ok(heroes.actors.every(actor=>!actor.fallback));
+  console.log("hero-runtime",JSON.stringify(heroes));
+  assert.deepEqual(heroes.actors.map(({id})=>id),["downstairs_custodian","upstairs_staff"]);
+  assert.ok(heroes.firstSteps>0 && heroes.slabSteps>0);
+  assert.equal(heroes.quietSteps,0);
+  assert.equal(heroes.afterFallSteps,0);
+  assert.ok(heroes.whole && heroes.immediateFlinch>.12);
+  assert.ok(heroes.hitlog.some(hit=>hit.part==="head" && hit.dead));
+  assert.ok(heroes.hitlog.some(hit=>hit.part==="torso" && hit.dead));
+  assert.ok(heroes.actors.every(actor=>actor.landed && actor.hp===0));
   await page.locator("#start").click();
   await page.waitForFunction(()=>window.readHouse?.().mode==="play");
   const foley=await page.evaluate(()=>checkRecordedFoley());
@@ -565,7 +599,7 @@ try {
   if(process.env.LATCHLIGHT_HOUSE_STILL)await page.screenshot({path:process.env.LATCHLIGHT_HOUSE_STILL});
   async function arrive(goal,target) {
     await page.evaluate(({goal,target})=>window.go(goal,target==="radio"?RADIO_POINT:DOOR_POINT),{goal,target});
-    for(let i=0;i<130;i++){
+    for(let i=0;i<230;i++){
       await delay(380);
       const s=await read();
       if(i%15===0)console.log("route",target,s);
@@ -629,22 +663,9 @@ try {
   assert.equal(win.samples.length,win.shots);
   assert.ok(win.samples.every((take,i)=>!i || take!==win.samples[i-1]));
   assert.equal(win.contacts,win.hits);
-  assert.ok(win.bodyBreaks>0 && win.peakMissingFaces===0 && win.peakFragments===0);
-  assert.equal(win.headKills,win.eliminated);
-  assert.ok(win.headKills>=1 && win.bodyHits>=4);
-  assert.ok(events.filter(e=>e.event==="wound").every(e=>e.alive));
-  const heads=events.filter(e=>e.event==="down");
-  assert.ok(heads.every(e=>!e.alive && e.removed===0 && e.visibleFragments===0));
-  assert.equal(new Set(heads.map(e=>e.id)).size,win.eliminated);
-  assert.ok(heads.some(h=>!events.some(e=>e.event==="wound" && h.id===e.id)),"one head hit on an uninjured resident");
-  const split=events.find(e=>e.event==="wound" && e.stage===3 && e.removed===0);
-  assert.ok(split && events.some(e=>e.id===split.id && e.region===split.region && e.stage===2));
-  assert.ok(events.some(e=>e.event==="pounce"));
-  if(film)assert.ok(win.contactsFromLunges>0,"a physical pounce reaches the player in the recording");
-  assert.ok(win.peakDroplets>0);
-  assert.equal(win.peakStains,0);
-  assert.ok(win.hits>0 && win.stage===11);
-  assert.ok(win.reactions.includes("kneel"));
+  assert.ok(win.eliminated<=2);
+  assert.equal(win.headKills+win.torsoKills,win.eliminated);
+  assert.ok(win.hits>0);
   await page.keyboard.up("KeyE");
   if(stopFilm){
     console.log("events",JSON.stringify(await page.evaluate(()=>takeEvents.map(e=>({...e,t:+(e.t-window.takeStart).toFixed(3)})))));

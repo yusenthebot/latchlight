@@ -6,7 +6,7 @@ import { makeInfected } from "../src/infected.js";
 import { porterExpression } from "../src/infected-eyes.js";
 import { houseActorGround } from "../src/solo-actor-ground.js";
 import { fireDoorAmbush } from "../src/solo-alert.js";
-import { DOOR, SPAWNS, WALLS, moveHouse } from "../src/solo-layout.js";
+import { DOOR, WALLS, moveHouse } from "../src/solo-layout.js";
 import { advanceResidentLunge, lungePose, startResidentLunge, trimLungeAtPlayer } from "../src/resident-lunge.js";
 
 test("the porter opens his jaw on a lunge and blinks through the same skinned face", () => {
@@ -83,7 +83,7 @@ test("the intact cornea acquires a real target while the cloudy eye drifts, then
 });
 
 test("the porter's skinned sleeves, fingers and head stay behind the masonry until the opening",()=>{
-  const actor=porter(4,true,true), spawn=SPAWNS.find(s=>s.ambush==="door");
+  const actor=porter(4,true,true), spawn={ x: .06, z: -2.05, yaw: Math.atan2(1.38, .01) };
   const wall=WALLS.find(w=>w.id==="fire-wall");
   const jamb=DOOR.x-DOOR.w/2, outside=wall.z+wall.d/2;
   const eye=new Vector3(1.4,1.58,-.95), v=new Vector3();
