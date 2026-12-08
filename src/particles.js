@@ -318,13 +318,23 @@ export function createParticles(scene, maps, budget = 72) {
   function contactDebris(point, normal, material = "stone") {
     const origin = point.clone().addScaledVector(normal, .022);
     const metal = material === "metal";
+    const wet = material === "wet";
     for (let i = 0; i < 4; i++) {
       const velocity = normal.clone().multiplyScalar(.18 + Math.random() * .34);
       velocity.x += (Math.random() - .5) * .40;
       velocity.z += (Math.random() - .5) * .40;
       velocity.y += Math.random() * .31;
-      puff(origin, velocity, i % 2, .035, .19, .30 + Math.random() * .23,
-        metal ? 0xa4a59e : 0xb4a48b, metal ? .15 : .25, 0, .28);
+      if (wet) {
+        const drop = shard(origin, velocity.multiplyScalar(1.35), false);
+        drop.color.setHex(0x54666b);
+        drop.scale.set(.003, .0048, .003);
+        drop.lit = .52;
+        drop.gloss = .22;
+        drop.time = drop.fadeTime = .12 + Math.random() * .10;
+      } else {
+        puff(origin, velocity, i % 2, .035, .19, .30 + Math.random() * .23,
+          metal ? 0xa4a59e : 0xb4a48b, metal ? .15 : .25, 0, .28);
+      }
     }
   }
   function muzzle(pos, dir, strength = 1, withSmoke = true, burst) {

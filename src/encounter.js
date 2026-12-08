@@ -152,9 +152,9 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
     }
   }
   const wallContacts=[];
-  function wallHit(origin, direction, range, sightOnly = false) {
+  function wallHit(origin, direction, range, sightOnly = false, near = .015) {
     lineRay.set(origin, direction);
-    lineRay.near = 0.015;
+    lineRay.near = near;
     lineRay.far = range;
     wallContacts.length=0;
     lineRay.intersectObjects(world.solidSurfaces(lineRay), false, wallContacts);
@@ -242,8 +242,7 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
   }
   function launch(origin, direction, speed, muzzle = origin) {
     hear(origin, 20);
-    const hit = wallHit(origin, direction, 58),
-      mesh = new T.Mesh(bulletGeo, shotMat);
+    const mesh = new T.Mesh(bulletGeo, shotMat);
     mesh.quaternion.setFromUnitVectors(up, direction);
     mesh.scale.y = 0.32;
     scene.add(mesh);
@@ -257,8 +256,7 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
       distance: 0,
       direction: direction.clone(),
       speed,
-      range: hit?.distance ?? 58,
-      hit,
+      range: 58,
     });
   }
   function impact(hit) {
@@ -370,6 +368,10 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
     view.set(x,p.y+.68,z);
     strikeRay.set(sin,0,cos);
     const wall=wallHit(view,strikeRay,Math.max(1,travel+.28));
+    if (travel > 0 && wall?.distance <= .50 && !u.lunge.doorBash && world.physics?.isDoorMesh(wall.object)) {
+      u.lunge.doorBash = true;
+      world.physics.bashDoor(wall.point, strikeRay, 1.15, "infected-" + u.i);
+    }
     const room=wall ? T.MathUtils.clamp((wall.distance-.25)/.78,0,1) : 1;
     const move=trimLungeAtPlayer(p,playerGround,yaw,Math.min(travel,wall ? Math.max(0,wall.distance-.25) : travel));
     if (move>0) moveResident(u,sin*move,cos*move);
@@ -606,9 +608,14 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
       }
     }
     for (let i = shots.length - 1; i >= 0; i--) {
-      const s = shots[i],
-        step = Math.min(s.range, s.speed * dt),
-        end = projectileEnd.copy(s.pos).addScaledVector(s.direction, step);
+      const s = shots[i];
+      const flight = Math.min(s.range, s.speed * dt);
+      // Resolve against current geometry so a moving prop cannot leave a stale impact.
+      // Look slightly past this segment to bound the filter's head-depth trace.
+      const wall = wallHit(s.pos, s.direction, Math.min(s.range, flight + .23), false, s.distance ? 0 : .015);
+      const remaining = wall?.distance ?? s.range;
+      const step = Math.min(flight, remaining);
+      const end = projectileEnd.copy(s.pos).addScaledVector(s.direction, step);
       let spent = false,
         closest = Infinity,
         victim = null,
@@ -618,7 +625,7 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
       for (const u of units) {
         if (u.hp <= 0) continue;
         const limit=Math.min(closest,step);
-        const face = u.goggles?.trace(hitRay,limit,s.range);
+        const face = u.goggles?.trace(hitRay,limit,remaining);
         if (face?.gear && (!gearContact || face.distance < gearContact.distance)) {
           gearContact = face;
           wearer = u;
@@ -673,11 +680,12 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
         spent = true;
       }
       s.range -= step;
-      if (!spent && s.range <= 0.001) {
-        impact(s.hit);
+      if (!spent && wall && wall.distance <= flight) {
+        world.physics?.hit(wall.object, wall.point, s.direction, s.speed > 400 ? 1.3 : 1);
+        impact(wall);
         spent = true;
       }
-      if (spent) {
+      if (spent || s.range <= 0.001) {
         scene.remove(s.mesh);
         shots.splice(i, 1);
       } else {

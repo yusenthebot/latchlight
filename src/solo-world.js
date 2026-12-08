@@ -5,6 +5,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as house from "./solo-layout.js";
 import { nearWallIndex } from "./near-wall.js";
 import { createWreckage } from "./wreckage.js";
+import { createWorldPhysics, stepContact } from "./world-physics.js";
+import { bindUtilityCart } from "./supply-cart.js";
 import { workshopEnvironment } from "./lighting.js";
 import { seededRandom } from "./seeded-random.js";
 import { cacheFixtureCone, quartersLight } from "./quarters-light.js";
@@ -300,7 +302,7 @@ const sliceWindows = [
   { x: 5.5, z: -0.85, width: 2.45, bottom: 3.54, top: 4.75, recessedSill: true },
 ];
 
-export async function buildSoloWorld(scene) {
+export async function buildSoloWorld(scene, renderer, interactions) {
   const colliders = [],
     clearance = nearWallIndex(),
     batches = new Map();
@@ -794,24 +796,24 @@ export async function buildSoloWorld(scene) {
   leaf.name = "Fire door hinge";
   leaf.position.set(door.x + door.w / 2, 0, door.z);
   const fireLeafModel = mountPart("FireDoorLeaf", 0, 0, 0, { parent: leaf, surface: "metal" });
-  const leafSurfaces = [];
   fireLeafModel.traverse((mesh) => {
     if (!mesh.isMesh) return;
     if (mesh.material.name === "FireDoor_WiredGlass") mesh.userData.surface = "glass";
-    leafSurfaces.push(mesh);
-    colliders.push(mesh);
   });
   const doorSign = label("FIRE DOOR", "KEEP SHUT", "#6e3d33");
   for (const sign of [-1, 1]) {
     const signMesh = new T.Mesh(new T.PlaneGeometry(0.52, 0.135), doorSign);
     signMesh.position.set(-0.36, 1.66, sign * 0.034);
     signMesh.rotation.y = sign > 0 ? 0 : Math.PI;
+    signMesh.userData.surface = "metal";
     leaf.add(signMesh);
   }
   scene.add(leaf);
   leaf.traverse((m) => {
     if (m.isMesh) m.layers.enable(1);
   });
+  const physics = createWorldPhysics({ bus: interactions, leaf, onDoorDust: ruin.doorDust });
+  ruin.dressPhysics(physics);
 
   // 2. Ajar Heavy Steel Door into the Side Room (SIDE_ROOM_DOOR at x=-0.10, z=0.48)
   const sd = house.SIDE_ROOM_DOOR;
@@ -830,17 +832,17 @@ export async function buildSoloWorld(scene) {
 
   // 4. Battered Stainless Utility Cart in the Main Corridor (Blender 5.2 hero prop)
   const cc = house.CORRIDOR_CART;
-  mountPart("UtilityCart", cc.x, 0, cc.z, {
+  const cartMesh = mountPart("UtilityCart", cc.x, 0, cc.z, {
     ry: Math.PI / 2 + cc.yaw,
     surface: "metal",
-    onSolid: solid,
   });
-  piece(drapedCloth(0.38, 0.42, 0.06, 0.7), wool, cc.x - 0.02, 0.255, cc.z - 0.08, {
-    tile: 0,
-    ry: 0.22,
-    collide: false,
-    surface: "wood",
-  });
+  const cloth = new T.Mesh(drapedCloth(.38, .42, .06, .7), wool);
+  cloth.position.set(cc.x - .02, .255, cc.z - .08);
+  cloth.rotation.y = .22;
+  cloth.receiveShadow = true;
+  cloth.userData.surface = "wood";
+  scene.add(cloth);
+  bindUtilityCart(physics, cartMesh, cloth);
 
   // 5. Rusted Electrical Breaker Panel in the Side Room (Blender 5.2 hero prop + crimson pilot glow)
   const bp = house.BREAKER_PANEL;
@@ -1035,6 +1037,9 @@ export async function buildSoloWorld(scene) {
     light.target.position.copy(target);
     cacheFixtureCone(light);
     scene.add(light, light.target);
+    physics.bindFixture(fixtureGroup, {
+      light, floorY: spec.ground, length: .52, damping: 2.2, onAimChanged: cacheFixtureCone,
+    });
 
     // Bind emissive glass/tube material into ruin.electric so shooting/flickering works organically
     let emissiveMat = null;
@@ -1162,30 +1167,26 @@ export async function buildSoloWorld(scene) {
     }
     mount.updateWorldMatrix(true, true);
     const propSurface = name.includes("metal") ? "metal" : "wood";
+    const dynamic = /chair|toolbox|cardboard_box|wooden_crate/.test(name);
     mount.traverse((mesh) => {
       if (!mesh.isMesh) return;
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.layers.enable(1);
       mesh.userData.surface = propSurface;
       mesh.userData.friction = house.SURFACE_MATERIALS[propSurface].friction;
-      colliders.push(mesh);
-      clearance.add(mesh);
+      if (!dynamic) solid(mesh);
+    });
+    if (dynamic) physics.bindClutter(mount, {
+      mass: name.includes("chair") ? 5 : name.includes("cardboard") ? .65 : 2.6,
+      material: name.includes("cardboard") ? "cardboard" : propSurface,
     });
   }
 
-  let targetAngle = 0,
-    lastShadow = -Infinity,
-    lastLeafShadow = Infinity;
-
-  function updateDoor(dt) {
-    const wasMoving = leaf.rotation.y !== targetAngle;
-    const angle = T.MathUtils.damp(leaf.rotation.y, targetAngle, 11, dt);
-    if (wasMoving) {
-      leaf.rotation.y = Math.abs(angle - targetAngle) < 0.01 ? targetAngle : angle;
-      leaf.updateWorldMatrix(true, true);
-    }
-    return wasMoving && leaf.rotation.y === 0 && targetAngle === 0;
-  }
+  colliders.push(...physics.shotMeshes);
+  const doorPhysics = physics.door;
+  const movingShadows = physics.shotMeshes.filter(mesh => mesh.castShadow)
+    .map(mesh => ({ mesh, last: mesh.matrixWorld.elements.slice() }));
+  let lastShadow = -Infinity, lastLeafShadow = Infinity;
 
   function updateShadows(time, force = false, viewer) {
     const showUpper = !viewer || viewer.y > 0.98,
@@ -1199,7 +1200,15 @@ export async function buildSoloWorld(scene) {
     water.sheet.visible = !viewer || viewer.y < house.RISE - 0.14;
     for (let i = 0; i < points.length; i++) bounceLevels[i].value = points[i].intensity / sliceFixtures[i].power;
     if (force || time - lastShadow >= 1 / 14) {
-      if (force || Math.abs(lastLeafShadow - leaf.rotation.y) > 0.015) {
+      let propMoved = false;
+      for (const { mesh, last } of movingShadows) {
+        const matrix = mesh.matrixWorld.elements;
+        if (viewer && Math.hypot(viewer.x - matrix[12], viewer.y - matrix[13], viewer.z - matrix[14]) > 9) continue;
+        if (!matrix.some((value, i) => Math.abs(value - last[i]) > .003)) continue;
+        for (let i = 0; i < 16; i++) last[i] = matrix[i];
+        propMoved = true;
+      }
+      if (force || propMoved || Math.abs(lastLeafShadow - leaf.rotation.y) > 0.015) {
         for (const s of fixedShadows) s.shadow.needsUpdate = true;
         moon.shadow.needsUpdate = true;
         lastLeafShadow = leaf.rotation.y;
@@ -1214,7 +1223,7 @@ export async function buildSoloWorld(scene) {
 
   function solidSurfaces(ray) {
     const result = clearance.nearby(ray);
-    result.push(...leafSurfaces);
+    result.push(...physics.shotMeshes);
     return result;
   }
 
@@ -1228,6 +1237,7 @@ export async function buildSoloWorld(scene) {
 
   return {
     ruin,
+    physics,
     colliders,
     medkit,
     playableShellBounds,
@@ -1240,8 +1250,10 @@ export async function buildSoloWorld(scene) {
     surfaceAt: house.surfaceAt,
     frictionAt: house.frictionAt,
     roomZoneAt: house.roomZoneAt,
-    portalState: (id) => id === "fire-door" && targetAngle === ajarAngle
-      ? "ajar" : house.portalState(id, targetAngle === openAngle),
+    stepContact: (position, surface) => stepContact(position, surface, ruin.glassUnderfoot(position)),
+    portalState: (id) => id === "fire-door"
+      ? doorPhysics.opening > .82 ? "open" : doorPhysics.opening > .03 ? "ajar" : "closed"
+      : house.portalState(id),
     isUnderUpstairsThreat: house.isUnderUpstairsThreat,
     takeMedkit(taken) {
       if (tin.visible === !taken) return;
@@ -1250,23 +1262,14 @@ export async function buildSoloWorld(scene) {
       moon.shadow.needsUpdate = true;
     },
     setDoor(open, immediate = false) {
-      targetAngle = open ? openAngle : 0;
-      if (immediate) {
-        leaf.rotation.y = targetAngle;
-        leaf.updateWorldMatrix(true, true);
-      }
+      if (immediate && !open) physics.reset();
+      else doorPhysics.setTarget(open ? openAngle : 0, immediate);
     },
-    setDoorAjar(angleRadians = ajarAngle) {
-      targetAngle = T.MathUtils.clamp(angleRadians, openAngle, 0);
-    },
-    get doorAngle() { return leaf.rotation.y; },
-    get doorOpening() {
-      return Math.min(1, leaf.rotation.y / openAngle);
-    },
-    get doorPassable() {
-      return targetAngle === openAngle && leaf.rotation.y === openAngle;
-    },
-    updateDoor,
+    setDoorAjar(angle = ajarAngle) { doorPhysics.setTarget(angle); },
+    get doorAngle() { return doorPhysics.angle; },
+    get doorOpening() { return doorPhysics.opening; },
+    get doorPassable() { return doorPhysics.passable; },
+    updateDoor(dt, actors) { physics.update(dt, actors); },
     nearbyWalls(ray) {
       const result = solidSurfaces(ray);
       ruin.addSolidPanes(ray, result);

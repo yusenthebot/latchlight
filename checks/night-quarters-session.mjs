@@ -25,13 +25,23 @@ try {
     if(await fetch(url+"/health").then(r=>r.ok).catch(()=>false))break;
     await delay(100);
   }
-  browser=await chromium.launch({channel:"chrome",args:["--no-proxy-server"]});
+  browser=await chromium.launch({channel:"chrome",headless:true,args:["--headless=new","--no-proxy-server"]});
   const page=await browser.newPage({deviceScaleFactor:profile?2:1,viewport:profile?{width:1440,height:900}:film?{width:1920,height:1080}:
     {width:process.env.LATCHLIGHT_HOUSE_STILL?1440:960,height:process.env.LATCHLIGHT_HOUSE_STILL?900:600}});
   const errors=[];
-  if(process.env.LATCHLIGHT_HOUSE_COMPAT)await page.addInitScript(()=>{
-    HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new Error("drag controls"));
-  });
+  const compat = Boolean(process.env.LATCHLIGHT_HOUSE_COMPAT);
+  await page.addInitScript(({ compat })=>{
+    HTMLCanvasElement.prototype.requestPointerLock = () => {
+      if (compat) return Promise.reject(new Error("drag controls"));
+      Object.defineProperty(document,"pointerLockElement",{configurable:true,value:document.querySelector("canvas")});
+      document.dispatchEvent(new Event("pointerlockchange"));
+      return Promise.resolve();
+    };
+    document.exitPointerLock = () => {
+      delete document.pointerLockElement;
+      document.dispatchEvent(new Event("pointerlockchange"));
+    };
+  }, { compat });
   page.on("pageerror",e=>{errors.push(e.message);console.error(e.message);});
   page.on("response",res=>{
     if(res.status()>=400 && res.url().startsWith(url+"/")){
@@ -160,6 +170,12 @@ try {
         world.ruin.reset();
       };
       window.takeEvents=takeEvents;
+      window.checkRecordedFoley=async()=>{
+        const { recordedFiles }=await import("./acoustics-foley.js");
+        const failures=await audio.prepareIndoorFoley();
+        const decoded=recordedFiles.filter(name=>audio.samples.get(name)?.length>0);
+        return { failures, decoded:decoded.length };
+      };
       window.readHouse=()=>({mode,reports,flashes,kicks,contacts,bodyHits,bodyBreaks,headKills,contactsFromLunges,peakFragments,peakMissingFaces,peakDroplets,peakStains,samples:samples.slice(),reactions:[...reactions],automatic:trigger.automatic,rounds,refill,x:player.x,z:player.z,y:player.y,height,armor,doorOpen,hits,shots,eliminated,tuning,grounded,slot,prompt:actionTarget(),loaded:audio.samples.size,soundRunning:audio.ctx?.state==="running",backend:$("#backend").textContent,stage:combat?.units.filter(u=>!u.sleeping).length});
       window.trackActors=()=>{
         const launch=combat.launch.bind(combat);
@@ -363,6 +379,9 @@ try {
   assert.equal(await page.locator("#title").innerText(),language==="en"?"Night Quarters":"夜班宿舍");
   await page.locator("#start").click();
   await page.waitForFunction(()=>window.readHouse?.().mode==="play");
+  const foley=await page.evaluate(()=>checkRecordedFoley());
+  assert.deepEqual(foley,{failures:[],decoded:24});
+  console.log("recorded-foley",foley);
   assert.ok(await page.evaluate(()=>cleanQuarters()));
   await page.evaluate(()=>checkHouseSolids());
   await page.evaluate(()=>trackActors());
@@ -474,7 +493,7 @@ try {
   const firstRifle=events.find(e=>e.event==="shot" && e.rifle);
   assert.ok(firstRifle && firstRifle.ahead>.4 && firstRifle.bore>.8,"the on-screen muzzle and its flash point forward");
   console.log("contact-frames",JSON.stringify(events.filter(e=>e.event==="frame-delay"||e.artMs!==undefined).map(e=>[e.event,Math.round((e.t-events[0].t)*1000),e.ms??e.artMs,e.id,e.region,e.stage])));
-  if(process.env.LATCHLIGHT_HOUSE_COMPAT)assert.match(win.backend,/WebGL 2/);
+  assert.match(win.backend,compat ? /^WebGL 2\b/ : /^WebGPU\b/);
   assert.equal(win.reports,win.shots);
   assert.equal(win.flashes,win.shots);
   assert.equal(win.kicks,win.shots);

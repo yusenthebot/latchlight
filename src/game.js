@@ -167,18 +167,19 @@ const inspectCopy = {
   kit:["急救包 · 补充受损护甲","First aid · Restores damaged armor"],
   radio:["值班电台 · 接应频道","Duty radio · Extraction frequency"],
 };
-function movePlayer(x,z) {
+function movePlayer(x,z,dt) {
   moveOptions.doorOpen = world.doorPassable;
   moveOptions.doorAngle = world.doorAngle;
   moveOptions.jump = height;
-  moveHouse(player,x,z,moveOptions);
+  const travel = world.physics.playerMove(player,x,z,dt,{ jump: height });
+  moveHouse(player,travel.x,travel.z,moveOptions);
 }
 function playerFootstep(intensity, mountLoad = intensity, landing = false) {
   const floorY = player.y + height;
+  const surface = height >= HURDLE.h && onHurdle(player) ? "wood" : world.surfaceAt(player).surface;
   vest.step(mountLoad, landing);
   interactions.emitInteraction({
-    type: "footstep",
-    surface: height >= HURDLE.h && onHurdle(player) ? "wood" : world.surfaceAt(player).surface,
+    ...world.stepContact({ x: player.x, y: floorY, z: player.z }, surface),
     local: true, actorId: "player", intensity, floorY: player.y,
     position: { x: player.x, y: floorY + .065, z: player.z },
   });
@@ -200,8 +201,8 @@ function upstairsAmbience(listening) {
   const nearby = [...hotspots].sort((a, b) =>
     Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z));
   const cue = nearby[!listening && upstairsTake % 3 === 1 ? 1 : 0];
-  const type = cue.cue === "pipe_creak" ? "pipe-creak" :
-    cue.cue === "locked_door_rattle" ? "door-rattle" : "footstep";
+  const type = cue.cue === "locked_door_rattle" ? "door-rattle" :
+    cue.cue === "pipe_creak" || cue.cue === "stair_scrape" ? "ceiling-drag" : "ceiling-thud";
   interactions.emitInteraction({
     type, surface: cue.cue === "stair_scrape" ? "metal" : surface,
     position: { x: cue.x, y: cue.y + .065, z: cue.z }, floorY,
@@ -261,7 +262,6 @@ function interact(target) {
         world.setDoor(false);
         combat.closeDoor();
       }
-      fireDoorContact("door-creak", .59);
       return;
     }
     if (!clearDoorSwing()) return;
@@ -270,13 +270,11 @@ function interact(target) {
     world.setDoor(true);
     combat.openDoor(player);
     fireDoorContact("door-latch", .84);
-    fireDoorContact("door-creak", .9);
     updateMission();
   } else if (target === "close-door") {
     doorOpen = audio.doorOpen = false;
     world.setDoor(false);
     combat.closeDoor();
-    fireDoorContact("door-creak", .7);
   } else if (target === "kit" && armor < 100) {
     armor = Math.min(100,armor+45);
     medTaken = true;
@@ -718,6 +716,7 @@ function shoot() {
   const pulse=.80+Math.random()*.37;
   rig.shoot(pulse);
   rig.projectShot(camera, worldMuzzle, shotDirection);
+  world.physics.shot(worldMuzzle, slot ? 1.45 : 1.08);
   audio.report(slot, worldMuzzle);
   kickShot(shoulderSpring, chestSpring, rollSpring, slot, aim, true);
   flash.fire(worldMuzzle, slot, shotDirection,pulse);
@@ -759,7 +758,7 @@ async function run() {
   const particleMaps = loadParticles();
   const [maps, loadedWorld, loadedRig] = await boot.wait(Promise.all([
     particleMaps,
-    buildSoloWorld(scene, renderer),
+    buildSoloWorld(scene, renderer, interactions),
     createViewModel(renderer, particleMaps, true),
     audio.prepare().catch((e) => console.warn("声音预加载", e)),
   ]));
@@ -792,7 +791,8 @@ async function run() {
         const side = Math.sign(player.z - DOOR.z) || 1;
         impactPoint.z += side * DOOR.d * .5;
         lamp.contactDebris(impactPoint, normal.set(0, 0, side), surface);
-      } else if (type === "ballast-arc" || (type === "footstep" && intensity >= .76 && event.actorId !== "upstairs-ambience")) {
+      } else if (type === "ballast-arc" || (event.fx === "foot-contact" && intensity >= .76) ||
+          (event.local && (event.fx === "splash" || event.fx === "dust"))) {
         lamp.contactDebris(impactPoint, normal.set(0, type === "ballast-arc" ? -1 : 1, 0), surface);
       }
     }
@@ -914,7 +914,15 @@ async function run() {
     }
     if (mode === "play") {
       elapsed += delta;
-      if (world.updateDoor(dt)) fireDoorContact("door-slam", .8);
+      const doorActors = [player];
+      for (const unit of combat.units) {
+        if (unit.hp > 0 && unit.root.visible) doorActors.push(unit.root.position);
+      }
+      world.updateDoor(dt, doorActors);
+      if (cracked && world.physics.door.latched) {
+        cracked = false;
+        combat.closeDoor();
+      }
       if (captionUntil && now > captionUntil) {
         captionHud.textContent = "";
         captionUntil = 0;
@@ -962,15 +970,15 @@ async function run() {
       const sin = Math.sin(yaw), cos = Math.cos(yaw);
       let moved = false;
       advanceJump(dt);
-      contactPush.advance(dt,movePlayer);
-      if (step) movePlayer(step*cos,-step*sin);
+      contactPush.advance(dt,(x,z) => movePlayer(x,z,dt));
+      if (step) movePlayer(step*cos,-step*sin,dt);
       const target = step ? 0 : speed/length;
       const displacement = gait.advance((dx*cos+dz*sin)*target,(-dx*sin+dz*cos)*target,
         dt, world.frictionAt?.(player), grounded, listening || !!step);
       const pace = Math.hypot(gait.velocity.x,gait.velocity.z);
       if (Math.abs(displacement.x)+Math.abs(displacement.z) > .00005) {
         const x = player.x, z = player.z;
-        movePlayer(displacement.x,displacement.z);
+        movePlayer(displacement.x,displacement.z,dt);
         gait.constrain(player.x-x,player.z-z);
         const dist = Math.hypot(player.x-x,player.z-z);
         moved = dist > 0.0001;

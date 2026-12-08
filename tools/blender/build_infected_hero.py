@@ -1043,16 +1043,20 @@ def synthesize_coverall_materials() -> tuple[bpy.types.Material, bpy.types.Mater
     # Darken cloth wrinkle troughs slightly for crisp bodycam readability
     base_col *= (0.80 + 0.28 * np.clip(wrinkle_h, 0.0, 1.2)[..., None])
 
-    # Weathered faded pale silver-grey reflective safety tape bands (exact layout from 03-infected-character-sheet.png!)
+    # Keep the chest strips between the pocket flaps and folded collar so
+    # the layered fabric cannot break them into high-contrast triangles.
     tape = np.zeros((h, w), dtype=np.float32)
     tape[in_torso & (v >= 0.646) & (v <= 0.692)] = 1.0
-    vert_straps = in_torso & (v >= 0.815) & (v <= 0.965) & (
+    vert_straps = in_torso & (
         ((u >= 0.175) & (u <= 0.205))
         | ((u >= 0.295) & (u <= 0.325))
         | ((u >= 0.068) & (u <= 0.098))
         | ((u >= 0.402) & (u <= 0.432))
     )
-    tape[vert_straps] = 1.0
+    tape[vert_straps] = (
+        smoothstep(0.864, 0.875, v[vert_straps])
+        * (1.0 - smoothstep(0.910, 0.922, v[vert_straps]))
+    )
     tape[(u >= 0.51) & (v >= 0.615) & (v <= 0.658)] = 1.0
     tape[(v >= 0.095) & (v <= 0.145)] = 1.0
 
