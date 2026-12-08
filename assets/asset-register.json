@@ -1546,5 +1546,289 @@
     "files": {
       "infected/custodian_hero.glb": "4df0619f760e7c7c10b965dd639f14286e05bcc464165362747a7aaa5e98bd68"
     }
+  },
+  {
+    "title": "Puddle footsteps",
+    "creators": "patchytherat / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/patchytherat/sounds/531566/",
+      "https://cdn.freesound.org/previews/531/531566_5911297-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/puddle-a.wav": "e34ada1fa8b2ceafe22f4fbf842a6ab89a5e1524c7c3ca78c0ed09530edb142a",
+      "audio/cc0-foley/puddle-b.wav": "8833966d78b3cada6d6154525cf061d1f985bff9165a5e2a721bfdc3df979c31"
+    }
+  },
+  {
+    "title": "Footsteps on Metal",
+    "creators": "IENBA / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/IENBA/sounds/698697/",
+      "https://cdn.freesound.org/previews/698/698697_9616576-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/metal-step-a.wav": "73a5938e30827c5e9222464474b7f1e436b7f507c9f2b73b681bf40475c2f115",
+      "audio/cc0-foley/metal-step-b.wav": "cccfa063b6ff6dd46ca31cf2b851ddd7ffb18f3266a1bc2c4aba965357040862",
+      "audio/cc0-foley/metal-step-c.wav": "d376e5de05d9b6ca0403560cef790919bbbffafcb07b05d306008787c401012f"
+    }
+  },
+  {
+    "title": "Heavy Boots Crushing Glass on Tiled Floor SFX",
+    "creators": "Soup_UnderScore / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/Soup_UnderScore/sounds/708023/",
+      "https://cdn.freesound.org/previews/708/708023_14714083-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/glass-crunch.wav": "9ecbf90a3c60ec6f393204476d361fddc4a46074c71959d5b59f65e0f23372d3"
+    }
+  },
+  {
+    "title": "School Door With Metal Latch Inside",
+    "creators": "timonunderwater / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/timonunderwater/sounds/532788/",
+      "https://cdn.freesound.org/previews/532/532788_4682347-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/door-latch.wav": "a8d08b7bfc0c16fbb996251c6590ba2d4943631169b36a1c0efaf3deb3ed400e"
+    }
+  },
+  {
+    "title": "Door Wood Metal Latch Grab Unlock Rattle",
+    "creators": "kyles / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/kyles/sounds/452603/",
+      "https://cdn.freesound.org/previews/452/452603_612689-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/door-rattle.wav": "7f8e2376413776604878aa90535948107a324a57c11b02a2a80255ea54fc7b6b"
+    }
+  },
+  {
+    "title": "Door Close Heavy Metal Glass Slow Creak Seal Theatre",
+    "creators": "LampEight / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/LampEight/sounds/402459/",
+      "https://cdn.freesound.org/previews/402/402459_706234-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/door-creak.wav": "15117ac743147929055563a14ee59aada91946b4bbfcb8941a9ca417d181c581"
+    }
+  },
+  {
+    "title": "Door Metal Big Heavy Close Kinda Slam Thud Echo Offmic",
+    "creators": "kyles / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/kyles/sounds/406197/",
+      "https://cdn.freesound.org/previews/406/406197_612689-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/door-slam.wav": "645d0daba0ccd6c209e90f621850a5e6552be578455fe9480cc4126ac5e1ef0b"
+    }
+  },
+  {
+    "title": "Cloth Rustle 2",
+    "creators": "zazz.sound.design / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/zazz.sound.design/sounds/435290/",
+      "https://cdn.freesound.org/previews/435/435290_726853-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/cloth-a.wav": "aaee991d459c4755ef55f006ea69bc8696916b17ff2e3ad1a2af06525c1c16c5",
+      "audio/cc0-foley/cloth-b.wav": "26b2c940ba2d5ea1d3a15dbe5427c6d9f4a41245f2525d73e46588ff371c9b87"
+    }
+  },
+  {
+    "title": "Cloth Rustle 1",
+    "creators": "zazz.sound.design / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/zazz.sound.design/sounds/435291/",
+      "https://cdn.freesound.org/previews/435/435291_726853-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/cloth-c.wav": "a793750bb9f44b6a957015696fc30953fd87f808fa45d2f497bc87936b766eaa"
+    }
+  },
+  {
+    "title": "Heavy Breathing 1",
+    "creators": "ShaneF91 / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/ShaneF91/sounds/386573/",
+      "https://cdn.freesound.org/previews/386/386573_7233595-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/breath-calm.wav": "dac3a94a7ce27c8d637089fb4d6208e909204d53bd2dbe4756cc1277456eb6e4"
+    }
+  },
+  {
+    "title": "Heavy Breathing Female",
+    "creators": "perspektywa_tn / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/perspektywa_tn/sounds/844097/",
+      "https://cdn.freesound.org/previews/844/844097_18419352-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/breath-panic.wav": "430ed51d221a9244389bc357a0965f155b0b455ca9846921fb978c276beb44b1"
+    }
+  },
+  {
+    "title": "Faulty Fluorescent Light Starter & Hum",
+    "creators": "EverydaySounds / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/EverydaySounds/sounds/125064/",
+      "https://cdn.freesound.org/previews/125/125064_2273054-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/ballast-starter.wav": "b9b70c3c8e81d2da6cdcb4e94eb6b6b62e305c82d2857ce6bd522cefc44fda15"
+    }
+  },
+  {
+    "title": "Neon Tube Fluorescent Light Hum CU2",
+    "creators": "kyles / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/kyles/sounds/454098/",
+      "https://cdn.freesound.org/previews/454/454098_612689-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/ballast-hum.wav": "feb17d30fcf23a15312f768f362561eb0ab481b1c0646d8ac9802192bcdf1d85"
+    }
+  },
+  {
+    "title": "Big Structure Collision Heard From Inside",
+    "creators": "Osvoldon / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/Osvoldon/sounds/653294/",
+      "https://cdn.freesound.org/previews/653/653294_9808878-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/ceiling-thud.wav": "945805e6daac76a629cf688fa8bf68a2bf4e0c7b378b0bc45f25fbb2ff0faa39"
+    }
+  },
+  {
+    "title": "Crowbar Metal Drag on Concrete Scrape",
+    "creators": "kyles / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/kyles/sounds/452587/",
+      "https://cdn.freesound.org/previews/452/452587_612689-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/metal-drag.wav": "91aa084c6bc9b1d4798efe19ab5d06e5818fc1a9dfba368f6d476101f9b42087"
+    }
+  },
+  {
+    "title": "Rolling Metal Cart/Table",
+    "creators": "AcousticEel / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/AcousticEel/sounds/877756/",
+      "https://cdn.freesound.org/previews/877/877756_19517793-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/cart-roll.wav": "3a06e8133757c633790ca3dfdbd18a4859caf2d03dd2bb5f4d24722269efd7d6"
+    }
+  },
+  {
+    "title": "Noisy Rolling Metal Cart on Rubber Wheels",
+    "creators": "reconsider59 / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/reconsider59/sounds/397994/",
+      "https://cdn.freesound.org/previews/397/397994_5388550-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/cart-squeak.wav": "d0f9050f139cf959a82ed307f333d009c73c8979c26c049b640e85f40b4c103a"
+    }
+  },
+  {
+    "title": "Cardboard Box Drop",
+    "creators": "VSokorelos / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/VSokorelos/sounds/346169/",
+      "https://cdn.freesound.org/previews/346/346169_6146418-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/cardboard-drop.wav": "348cb5a3655925eef18483a3be9e03e618e02a52694f712fb4f9d260ab4a2691"
+    }
+  },
+  {
+    "title": "Small Corridor IR",
+    "creators": "LewisEmmott5 / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded room response, excerpted and resampled from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/LewisEmmott5/sounds/732030/",
+      "https://cdn.freesound.org/previews/732/732030_15889796-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/corridor-ir.wav": "47e3e6b4b1ffe145e3b197550c3fb5328cc7d1809819c1e52c7deb1be7bd1a59"
+    }
+  },
+  {
+    "title": "GARAGE 0.78s CORRIDOR-STAIRS IR REVERB",
+    "creators": "djericmark / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded room response, excerpted and resampled from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/djericmark/sounds/732132/",
+      "https://cdn.freesound.org/previews/732/732132_8772782-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/stair-ir.wav": "a1bb54573a9122db3bca11660883c2dbe462e9518b558c1a80f72c9fa11e0d04"
+    }
   }
 ]

@@ -5,9 +5,11 @@ import { readPCM } from "./pcm-audio.js";
 import { baySoundPath, transferSoundPath } from "./bay-acoustics.js";
 import { GENERATOR } from "./chapter.js";
 import { houseAcousticZone, houseSoundRoute, soundRoute } from "./room-acoustics.js";
-import { createIndoorReturns } from "./acoustics-impulse.js";
+import { createIndoorReturns, measuredIndoorImpulse } from "./acoustics-impulse.js";
 import { ballastLoop, bodycamPresence, orientListener, spatialPath } from "./acoustics-playback.js";
-import { indoorContactTakes } from "./acoustics-foley.js";
+import { indoorContactTakes, recordedBreath, recordedCloth, recordedFiles, recordedHum,
+  recordedRoomFiles } from "./acoustics-foley.js";
+import { isFootstep } from "./interaction-bus.js";
 const stone = ["impact_mining_001.ogg", "impact_mining_002.ogg"],
   metal = ["impact_metal_medium_001.ogg", "impact_metal_medium_002.ogg"],
   wood = ["impact_wood_medium_001.ogg", "impact_wood_medium_002.ogg"];
@@ -184,6 +186,29 @@ export class FieldAudio {
     });
     return this.loading;
   }
+  prepareIndoorFoley() {
+    this.foleyLoading ??= this.loadRecordedFoley();
+    return this.foleyLoading;
+  }
+  async loadRecordedFoley() {
+    const decoder = new OfflineAudioContext(1, 1, 44100);
+    const failures = [];
+    await Promise.all(recordedFiles.map(async name => {
+      try {
+        const response = await fetch("assets/audio/" + name);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        this.samples.set(name, await decoder.decodeAudioData(await response.arrayBuffer()));
+      } catch (error) {
+        failures.push({ name, error: error.message });
+      }
+    }));
+    for (const [zone, filename] of Object.entries(recordedRoomFiles)) {
+      const room = this.indoorRooms?.[zone], clip = this.samples.get(filename);
+      if (room && clip) room.convolver.buffer = measuredIndoorImpulse(this.ctx, clip);
+    }
+    this.updateIndoorBed();
+    return failures;
+  }
   async loadSamples(decoder) {
     await Promise.all(
       [
@@ -234,6 +259,7 @@ export class FieldAudio {
     onEnded,
     indoor,
   ) {
+    if (name === "sleeve-brush" && this.indoor && this.samples.has(recordedCloth)) name = recordedCloth;
     if (!this.ctx || !this.enabled || !this.samples.has(name) || (follow && this.playing === false)) return;
     const src = this.ctx.createBufferSource(),
       gain = this.ctx.createGain();
@@ -359,6 +385,7 @@ export class FieldAudio {
     this.indoor = { doorOpening, zoneAt };
     this.ballastFixture = ballast;
     this.ballastIntensity = 1;
+    if (globalThis.OfflineAudioContext) void this.prepareIndoorFoley();
     if (this.ctx && this.bus && !this.indoorDry) this.createIndoorGraph();
   }
   indoorRoute(listener, event) {
@@ -378,12 +405,14 @@ export class FieldAudio {
     this.indoorDry = ctx.createGain();
     this.indoorSend = ctx.createGain();
     this.listenPresence = bodycamPresence(ctx, this.indoorDry, this.bus);
-    this.indoorRooms = createIndoorReturns(ctx, this.indoorSend, this.indoorDry);
+    const recordings = Object.fromEntries(Object.entries(recordedRoomFiles)
+      .map(([zone, file]) => [zone, this.samples.get(file)]));
+    this.indoorRooms = createIndoorReturns(ctx, this.indoorSend, this.indoorDry, recordings);
     this.bodycamClose = ctx.createGain();
     this.bodycamClose.connect(this.indoorDry);
     this.playerBreathInput = ctx.createBiquadFilter();
     this.playerBreathInput.type = "highpass";
-    this.playerBreathInput.frequency.value = 640;
+    this.playerBreathInput.frequency.value = 135;
     this.playerBreathInput.connect(this.bodycamClose);
     this.updateIndoorBed();
   }
@@ -401,10 +430,16 @@ export class FieldAudio {
     const fixture = this.ballastFixture;
     if (!fixture || !this.ctx.createPanner) return;
     const mix = this.indoorPlacement(fixture, fixture.y, fixture.floorY);
-    if (!this.ballastGain) {
+    const recorded = this.samples.get(recordedHum);
+    if (!this.ballastGain || (recorded && this.ballastSource.buffer !== recorded)) {
+      this.ballastSource?.stop();
+      this.ballastSource?.disconnect();
+      this.ballastPath?.disconnect();
+      this.ballastGain?.disconnect();
       const source = this.ctx.createBufferSource();
-      source.buffer = ballastLoop(this.ctx);
+      source.buffer = recorded ?? ballastLoop(this.ctx);
       source.loop = true;
+      this.ballastSource = source;
       this.ballastGain = this.ctx.createGain();
       this.ballastGain.gain.value = 0;
       this.ballastPath = spatialPath(this.ctx, source, mix, this.indoorSend);
@@ -413,7 +448,7 @@ export class FieldAudio {
       source.start();
     }
     this.ballastPath.update(mix, now);
-    const level = .072 * this.ballastIntensity * mix.volume * (zone === "side-room" ? .7 : 1);
+    const level = .086 * this.ballastIntensity * mix.volume * (zone === "side-room" ? .7 : 1);
     this.ballastGain.gain.setTargetAtTime(level, now, .095);
   }
   bindInteractions(bus, onTake) {
@@ -437,21 +472,22 @@ export class FieldAudio {
     }
     if (this.playing === false || event.intensity <= 0) return;
     const bodycam = local && (type === "gear-rustle" || type === "wall-brush");
-    const mix = local && (type === "footstep" || bodycam)
-      ? { volume: 1, pan: type === "footstep" ? (this.foot++ % 2 ? .12 : -.12) : 0, cutoff: 16000 }
+    const nearFoot = local && isFootstep(type);
+    const mix = nearFoot || bodycam
+      ? { volume: 1, pan: nearFoot ? (this.foot++ % 2 ? .12 : -.12) : 0, cutoff: 16000 }
       : this.indoorPlacement(position, position.y, floorY);
     if (mix.range > 24) return;
     const result = { ...mix, volume: 0, duration: 0 };
-    for (const take of indoorContactTakes(event, mix)) {
+    for (const take of indoorContactTakes(event, mix, name => this.samples.has(name))) {
       // Ceiling hardware radiates on the receiving side of the slab.
       const path = take.radiated ? { ...mix, modes: [], reverb: .26 } : mix;
       const cutoff = take.radiated ? take.cutoff : Math.min(mix.cutoff, take.cutoff);
       const delay = take.delay + Math.min(.065, (mix.range ?? 0) / 343);
-      const dryLevel = local && type === "footstep" ? .37 : 1;
-      const close = bodycam || (local && take.name.startsWith("house-weave-"));
+      const dryLevel = nearFoot ? .37 : 1;
+      const close = bodycam || (local && take.close);
       this.sample(take.name, dryLevel * mix.volume * take.level, take.pitch, delay, mix.pan,
         cutoff, "effects", null, undefined, undefined, { ...path, offset: take.offset,
-          duration: take.duration, close, nearFoot: local && type === "footstep" && !close });
+          duration: take.duration, close, nearFoot: nearFoot && !close });
       const clip = this.samples.get(take.name);
       if (clip) {
         result.volume = Math.max(result.volume, dryLevel * mix.volume * take.level);
@@ -478,14 +514,21 @@ export class FieldAudio {
     const focus = this.listening ? this.listenFocus ?? 1 : 0;
     this.bodycamClose.gain.setTargetAtTime(1 - .965 * focus, now, .06);
     this.listenPresence.gain.setTargetAtTime(2.1 * focus, now, .14);
-    this.air.gain.setTargetAtTime(this.indoorZone === "side-room" ? .058 : .027, now, .18);
+    this.air.gain.setTargetAtTime(0, now, .18);
     if (this.listening || now < (this.nextPlayerBreath ?? 0)) return;
     this.breathTake = ((this.breathTake ?? 0) + 1) % 3;
     const variation = [.05, -.035, .015][this.breathTake];
-    this.nextPlayerBreath = now + 3.5 - 1.6 * this.strain + variation * 4;
-    this.sample("infected-breath.wav", .057 + .104 * this.strain, 1.08 + .17 * this.strain + variation,
-      0, 0, 2050, "effects", null, undefined, undefined,
-      { playerBreath: true, offset: .19 + this.breathTake * .05, duration: .96 });
+    const strain = this.strain || 0;
+    const panicked = strain > .58 || now < (this.panicUntil ?? 0);
+    const capture = panicked ? recordedBreath.panic : recordedBreath.calm;
+    const recorded = this.samples.has(capture);
+    const offsets = panicked ? [0, 1.65, 2.45] : [0, 1.16, 2.39];
+    const duration = panicked ? 1.24 : 1.16;
+    this.nextPlayerBreath = now + 3.65 - 1.56 * strain + variation * 3;
+    this.sample(recorded ? capture : "infected-breath.wav", .075 + .067 * strain + (panicked ? .03 : 0),
+      recorded ? 1 + variation : 1.08 + variation, 0, 0, recorded ? 4900 : 2050,
+      "effects", null, undefined, undefined, { playerBreath: true,
+        offset: recorded ? offsets[this.breathTake] : .19, duration: recorded ? duration : .96 });
   }
   async start() {
     if (!this.ctx) {
@@ -545,7 +588,7 @@ export class FieldAudio {
       source.buffer = buffer;
       source.loop = true;
       const gain = ctx.createGain();
-      gain.gain.value = 0.23;
+      gain.gain.value = this.indoor ? 0 : .23;
       source.connect(gain).connect(this.out);
       source.start();
       this.air = gain;
@@ -599,7 +642,7 @@ export class FieldAudio {
     }
     this.active(true);
     await this.ctx.resume();
-    await this.prepare();
+    await Promise.all([this.prepare(), this.indoor && this.prepareIndoorFoley()]);
   }
   active(on, fadeSeconds = 0.04) {
     if (!on) {
@@ -1180,9 +1223,17 @@ export class FieldAudio {
     );
   }
   hitPlayer() {
+    if (this.ctx && this.indoor) {
+      this.panicUntil = this.ctx.currentTime + 4;
+      this.nextPlayerBreath = this.ctx.currentTime + .18;
+    }
     this.sample("impact_soft_heavy_000.ogg", 0.88, 0.83);
   }
   gear() {
+    if (this.indoor && this.samples.has(recordedCloth)) {
+      this.sample(recordedCloth, .21, 1, 0, 0, 6800, "effects", null, undefined, undefined, { close: true });
+      return;
+    }
     this.sample("impact_metal_light_000.ogg", 0.14, 0.78);
   }
   latch() {

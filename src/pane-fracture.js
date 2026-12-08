@@ -3,6 +3,10 @@ const turn = 2 * Math.PI;
 const clamp = n => Math.max(0.002, Math.min(0.998, n));
 const angle = (x, y) => (Math.atan2(y, x) + turn) % turn;
 
+export function shardLandingTime(height) {
+  return (Math.sqrt(.25 ** 2 + 18.4 * Math.max(0, height)) - .25) / 9.2;
+}
+
 export function fracturePane(u, v, seed) {
   const x = clamp(u), y = clamp(v), rays = [];
   function random() {

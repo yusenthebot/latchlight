@@ -1,16 +1,29 @@
 const surfaces = Object.freeze({
   concrete: 1, linoleum: .69, tile: .86, metal: 1.26, wood: .88, debris: 1.19,
+  wet: 1.08, glass: 1.18, cardboard: .75,
 });
+
+const footsteps = new Set(["footstep", "puddle-step", "metal-step", "debris-crunch"]);
+export const isFootstep = type => footsteps.has(type);
 
 export const interactionProfiles = Object.freeze({
   footstep: Object.freeze({ radius: 8, fx: "foot-contact" }),
+  "puddle-step": Object.freeze({ radius: 8, fx: "splash" }),
+  "metal-step": Object.freeze({ radius: 8, fx: "foot-contact" }),
+  "debris-crunch": Object.freeze({ radius: 8, fx: "dust" }),
   "door-latch": Object.freeze({ radius: 5, fx: "fixture-contact" }),
   "door-creak": Object.freeze({ radius: 8, fx: "fixture-contact" }),
   "pipe-creak": Object.freeze({ radius: 0, fx: null }),
   "door-rattle": Object.freeze({ radius: 0, fx: null }),
+  "door-shudder": Object.freeze({ radius: 10, fx: "lintel-dust" }),
   "door-slam": Object.freeze({ radius: 17, fx: "door-jolt" }),
+  "cart-roll": Object.freeze({ radius: 7, fx: "wheel-contact" }),
   "cart-scrape": Object.freeze({ radius: 12, fx: "scrape" }),
   "cart-squeak": Object.freeze({ radius: 6, fx: "wheel-contact" }),
+  "clutter-bounce": Object.freeze({ radius: 9, fx: "body-contact" }),
+  "lamp-sway": Object.freeze({ radius: 4, fx: "fixture-contact" }),
+  "ceiling-thud": Object.freeze({ radius: 0, fx: null }),
+  "ceiling-drag": Object.freeze({ radius: 0, fx: null }),
   "wall-brush": Object.freeze({ radius: 3, fx: "brush" }),
   "gear-rustle": Object.freeze({ radius: 2.4, fx: null }),
   "glass-break": Object.freeze({ radius: 15, fx: "shards" }),
@@ -58,7 +71,7 @@ export function createInteractionBus({ route }) {
       // Approximate a broadband hearing threshold from transmission, then
       // penalize paths that retain little presence above the thump band.
       const presence = .68 + .32 * Math.min(1, mix.cutoff / 3200);
-      const material = event.type === "footstep" ? surfaces[event.surface] : 1;
+      const material = isFootstep(event.type) || event.type === "clutter-bounce" ? surfaces[event.surface] : 1;
       const radius = base * material * event.intensity * Math.sqrt(mix.gain) * presence;
       return mix.range <= radius ? { radius, range: mix.range, arrival: mix.arrival,
         occludedBy: mix.occludedBy ?? null, vertical: mix.vertical } : null;
