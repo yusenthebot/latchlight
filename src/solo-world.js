@@ -22,6 +22,7 @@ import {
 } from "./quarters-furnishings.js";
 import { dutyBoard, handoverSlip, timeCards } from "./quarters-paper.js";
 import { createCrtMonitor } from "./crt-monitor.js";
+import { createBakedWetPuddleMaterial } from "./wet-floor-ssr.js";
 
 function paint(width, height, draw) {
   const canvas = document.createElement("canvas");
@@ -303,6 +304,49 @@ const sliceWindows = [
   { x: 5.5, z: -0.85, width: 2.45, bottom: 3.54, top: 4.75, recessedSill: true },
 ];
 
+function splitFluorescentTubes(root) {
+  const tubes = root.getObjectByName("Arch_LightFixtures")?.children.find(
+    mesh => mesh.material?.name === "Mat_Fixture_FluorescentTube");
+  const fixtures = new Map();
+  if (!tubes) return fixtures;
+
+  const { geometry } = tubes;
+  const { position } = geometry.attributes;
+  const point = new T.Vector3();
+  const runs = sliceFixtures.flatMap((spec, index) => spec.kind === "troffer" ? [{
+    index, center: new T.Vector3(spec.x, spec.ground + house.CLEAR_HEIGHT, spec.z), indices: [],
+  }] : []);
+  for (let offset = 0; offset < geometry.index.count; offset += 3) {
+    const a = geometry.index.getX(offset);
+    point.fromBufferAttribute(position, a);
+    let nearest = runs[0];
+    for (const run of runs) {
+      if (run.center.distanceToSquared(point) < nearest.center.distanceToSquared(point)) nearest = run;
+    }
+    nearest.indices.push(a, geometry.index.getX(offset + 1), geometry.index.getX(offset + 2));
+  }
+  for (const { index, indices } of runs) {
+    if (!indices.length) continue;
+    const portion = new T.BufferGeometry();
+    for (const [name, attribute] of Object.entries(geometry.attributes)) portion.setAttribute(name, attribute);
+    portion.setIndex(indices);
+    const bounds = new T.Box3();
+    for (const vertex of indices) bounds.expandByPoint(point.fromBufferAttribute(position, vertex));
+    portion.boundingBox = bounds;
+    portion.boundingSphere = bounds.getBoundingSphere(new T.Sphere());
+    const tube = tubes.clone(false);
+    tube.name = "Fluorescent tubes · circuit " + index;
+    tube.geometry = portion;
+    tube.material = tubes.material.clone();
+    // The reflector pan is below the exported tube centerline.
+    tube.position.y -= .032;
+    tubes.parent.add(tube);
+    fixtures.set(index, tube);
+  }
+  tubes.removeFromParent();
+  return fixtures;
+}
+
 async function loadArchitecture(loader) {
   const path = "assets/level/night-quarters-arch.glb";
   const probe = await fetch(path, { method: "HEAD" });
@@ -380,7 +424,6 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
     floorNormal,
     metal,
     metalNormal,
-    yard,
     environment,
     debris,
     debrisNormal,
@@ -405,7 +448,6 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
     texture("concrete_floor_worn_02-normal.jpg"),
     texture("rusty_metal_02-color.jpg", true),
     texture("rusty_metal_02-normal.jpg"),
-    new T.ImageLoader().loadAsync("assets/courtyard.jpg"),
     workshopEnvironment(),
     texture("fx/plaster-color.jpg", true),
     texture("fx/plaster-normal.jpg"),
@@ -429,7 +471,8 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   }
 
   const ruin = createWreckage(scene, supportBelow);
-  const windowGlass = [], wetPuddles = [];
+  const windowGlass = [], windowApertures = [], wetPuddles = [];
+  let rainExterior, bakedGI = false, authoredTubes;
   ruin.plaster = { map: debris, normalMap: debrisNormal };
   scene.background = new T.Color(0x121922);
   scene.environment = environment;
@@ -621,7 +664,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
     depthWrite: false,
     side: T.DoubleSide,
   });
-  const outside = eveningYard(yard);
+  const outside = eveningYard();
 
   function wallSegment(x, y, z, w, h, d, mat = wallPaint) {
     const bottom = y - h / 2;
@@ -768,19 +811,47 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
 
   if (archRoot) {
     scene.add(archRoot);
+    authoredTubes = splitFluorescentTubes(archRoot);
     archRoot.updateMatrixWorld(true);
+    const floorMaterial = new Map();
+    archRoot.getObjectByName("Arch_Floors")?.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      mesh.userData.wetFloor = false;
+      floorMaterial.set(mesh.material.name, mesh.material);
+    });
+    const puddleFinishes = {
+      WetPuddle_Corridor: ["Mat_Floor_CorridorLinoleum", 1.55],
+      WetPuddle_SideRoom: ["Mat_Floor_SideRoomTile", 1.40],
+      WetPuddle_Vestibule: ["Mat_Floor_StairConcrete", 2.20],
+    };
     archRoot.traverse(mesh => {
       if (!mesh.isMesh) return;
       let part = mesh;
       while (part !== archRoot && !/^(WetPuddle_|WindowGlass_)/.test(part.name)) part = part.parent;
       if (part.name.startsWith("WetPuddle_")) {
+        const [name, size] = puddleFinishes[part.name] ?? [];
+        const floor = floorMaterial.get(name);
+        if (floor?.map) mesh.material = createBakedWetPuddleMaterial(floor, size);
+        mesh.receiveShadow = true;
+        mesh.userData.wetFloor = true;
         wetPuddles.push(mesh);
         return;
       }
       if (part.name.startsWith("WindowGlass_")) {
         windowGlass.push(mesh);
+        mesh.userData.glassName = part.name;
         mesh.userData.surface = "glass";
-        solid(mesh);
+        const bounds = new T.Box3().setFromObject(mesh);
+        const center = bounds.getCenter(new T.Vector3());
+        const width = bounds.max.z - bounds.min.z;
+        const height = bounds.max.y - bounds.min.y;
+        ruin.panel(center.x, center.y, center.z, width, height, glass, false, mesh);
+        if (part.name.endsWith("Ext")) {
+          windowApertures.push({
+            name: part.name, x: center.x, z: center.z, outward: Math.sign(center.x),
+            bottom: bounds.min.y, top: bounds.max.y, width,
+          });
+        }
         return;
       }
       mesh.castShadow = mesh.receiveShadow = true;
@@ -788,8 +859,12 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
       mesh.userData.surface ??= "concrete";
       solid(mesh);
     });
-    options.gi?.bindArch?.(archRoot);
-    options.rainExterior?.bindGlass?.(windowGlass);
+    bakedGI = (await options.gi?.apply(archRoot)) > 0;
+    archRoot.getObjectByName("Arch_LightFixtures")?.traverse(mesh => {
+      if (mesh.material?.name === "Mat_Fixture_BulkheadAmber") mesh.material.emissiveIntensity = .85;
+    });
+    windowApertures.sort((a, b) => a.bottom - b.bottom);
+    if (windowApertures.length) rainExterior = options.rainExterior?.(scene, windowApertures);
   }
 
   if (!archRoot) {
@@ -870,7 +945,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   // 1. Interactive Heavy Steel Fire Door (DOOR at x=1.37, z=-1.60)
   const door = house.DOOR;
   const { open: openAngle, ajar: ajarAngle } = house.FIRE_DOOR_ANGLES;
-  mountPart("FireDoorFrame", door.x, 0, door.z, { parent: scene, surface: "metal", onSolid: solid });
+  if (!archRoot) mountPart("FireDoorFrame", door.x, 0, door.z, { parent: scene, surface: "metal", onSolid: solid });
   const leaf = new T.Group();
   leaf.name = "Fire door hinge";
   leaf.position.set(door.x + door.w / 2, 0, door.z);
@@ -898,7 +973,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
 
   // 2. Ajar Heavy Steel Door into the Side Room (SIDE_ROOM_DOOR at x=-0.10, z=0.48)
   const sd = house.SIDE_ROOM_DOOR;
-  mountPart("FireDoorFrame", sd.x, 0, sd.z, { ry: Math.PI / 2, surface: "metal", onSolid: solid });
+  if (!archRoot) mountPart("FireDoorFrame", sd.x, 0, sd.z, { ry: Math.PI / 2, surface: "metal", onSolid: solid });
   // Hinge at north jamb (z = sd.z - sd.w/2), swung ajar into the Side Room (-X)
   mountPart("FireDoorLeaf", sd.x, 0, sd.z - sd.w / 2, {
     ry: Math.PI / 2 - sd.openAngle,
@@ -907,9 +982,11 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   });
 
   // 3. Locked Upper Heavy Steel Fire Door sealing off unused 2F wing (proud of wall face, zero z-fighting)
-  const ld = house.LOCKED_UPPER_DOOR;
-  mountPart("FireDoorFrame", ld.x - 0.06, ld.y, ld.z, { ry: -Math.PI / 2, surface: "metal", onSolid: solid });
-  mountPart("FireDoorLeaf", ld.x - 0.08, ld.y, ld.z + ld.w / 2, { ry: -Math.PI / 2, surface: "metal", onSolid: solid });
+  if (!archRoot) {
+    const ld = house.LOCKED_UPPER_DOOR;
+    mountPart("FireDoorFrame", ld.x - 0.06, ld.y, ld.z, { ry: -Math.PI / 2, surface: "metal", onSolid: solid });
+    mountPart("FireDoorLeaf", ld.x - 0.08, ld.y, ld.z + ld.w / 2, { ry: -Math.PI / 2, surface: "metal", onSolid: solid });
+  }
 
   // 4. Battered Stainless Utility Cart in the Main Corridor (Blender 5.2 hero prop)
   const cc = house.CORRIDOR_CART;
@@ -935,13 +1012,13 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   breaker.traverse(mesh => {
     if (!mesh.isMesh) return;
     for (const material of [mesh.material].flat()) {
-      if (/pilot|statusled/i.test(material.name + " " + mesh.name) && material.emissive) pilots.add(material);
+      if (/pilot|statusled|Mat_Breaker_LED/i.test(material.name + " " + mesh.name) && material.emissive) pilots.add(material);
     }
   });
   const rest = breakerLever.quaternion.clone(), thrown = rest.clone();
   // Blender may specify a local throw axis and travel in node extras.
   const throwAxis = new T.Vector3().fromArray(breakerLever.userData.throwAxis ?? [1, 0, 0]).normalize();
-  thrown.multiply(new T.Quaternion().setFromAxisAngle(throwAxis, breakerLever.userData.throwRadians ?? 2.35));
+  thrown.multiply(new T.Quaternion().setFromAxisAngle(throwAxis, breakerLever.userData.throwRadians ?? (archRoot ? 1.65 : 2.35)));
   const handle = breakerLever.getWorldPosition(new T.Vector3());
   const breakerTarget = { x: handle.x, y: 0, z: handle.z, aimY: handle.y };
   const breakerLedLight = new T.PointLight(0xff381c, .19, 1.4, 2);
@@ -959,8 +1036,8 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   mountPart("BreakerPanel", 3.08, 1.48, 2.15, { ry: -Math.PI / 2, sx: 0.85, sy: 0.85, sz: 0.85, surface: "metal" });
 
   // Wall-mounted caged amber BulkheadLamp beside the Fire Door (visual hero cue!)
-  mountPart("BulkheadLamp", 0.56, 2.02, -1.52, { ry: 0, surface: "metal" });
-  const fireDoorAmberGlow = new T.PointLight(0xffa44c, 1.85, 3.6, 2);
+  if (!archRoot) mountPart("BulkheadLamp", 0.56, 2.02, -1.52, { ry: 0, surface: "metal" });
+  const fireDoorAmberGlow = new T.PointLight(0xffa44c, bakedGI ? .8 : 1.85, 3.6, 2);
   fireDoorAmberGlow.position.set(0.56, 2.02, -1.36);
   scene.add(fireDoorAmberGlow);
 
@@ -968,9 +1045,11 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   // HEATING PIPEWORK, WET LEAKING FLOOR, PLASTER FLAKES & SIDE ROOM FLOOR CABLES
   // =========================================================================
   const W = house.HURDLE;
-  const pipePaint = standard(0x7a7e72, { map: metal, normalMap: metalNormal, roughness: 0.72, metalness: 0.28 });
-  heatingPipework({ box, rod, piece }, { pipe: pipePaint, brass, iron });
-  sideRoomFloorCables({ rod }, rubber);
+  if (!archRoot) {
+    const pipePaint = standard(0x7a7e72, { map: metal, normalMap: metalNormal, roughness: 0.72, metalness: 0.28 });
+    heatingPipework({ box, rod, piece }, { pipe: pipePaint, brass, iron });
+    sideRoomFloorCables({ rod }, rubber);
+  }
   const water = wetPuddles.length ? null : leakingFloor(scene, dampMap, floorNormal);
   if (water) wetPuddles.push(water.sheet);
   plasterFlakes(scene, debris, debrisNormal);
@@ -1006,8 +1085,10 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
 
   // Side Room furnishings (Night-Duty Control & Records Room)
   furnish("folding-wheelchair", -1.42, 0.004, 1.48, -0.62, 0.92);
-  furnish("service-cart", -4.78, 0.004, -0.45, Math.PI * 0.5, 0.96);
-  piece(drapedCloth(0.42, 0.44, 0.06, 0.4), wool, -4.72, 0.225, -0.62, { tile: 0, ry: 0.14, surface: "wood" });
+  if (!archRoot) {
+    furnish("service-cart", -4.78, 0.004, -0.45, Math.PI * 0.5, 0.96);
+    piece(drapedCloth(0.42, 0.44, 0.06, 0.4), wool, -4.72, 0.225, -0.62, { tile: 0, ry: 0.14, surface: "wood" });
+  }
   furnish("switch-cabinet", 5.38, 0.72, 3.95, -Math.PI / 2, 0.66);
 
   const objectOptions = { surface: "wood" };
@@ -1042,7 +1123,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
       }
     }
   }
-  for (const f of house.FURNITURE) {
+  for (const f of archRoot ? [] : house.FURNITURE) {
     const { x, y, z, w, h, d, kind } = f,
       base = y - h / 2,
       top = base + h;
@@ -1095,7 +1176,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   const slips = seededRandom(22361);
   const dutySlip = standard(0xe0d6be, { map: paint(192, 256, handoverSlip), roughness: 1 });
   box(W.x + 0.18, 0.371, W.z - 0.01, 0.174, 0.003, 0.127, dutySlip, { ry: 0.17, tile: 0, collide: false });
-  box(-2.45, 0.785, 0.72, 0.21, 0.003, 0.15, dutySlip, { ry: -0.24, tile: 0, collide: false });
+  if (!archRoot) box(-2.45, 0.785, 0.72, 0.21, 0.003, 0.15, dutySlip, { ry: -0.24, tile: 0, collide: false });
   for (const [cx, cz, gy] of [
     [0.85, 3.85, 0],
     [1.35, -1.25, 0],
@@ -1118,21 +1199,21 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   // REAL BLENDER 5.2 LIGHTING FIXTURES (FluorescentTroffer & BulkheadLamp)
   // =========================================================================
   const points = [], bulbs = [];
-  for (const spec of sliceFixtures) {
-    const id = "residence-" + points.length;
+  for (const [index, spec] of sliceFixtures.entries()) {
+    const id = "residence-" + index;
     const roof = spec.ground === 0 ? house.CLEAR_HEIGHT : spec.ground + house.CLEAR_HEIGHT;
     let fixtureGroup, lightPos;
     if (spec.kind === "troffer") {
-      fixtureGroup = mountPart("FluorescentTroffer", spec.x, roof, spec.z, {
+      fixtureGroup = authoredTubes?.get(index) ?? (!archRoot && mountPart("FluorescentTroffer", spec.x, roof, spec.z, {
         parent: scene,
         ry: spec.ry ?? 0,
         surface: "metal",
         castShadow: false,
         cloneMaterials: true,
-      });
+      }));
       lightPos = new T.Vector3(spec.x, roof - 0.14, spec.z);
     } else {
-      fixtureGroup = mountPart("BulkheadLamp", spec.x, spec.y, spec.z, {
+      fixtureGroup = !archRoot && mountPart("BulkheadLamp", spec.x, spec.y, spec.z, {
         parent: scene,
         ry: spec.ry ?? 0,
         surface: "metal",
@@ -1142,18 +1223,19 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
       lightPos = new T.Vector3(spec.x + Math.sin(spec.ry ?? 0) * 0.16, spec.y, spec.z + Math.cos(spec.ry ?? 0) * 0.16);
     }
     const target = new T.Vector3(spec.aim[0], spec.ground + spec.aim[1], spec.aim[2]);
-    const light = new T.SpotLight(spec.color, spec.power * (spec.output ?? 1), 8.2, spec.angle, spec.penumbra, 2);
+    const liveOutput = bakedGI ? .46 : 1;
+    const light = new T.SpotLight(spec.color, spec.power * (spec.output ?? 1) * liveOutput, 8.2, spec.angle, spec.penumbra, 2);
     light.name = "Quarters circuit · " + id;
     light.position.copy(lightPos);
     light.target.position.copy(target);
     cacheFixtureCone(light);
     scene.add(light, light.target);
-    physics.bindFixture(fixtureGroup, {
+    if (!archRoot) physics.bindFixture(fixtureGroup, {
       light, floorY: spec.ground, length: .52, damping: 2.2, onAimChanged: cacheFixtureCone,
     });
 
     const bulbMeshes = [], emissiveMaterials = new Set();
-    fixtureGroup.traverse((m) => {
+    fixtureGroup?.traverse?.((m) => {
       if (!m.isMesh) return;
       const emitting = [m.material].flat().filter(material =>
         material.emissiveMap || material.emissive && material.emissive.getHex() !== 0);
@@ -1163,7 +1245,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
       }
     });
     const [emissiveMat = null] = emissiveMaterials;
-    const bounds = new T.Box3().setFromObject(fixtureGroup);
+    const bounds = fixtureGroup ? new T.Box3().setFromObject(fixtureGroup) : null;
     ruin.electric.lamp(id, light, bounds, emissiveMat, Boolean(spec.flutters), spec.kind === "bulkhead" ? .28 : 0);
     if (emissiveMat) ruin.electric.bulb(id, emissiveMat, bounds, bulbMeshes);
     points.push(light);
@@ -1172,7 +1254,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   if (points[1]) points[1].userData.quartersReturn = true;
 
   // Cool moonlight exterior skylight pouring through the stairwell window bars
-  const stairSky = new T.SpotLight(0xa4c4e4, 128, 14, 0.72, 0.62, 2);
+  const stairSky = new T.SpotLight(0xa4c4e4, bakedGI ? 58 : 128, 14, 0.72, 0.62, 2);
   stairSky.position.set(7.65, 5.1, -0.34);
   stairSky.target.position.set(3.55, 1.45, -1.55);
   scene.add(stairSky, stairSky.target);
@@ -1208,7 +1290,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   const hemi = quartersAmbient(bounceLevels[1]);
   scene.add(hemi);
 
-  const moon = new T.DirectionalLight(0xa9c7e4, 2.05);
+  const moon = new T.DirectionalLight(0xa9c7e4, bakedGI ? .85 : 2.05);
   moon.position.set(-14, 7.5, 3.6);
   moon.target.position.set(0, 1.1, -0.3);
   moon.castShadow = true;
@@ -1243,15 +1325,20 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   // Hyper-detailed Side Room & Corridor secondary scanned props (metal shelving, overturned chair, crates, boxes)
   const props = [
     // South wall metal storage shelving inside Side Room (exact match with FURNITURE racks)
-    ["worn_metal_rack", -3.85, 0.0, 2.48, 1.88, Math.PI, 1.5, 0.5],
-    ["worn_metal_rack", -1.65, 0.0, 2.48, 1.88, Math.PI, 1.45, 0.5],
+    ...(!archRoot ? [
+      ["worn_metal_rack", -3.85, 0.0, 2.48, 1.88, Math.PI, 1.5, 0.5],
+      ["worn_metal_rack", -1.65, 0.0, 2.48, 1.88, Math.PI, 1.45, 0.5],
+    ] : []),
     // Overturned mid-century chair beside Side Room records desk
     ["mid_century_lounge_chair", -2.55, 0.0, 1.62, 0.88, 0.48, 0.88, 0.78, -1.04],
     // Desk & shelving clutter inside Side Room
-    ["metal_toolbox", -2.1, 0.785, 0.78, 0.24, -0.32, 0.48, 0.36],
-    ["cardboard_box_01", -3.95, 0.92, 2.46, 0.28, 0.08],
-    ["cardboard_box_01", -1.52, 0.92, 2.46, 0.26, -0.14],
-    ["cardboard_box_01", -4.45, 0.0, 1.85, 0.32, 0.28],
+    archRoot ? ["metal_toolbox", -3.68, 0, 1.23, 0.24, -0.32, 0.48, 0.36] :
+      ["metal_toolbox", -2.1, 0.785, 0.78, 0.24, -0.32, 0.48, 0.36],
+    ...(!archRoot ? [
+      ["cardboard_box_01", -3.95, 0.92, 2.46, 0.28, 0.08],
+      ["cardboard_box_01", -1.52, 0.92, 2.46, 0.26, -0.14],
+      ["cardboard_box_01", -4.45, 0.0, 1.85, 0.32, 0.28],
+    ] : [["cardboard_box_01", -4.32, 0, 1.40, .28, .09]]),
     ["old_gas_mask", -3.65, 1.42, 2.45, 0.22, -0.25],
     ["fishermans_hat", -2.62, 0.785, 0.68, 0.11, 0.68],
     // Grounded crate debris in North Fire Vestibule
@@ -1371,7 +1458,9 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
       const emergency = spec.kind === "bulkhead" ? .28 : 0;
       const supply = supplied ? emergency + (1 - emergency) * ignition : 1;
       points[i].intensity *= supply;
-      for (const bulb of bulbs[i]) bulb.emissiveIntensity = 2.8 * ruin.electric.level("residence-" + i) * supply;
+      for (const bulb of bulbs[i]) {
+        bulb.emissiveIntensity = (archRoot ? 5.4 : 2.8) * ruin.electric.level("residence-" + i) * supply;
+      }
     });
     breakerLedLight.intensity = powerOn ? .04 : .19;
     for (const pilot of pilots) pilot.emissiveIntensity = powerOn ? .12 : .52;
@@ -1398,7 +1487,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
     age = immediate ? Infinity : 0;
     starterPending = on && !immediate;
     if (immediate || !on) crt.setPower(on, immediate);
-    options.gi?.setPowerState?.(on, immediate);
+    if (immediate) options.gi?.setPowerState(Number(on));
     if (!immediate) interactions?.emitInteraction({
       type: "door-slam", surface: "metal", position: handle, floorY: breakerTarget.y,
       intensity: .75, actorId: bp.id, local: true,
@@ -1418,6 +1507,8 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
     archRoot,
     wetPuddles,
     windowGlass,
+    windowApertures: archRoot ? windowApertures : undefined,
+    rainExterior,
     crtScreen,
     breakerLever,
     breakerTarget,
@@ -1464,7 +1555,8 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
     },
     solidSurfaces,
     fillAt(position, yaw, pitch) {
-      return quartersLight(position, yaw, pitch, points, leaf.rotation.y, sliceWindows);
+      return quartersLight(position, yaw, pitch, points, leaf.rotation.y,
+        windowApertures.length ? windowApertures : sliceWindows, options.gi?.powerBlend);
     },
     updateShadows,
     setPlanarReflection(enabled) { water?.setPlanarReflection(enabled); },

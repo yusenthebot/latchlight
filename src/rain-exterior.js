@@ -6,10 +6,10 @@ export const rainDepthRange = Object.freeze({ near: 4, far: 28 });
 const { attribute, cameraPosition, mix, mx_noise_float, normalWorldGeometry, positionLocal, positionWorld,
   reference, smoothstep, time, uv, vec2, vec3 } = T.TSL;
 
-export function createRainWindowMaterial(lamp) {
+export function createRainWindowMaterial(lamp, gltfUV = false) {
   const material = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false,
     side: T.DoubleSide, fog: false });
-  const pane = uv();
+  const pane = gltfUV ? vec2(uv().x, uv().y.oneMinus()) : uv();
   const lane = pane.x.mul(39);
   const jitter = lane.floor().mul(73.912).sin().mul(4375.8).fract();
   const drift = pane.y.mul(11.7).add(jitter.mul(17.3)).sin().mul(.07);
@@ -186,13 +186,15 @@ export function createRainExterior(scene, windowApertures) {
   }
   scene.add(group);
 
-  const paneMaterial = createRainWindowMaterial(scene.getObjectByName("Bodycam shoulder LED"));
+  const paneMaterial = createRainWindowMaterial(scene.getObjectByName("Bodycam shoulder LED"),
+    windowApertures.some(aperture => /^WindowGlass_/.test(aperture.name)));
   const panes = new Map();
   const interiorMaterials = new Map();
   scene.traverse(object => {
-    if (!object.isMesh || !/^WindowGlass(?:_|$)/i.test(object.name)) return;
+    if (!object.isMesh || !/^WindowGlass(?:_|$)/i.test(object.userData.glassName ?? object.name)) return;
     const source = object.material;
-    const interior = /(?:Obs|Observation)$/i.test(object.name) || object.userData.rainExterior === false;
+    const interior = /(?:Obs|Observation)$/i.test(object.userData.glassName ?? object.name) ||
+      object.userData.rainExterior === false;
     let replacement = paneMaterial;
     if (interior) {
       if (!(source.transmission > 0)) return;

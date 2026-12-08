@@ -11,7 +11,6 @@ import { chromium } from "playwright-core";
 const [destination, build = ".", backend = "webgpu", variant, assetDirectory] = process.argv.slice(2);
 const withFixtureGI = variant === "fixture-gi";
 const withCyclesGI = variant === "cycles-gi";
-const withGI = withFixtureGI || withCyclesGI;
 const uncapped = process.env.LATCHLIGHT_UNCAPPED === "1";
 assert(destination && ["webgpu", "webgl2"].includes(backend) && (!withCyclesGI || assetDirectory),
   "Usage: node checks/m1-rendering-capture.mjs OUTPUT [BUILD] [webgpu|webgl2] [fixture-gi|cycles-gi ASSET_DIR]");
@@ -36,33 +35,25 @@ const host = spawn(process.execPath, ["tools/serve.mjs"], {
 });
 const exited = once(host, "exit");
 
-const corridor = [[1.14, -.27, 2.65], [.74, 1.15, -1.62], true];
-const room = [[-1.12, 0, 1.77], [-3.45, 1.64, -.67], false];
-const giName = withCyclesGI ? "cycles-gi" : "fixture-gi";
-const views = withGI ? [
-  [`01-${giName}-off`, ...corridor.slice(0, 2), false, true, 0],
-  [`02-${giName}-midpoint`, ...corridor.slice(0, 2), false, true, .5],
-  [`03-${giName}-on`, ...corridor.slice(0, 2), false, true, 1],
-  ...(withCyclesGI ? [
-    ["04-stairwell-window", [4.16, 2.51, -.94], [9, 4.09, -.94], false, true, 1],
-    ["05-stairwell-window-shift", [4.16, 2.51, -.44], [9, 4.09, -.44], false, true, 1],
-    ["06-side-room-window", [-3.68, 0, .25], [-10, 1.58, .25], false, true, 1],
-    ["07-side-room-window-shift", [-3.68, 0, .75], [-10, 1.58, .75], false, true, 1],
-    ["08-side-room-window-flashlight", [-3.68, 0, .25], [-10, 1.58, .25], true, true, 1],
+const quick = process.env.LATCHLIGHT_CAPTURE_QUICK === "1";
+const corridor = [[1.19, 1.67, 4.53], [.38, 1.37, -1.56]];
+const sideRoom = [[-1.16, 1.64, 1.04], [-3.05, 1.06, -1.23]];
+const troffer = [[.72, 2.09, 3.36], [.66, .74, -.25]];
+const stairsA = [[3.33, 3.40, -.74], [6.2, 3.85, -1.35]];
+const stairsB = [[3.33, 3.40, -.24], [6.2, 3.85, -.85]];
+const views = [
+  ["02-corridor-poweroff-gi", ...corridor, false, true, 0],
+  ["02b-corridor-midpoint", ...corridor, false, true, .5],
+  ["03-corridor-poweron-gi", ...corridor, false, true, 1],
+  ...(backend === "webgpu" && !withFixtureGI ? [
+    ["03b-corridor-poweron-ssr-off", ...corridor, false, false, 1],
+    ["03c-corridor-troffer-ssr", ...troffer, false, true, 1],
+    ["03d-corridor-troffer-ssr-off", ...troffer, false, false, 1],
   ] : []),
-] : [
-  ["01-corridor", ...corridor, true],
-  ...(backend === "webgpu" ? [
-    ["01b-corridor-ssr-off", ...corridor, false],
-    ["01c-troffer-reflection", [.72, -.30, 2.95], [1.08, .10, -1.62], true],
-  ] : []),
-  ["02-close-wall", [.52, 0, 1.62], [-.04, 1.40, 1.48], true],
-  ["03-east-window", [4.16, 2.51, -.94], [9, 4.09, -.94], false],
-  ["04-east-window-shift", [4.16, 2.51, -.44], [9, 4.09, -.44], false],
-  ["05-side-window", [-3.68, 0, .25], [-10, 1.58, .25], false],
-  ["06-side-window-shift", [-3.68, 0, .75], [-10, 1.58, .75], false],
-  ["07-lamp-off", ...room],
-  ["08-bulkhead", [4.14, .76, 1.45], [5.39, 2.25, 1.12], false],
+  ["04-sideroom-breaker-crt-rain", ...sideRoom, false, true, 1],
+  ["05-stairwell-rain-parallax-a", ...stairsA, false, true, 1],
+  ["06-stairwell-rain-parallax-b", ...stairsB, false, true, 1],
+  ["07-upstairs-vintage-radio", [-3.99, 4.04, 4.83], [-4.68, 3.96, 4.61], false, true, 1],
 ];
 const errors = [];
 let browser;
@@ -79,6 +70,10 @@ try {
       ...(uncapped ? ["--disable-frame-rate-limit", "--disable-gpu-vsync"] : [])],
   });
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+  page.on("response", response => {
+    if (response.status() >= 400 || response.url().endsWith("/assets/courtyard.jpg"))
+      errors.push(response.status() + " " + response.url());
+  });
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => {
     if (message.type() === "error" || /GPUValidationError|too many.*texture|render pipeline.*invalid/i.test(message.text()))
@@ -140,7 +135,9 @@ try {
       };
     }
   });
-  if (withCyclesGI) {
+  if (withFixtureGI) {
+    await page.route("**/assets/level/night-quarters-arch.glb", route => route.fulfill({ status: 204 }));
+  } else if (withCyclesGI) {
     await page.route("**/assets/level/*", async route => {
       const filename = new URL(route.request().url()).pathname.split("/").at(-1);
       if (assets.has(filename)) await route.fulfill(assets.get(filename));
@@ -154,10 +151,10 @@ try {
     const source = await response.text();
     const anchor = "    lamp.update(mode ===";
     const combat = "      combat.tick(dt,elapsed";
-    const lens = "  const lens = createLens(renderer, scene, camera, rig, true);";
+    const lens = "  const lens = createLens(renderer, scene, camera, rig, true, {";
+    const afterLens = "  resolution=quartersResolution";
     assert(source.includes(anchor) && source.includes(combat) && source.includes(lens));
     const fixture = `
-  const { createLevelGI } = await import('/src/level-gi.js');
   const fixtureMeshes = [];
   scene.traverse(mesh => {
     if (!mesh.isMesh || !mesh.geometry.hasAttribute('uv') || !mesh.material?.isMeshStandardMaterial) return;
@@ -178,57 +175,33 @@ try {
   };
   const gi = createLevelGI({ powerOffUrl: 'off', powerOnUrl: 'on',
     loadTexture: url => createTexture(url === 'on'), loadMeta: () => ({ lightMapIntensity: 1.4 }) });
-  const lens = createLens(renderer, scene, camera, rig, true, {
-    levelGI: gi, architecture: { traverse: visit => fixtureMeshes.forEach(visit) },
-  });
+  await gi.apply({ traverse: visit => fixtureMeshes.forEach(visit) });
   window.fixtureGI = gi;
 `;
-    const cycles = `
-  const { createLevelGI } = await import('/src/level-gi.js');
-  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-  const arch = (await new GLTFLoader().loadAsync('assets/level/night-quarters-arch.glb')).scene;
-  for (const object of scene.children) {
-    if ((object.isMesh || object.isGroup) && object.name !== 'Fire door hinge') object.visible = false;
-  }
-  arch.traverse(mesh => {
-    if (!mesh.isMesh || !mesh.geometry.hasAttribute('uv1')) return;
-    mesh.receiveShadow = true;
-    mesh.castShadow = !/^WetPuddle/.test(mesh.name);
-    mesh.layers.enable(1);
-  });
-  scene.add(arch);
-  const gi = createLevelGI();
-  const loadedGI = await gi.ready;
-  if (!loadedGI.dualState) throw new Error('The Cycles lightmaps did not both load');
-  const lens = createLens(renderer, scene, camera, rig, true, {
-    levelGI: gi, architecture: arch,
-    windowApertures: [
-      { x: -5.2, z: .25, outward: -1 }, { x: 5.5, z: -.85, outward: 1 },
-    ],
-  });
-  window.fixtureGI = gi;
-  window.cyclesStats = {
-    resolution: loadedGI.metadata.resolution, irradianceScale: loadedGI.metadata.irradianceScale,
-    bakeSamples: loadedGI.metadata.bakeSamples,
-  };
-`;
-    const setup = withFixtureGI ? fixture : withCyclesGI ? cycles : lens;
     const injected = `    if (window.lightingPose) {
-      const [eye, target, enabled, reflect] = window.lightingPose;
+      const [eye, target, enabled, reflect, showRig] = window.lightingPose;
       camera.position.fromArray(eye);
-      camera.position.y += 1.58;
       camera.lookAt(...target);
       camera.updateMatrixWorld();
+      rig.scene.visible = showRig;
       lampPose = { position: camera.position, yaw: camera.rotation.y, pitch: camera.rotation.x - .016 };
       lampOn = enabled;
       window.m1Lens.setWetFloorReflections(reflect !== false);
-      if (window.fixturePowerTarget !== undefined) window.fixtureGI.setPowerState(window.fixturePowerTarget, dt);
+      if (window.fixturePowerOverride !== undefined) window.fixtureGI.setPowerState(window.fixturePowerOverride);
       if (window.m1FrameTimes) window.m1FrameTimes.push(performance.now());
     }
 `;
-    const body = source.replace(lens, setup + `
+    const body = source.replace(lens, (withFixtureGI ? fixture : "") + lens)
+      .replace("    levelGI,", "    levelGI: window.fixtureGI ?? levelGI,")
+      .replace("    readPowerState: () => Number(world.powerOn),",
+        "    readPowerState: () => window.fixturePowerOverride ?? Number(world.powerOn),")
+      .replace(afterLens, `
   window.m1Lens = lens;
-  window.m1AwaitGpu = () => renderer.backend.device?.queue.onSubmittedWorkDone() ?? renderer.getContext().finish();`)
+  window.fixtureGI ??= levelGI;
+  window.m1AwaitGpu = () => renderer.backend.device?.queue.onSubmittedWorkDone() ?? renderer.getContext().finish();
+  window.m1Power = (target, immediate = true) => world.setPowerState(target, immediate);
+  window.m1World = world;
+` + afterLens)
       .replace("if(mode===\"play\") resolution.sample(delta);", uncapped ? "" : "if(mode===\"play\") resolution.sample(delta);")
       .replace(anchor, injected + anchor).replace(combat, "      if (!window.lightingPose) " + combat.trimStart());
     await route.fulfill({ response, body });
@@ -241,7 +214,7 @@ try {
   assert.equal(await page.locator("body").getAttribute("data-mode"), "ready", errors.join("\n"));
   const bootMs = performance.now() - bootStarted;
   const warmShaders = await page.evaluate(() => Object.keys(window.lightingGpu.fragmentTextures));
-  await page.evaluate(pose => { window.lightingPose = pose; }, views[0].slice(1));
+  await page.evaluate(pose => { window.lightingPose = [...pose, false]; }, views[0].slice(1, 5));
   await page.locator("#start").click();
   const canvas = page.locator("canvas[data-backend]");
   assert.equal(await canvas.getAttribute("data-backend"), backend);
@@ -249,15 +222,16 @@ try {
   for (const [name, eye, target, enabled, reflect, power] of views) {
     await page.evaluate(({ pose, power }) => {
       window.lightingPose = pose;
-      if (power === .5) window.fixtureGI.setPowerState(1, Math.log(2) / 5.4);
-      else if (power !== undefined) window.fixtureGI.setPowerState(power);
-    }, { pose: [eye, target, enabled, reflect], power });
-    await delay(1000);
+      window.m1Power(power > 0);
+      window.fixturePowerOverride = power === .5 ? .5 : undefined;
+      window.fixtureGI.setPowerState(power);
+    }, { pose: [eye, target, enabled, reflect, /stairwell/.test(name)], power });
+    await delay(quick ? 550 : 1200);
     await page.evaluate(async () => {
       await window.m1AwaitGpu();
       window.m1FrameTimes = [];
     });
-    await delay(1700);
+    await delay(quick ? 200 : 1700);
     const frameRates = await page.evaluate(async () => {
       const frames = window.m1FrameTimes;
       window.m1FrameTimes = null;
@@ -287,21 +261,30 @@ try {
     }, image.toString("base64"));
     assert(stats.meanLuma > .025, name + " captured a black frame");
     assert(stats.whiteFraction < .10, name + " is washed out");
-    results[name] = { ...await canvas.evaluate(element => element.bodycamDiagnostics()), ...stats, ...frameRates };
+    const monitorFrames = await page.evaluate(() => window.m1World.monitorFrames);
+    results[name] = { ...await canvas.evaluate(element => element.bodycamDiagnostics()), ...stats, ...frameRates, monitorFrames };
   }
-  const transition = withGI ? await page.evaluate(async () => {
-    window.fixtureGI.setPowerState(0);
-    window.fixturePowerTarget = 1;
+  const transition = await page.evaluate(async () => {
+    window.m1Power(false);
+    window.m1Power(true, false);
     const samples = [];
     while (samples.length < 5) {
       await new Promise(resolve => setTimeout(resolve, 90));
       samples.push(window.fixtureGI.powerBlend);
     }
-    delete window.fixturePowerTarget;
     return samples;
-  }) : null;
+  });
   const gpu = await page.evaluate(() => window.lightingGpu);
-  const cycles = withCyclesGI ? await page.evaluate(() => window.cyclesStats) : null;
+  const cycles = withFixtureGI ? null : await page.evaluate(async () => {
+    const { available, dualState, metadata } = await window.fixtureGI.ready;
+    const { archRoot, windowApertures, wetPuddles, monitorFrames, crtScreen } = window.m1World;
+    const { resolution, irradianceScale, flipY, uvChannel, colorSpace } = metadata;
+    return { available, dualState, resolution, irradianceScale, flipY, uvChannel, colorSpace,
+      arch: !!archRoot, windowApertures, crtFlipY: crtScreen.material.map.flipY, monitorFrames,
+      puddles: wetPuddles.map(mesh => ({ name: mesh.name, transparent: mesh.material.transparent,
+        roughness: mesh.material.roughness, uv1: mesh.geometry.hasAttribute("uv1") })),
+    };
+  });
   const artifactHashes = Object.fromEntries([...assets].map(([name, { body }]) =>
     [name, createHash("sha256").update(body).digest("hex")]));
   const maxFragmentTextures = Math.max(0, ...Object.values(gpu.fragmentTextures));
@@ -311,14 +294,28 @@ try {
     assert.deepEqual(result.canvas, [1920, 1080]);
     assert.equal(result.contactMode, backend === "webgpu" ? "gtao" : "shadow-maps");
     assert.equal(result.wetFloorMode, backend === "webgpu" ? "ssr" : "environment");
-    if (uncapped) assert(result.worldScale === 1 && result.completedFps >= 60, "Below 60 completed FPS at native 1080p");
+    if (uncapped && !quick) assert(result.worldScale === 1 && result.completedFps >= 60, "Below 60 completed FPS at native 1080p");
   }
-  if (withGI) {
+  if (!quick) {
     const values = Object.values(results).slice(0, 3);
     assert.deepEqual(values.map(result => Math.round(result.powerBlend * 10) / 10), [0, .5, 1]);
     assert(values[0].meanLuma < values[1].meanLuma && values[1].meanLuma < values[2].meanLuma,
       "Rendered lightmap luma must increase at each breaker state");
     assert(transition.every((value, index) => index === 0 || value > transition[index - 1]));
+    assert(transition.at(-1) > .8, "Live breaker did not bring the baked lightmaps near full power");
+  }
+  if (cycles) {
+    assert(cycles.arch && cycles.dualState && cycles.available);
+    assert.deepEqual(cycles.resolution, [2048, 2048]);
+    assert.equal(cycles.flipY, false);
+    assert.equal(cycles.uvChannel, 1);
+    assert.equal(cycles.colorSpace, "sRGB");
+    assert.equal(cycles.irradianceScale, 2);
+    assert.equal(cycles.crtFlipY, false);
+    assert.equal(cycles.windowApertures.length, 3);
+    assert.equal(cycles.puddles.length, 3);
+    assert(cycles.puddles.every(puddle => !puddle.transparent && puddle.uv1 && puddle.roughness <= .05));
+    assert(results["04-sideroom-breaker-crt-rain"].monitorFrames >= 2);
   }
   if (backend === "webgpu") {
     const shaders = Object.entries(gpu.fragmentTextures);

@@ -6,15 +6,27 @@ const attachment = "wetSurface";
 const wetLimit = .30;
 const puddleCoverage = new WeakMap();
 const { cameraViewMatrix, mrt, normalViewGeometry, normalWorldGeometry, normalize, output, positionWorld,
-  roughness, time, vec4 } = TSL;
+  roughness, time, vec2, vec4 } = TSL;
 
 export const wetFloorMode = backend => backend === "webgpu" ? "ssr" : "environment";
 
 export function isWetFloor(mesh, material = mesh.material) {
   if (!mesh.isMesh || !material?.isMeshStandardMaterial || material.transparent) return false;
-  return /^WetPuddle(?:_|$)/i.test(mesh.name) || mesh.userData.wetFloor === true ||
+  if (mesh.userData.wetFloor !== undefined) return mesh.userData.wetFloor;
+  return /^WetPuddle(?:_|$)/i.test(mesh.name) ||
     ((material.roughness < wetLimit || !!material.roughnessMap) &&
       (/floor|tile/i.test(mesh.name) || mesh.userData.surface === "tile"));
+}
+
+export function createBakedWetPuddleMaterial(floor, tileSize) {
+  const material = new MeshStandardNodeMaterial({
+    name: "Wet " + floor.name, color: floor.color, roughness: .05,
+    metalness: .04, side: floor.side, transparent: false,
+  });
+  // Match the horizontal floor UVs exported from Blender, including glTF's V conversion.
+  const uv = vec2(positionWorld.x.div(tileSize), positionWorld.z.div(tileSize).add(1));
+  material.colorNode = TSL.texture(floor.map, uv).rgb.mul(.64);
+  return material;
 }
 
 export function createWetPuddleMaterial(mask, color = 0x666b59) {
@@ -72,9 +84,10 @@ export function createWetFloorSSR({ backend, worldPass, camera, scene, enabled =
       const a = world.x.mul(19.3).add(world.z.mul(7.1)).add(drift).sin();
       const b = world.z.mul(24.8).sub(world.x.mul(6.7)).sub(drift.mul(.67)).sin();
       const ripple = cameraViewMatrix.mul(vec4(a.mul(.016), 0, b.mul(.019), 0)).xyz;
-      const normal = normalize(normalViewGeometry.add(ripple));
+      const up = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
+      const normal = normalize((tag ? up : normalViewGeometry).add(ripple));
       const glossy = tag ? TSL.float(1) : roughness.smoothstep(.19, wetLimit).oneMinus();
-      const floor = normalWorldGeometry.y.smoothstep(.68, .94);
+      const floor = tag ? TSL.float(1) : normalWorldGeometry.y.smoothstep(.68, .94);
       const coverage = puddleCoverage.get(original)?.smoothstep(.065, .41) ?? TSL.float(1);
       const wetOutput = mrt({ [attachment]: vec4(normal, glossy.mul(floor).mul(coverage).mul(show)) });
       material.mrtNode = material.mrtNode?.merge(wetOutput) ?? wetOutput;

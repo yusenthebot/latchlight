@@ -299,17 +299,22 @@ export function createWreckage(scene, groundAt = floorAt) {
         map: p.texture, transparent: true, side: T.DoubleSide, depthWrite: false,
         roughness: 0.32, metalness: 0.08,
       });
+      if (p.authored) {
+        p.authored.visible = false;
+        p.glass.visible = true;
+      }
     }
     p.pieces = fracturePane(u, v, p.seed);
     p.missing = new Set();
     p.broken = true;
     drawPane(p);
   }
-  function panel(x, y, z, w, h, clean, initial) {
+  function panel(x, y, z, w, h, clean, initial, authored = null) {
     const mesh = new T.Mesh(new T.PlaneGeometry(w, h), clean);
     mesh.userData.surface="glass";
     mesh.position.set(x, y, z);
     mesh.rotation.y = Math.PI / 2;
+    mesh.visible = !authored;
     scene.add(mesh);
     const p = {
       x,
@@ -320,6 +325,7 @@ export function createWreckage(scene, groundAt = floorAt) {
       clean,
       glass: mesh,
       initial,
+      authored,
       broken: false,
       seed: 657 + panes.length * 137,
     };
@@ -611,6 +617,10 @@ export function createWreckage(scene, groundAt = floorAt) {
         p.glass.material.dispose();
         p.texture.dispose();
         p.glass.material = p.clean;
+        if (p.authored) {
+          p.authored.visible = true;
+          p.glass.visible = false;
+        }
         p.broken = false;
         p.pieces = p.missing = p.texture = p.coverage = p.pixels = null;
       }

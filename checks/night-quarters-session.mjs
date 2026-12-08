@@ -12,6 +12,7 @@ const profile = process.env.LATCHLIGHT_HOUSE_PROFILE;
 const combatCapture = process.env.LATCHLIGHT_HOUSE_COMBAT_CAPTURE;
 const visualCapture = process.env.LATCHLIGHT_HOUSE_SCREENSHOTS;
 const tapeCapture = process.env.LATCHLIGHT_M1_SCREENSHOTS;
+const uncapped = process.env.LATCHLIGHT_UNCAPPED === "1";
 if (tapeCapture) mkdirSync(tapeCapture, { recursive: true });
 const upperFrameLimit = Number(process.env.LATCHLIGHT_HOUSE_MAX_UPPER_FRAME_MS);
 const language=process.env.LATCHLIGHT_HOUSE_LANG==="en" ? "en" : "zh";
@@ -33,7 +34,8 @@ try {
     await delay(100);
   }
   assert.ok(reachable,"Night Quarters server did not start. "+startupLog);
-  browser=await chromium.launch({channel:"chrome",headless:true,args:["--headless=new","--no-proxy-server"]});
+  browser=await chromium.launch({channel:"chrome",headless:true,args:["--headless=new","--no-proxy-server",
+    ...(uncapped?["--disable-frame-rate-limit","--disable-gpu-vsync"]:[])]});
   const page=await browser.newPage({deviceScaleFactor:profile&&!combatCapture&&!visualCapture&&!tapeCapture?2:1,viewport:visualCapture||film||tapeCapture?{width:1920,height:1080}:profile&&!combatCapture?{width:1440,height:900}:
     {width:process.env.LATCHLIGHT_HOUSE_STILL?1440:960,height:process.env.LATCHLIGHT_HOUSE_STILL?900:600}});
   const errors=[];
@@ -116,6 +118,7 @@ try {
   await page.route("**/src/game.js",async r=>{
     const res=await r.fetch();
     let source=await res.text();
+    if(uncapped) source=source.replace('if(mode==="play") resolution.sample(delta);',"");
     if(combatCapture || visualCapture) {
       const anchor="  renderer.setAnimationLoop(() => {";
       assert.ok(source.includes(anchor));
@@ -135,8 +138,10 @@ try {
       const take=(event,detail={})=>takeEvents.push({t:performance.now()/1000,event,place:houseArea(player),...detail});
       // Measure the first climb through the visibility changes and into the upper corridor.
       const upperFrames=[];
+      const routeFrames=[];
       let upperReached=false;
       window.trackFrame=delta=>{
+        if (${uncapped}) routeFrames.push(delta * 1000);
         if(delta>.14)take("frame-delay",{ms:Math.round(delta*1000)});
         if(upperReached || player.y<.98)return;
         upperFrames.push({ms:delta*1000,x:player.x,y:player.y,z:player.z});
@@ -148,6 +153,13 @@ try {
         return {reached:upperReached,samples:sorted.length,meanFps:total?1000*sorted.length/total:null,
           p95Ms:sorted[Math.ceil(sorted.length*.95)-1]?.ms,
           worst:sorted.at(-1)};
+      };
+      window.routeFrameSummary=()=>{
+        const sorted=routeFrames.toSorted((a,b)=>a-b);
+        const total=sorted.reduce((ms,frame)=>ms+frame,0);
+        return {samples:sorted.length,fps:1000*sorted.length/total,
+          p95Ms:sorted[Math.ceil(sorted.length*.95)-1],worstMs:sorted.at(-1),
+          canvas:[canvas.width,canvas.height],worldScale:canvas.bodycamDiagnostics()?.worldScale};
       };
       const samples=[];
       const report=audio.report.bind(audio), muzzleFlash=flash.fire.bind(flash);
@@ -222,6 +234,7 @@ try {
         const fixtures=scene.children.filter(light=>light.name.startsWith("Quarters circuit")).map(light=>light.intensity);
         const feed = world.crtScreen.material.map;
         return {lever, fixtures, on:world.powerOn, frames:world.monitorFrames,
+          leverX:world.breakerLever.rotation.x, modular:!!world.archRoot,
           feedIsCanvas:feed.isCanvasTexture, events:mainsEvents.slice()};
       };
       window.aimFixture=(fixture,away=false)=>{
@@ -229,6 +242,12 @@ try {
         const targetY=target.aimY ?? target.y + (fixture==="radio"?1.05:1.35);
         yaw=Math.atan2(player.x-target.x,player.z-target.z)+(away?Math.PI:0);
         pitch=Math.atan2(targetY-(player.y+1.58),Math.hypot(player.x-target.x,player.z-target.z));
+        freeAim.reset(yaw,pitch);
+      };
+      window.aimMonitor=()=>{
+        const p=new T.Box3().setFromObject(world.crtScreen).getCenter(new T.Vector3());
+        yaw=Math.atan2(player.x-p.x,player.z-p.z);
+        pitch=Math.atan2(p.y-player.y-1.58,Math.hypot(player.x-p.x,player.z-p.z));
         freeAim.reset(yaw,pitch);
       };
       window.readyAtDoor=()=>actionTarget()==="door" && clearDoorSwing();
@@ -618,7 +637,8 @@ try {
   const captureTape=async name=>{
     if(tapeCapture) await page.screenshot({path:join(tapeCapture,name+".png")});
   };
-  await page.goto(url+"/?quality="+(profile&&!combatCapture?1:0)+"&lang="+language+(compat?"&solo=1&compat=1&webgl=1":""));
+  await page.goto(url+"/?quality="+(profile&&!combatCapture?1:0)+"&lang="+language+
+    (compat?"&solo=1&compat=1&webgl=1":"")+(uncapped?"&renderStats=1":""));
   await page.waitForFunction(()=>["ready","error"].includes(document.body.dataset.mode),{},{timeout:90000});
   assert.equal(await page.locator("body").getAttribute("data-mode"),"ready",await page.locator("#description").innerText());
   const opposite=language==="en"?"zh":"en";
@@ -845,13 +865,17 @@ try {
   await page.waitForFunction(()=>readHouse().prompt==="breaker");
   await page.waitForFunction(()=>document.querySelector("#prompt").textContent.includes("[E]"));
   await page.keyboard.press("KeyE");
+  await page.evaluate(()=>aimMonitor());
   await page.waitForFunction(()=>readPower().frames>1 && readPower().fixtures.slice(0,4).every(n=>n>1),
     null,{timeout:15000});
   const mainsOnline=await page.evaluate(()=>readPower());
   assert.equal(mainsOnline.on,true);
   assert.notDeepEqual(mainsOnline.lever,initialPower.lever);
+  if(mainsOnline.modular) assert.ok(Math.abs(mainsOnline.leverX-1.65)<.001);
   assert.deepEqual(mainsOnline.events.slice(0,2),["door-slam","ballast-arc"]);
   await captureTape("03-breaker-and-live-crt");
+  await page.evaluate(()=>aimFixture("breaker"));
+  await page.waitForFunction(()=>readHouse().prompt==="breaker");
   await page.keyboard.press("KeyE");
   await page.waitForFunction(()=>!readPower().on && !readPower().frames && readPower().fixtures[0]===0);
   assert.deepEqual((await page.evaluate(()=>readPower())).lever,initialPower.lever);
@@ -905,6 +929,13 @@ try {
   console.log("win",win);
   const upperFrames=await page.evaluate(()=>window.upperFrameSummary());
   console.log("first-upper-floor",JSON.stringify(upperFrames));
+  if(uncapped) {
+    const frames=await page.evaluate(()=>routeFrameSummary());
+    console.log("native-route-frames",JSON.stringify(frames));
+    assert.deepEqual(frames.canvas,[1920,1080]);
+    assert.equal(frames.worldScale,1);
+    assert.ok(frames.fps>=60,JSON.stringify(frames));
+  }
   assert.ok(upperFrames.reached && upperFrames.samples>0);
   if(upperFrameLimit)assert.ok(upperFrames.worst.ms<upperFrameLimit,
     "Upper-floor frame budget exceeded: "+JSON.stringify(upperFrames.worst));

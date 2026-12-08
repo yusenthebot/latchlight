@@ -10,6 +10,8 @@ import { quartersResolution } from "./quarters-resolution.js";
 import { createLens, bodycamVerticalFov } from "./lens.js";
 import * as T from "three/webgpu";
 import { buildSoloWorld } from "./solo-world.js";
+import { createLevelGI } from "./level-gi.js";
+import { createRainExterior } from "./rain-exterior.js";
 import { START, DOOR, RADIO, BREAKER_PANEL, HURDLE, RISE, jumpClearance, onHurdle, moveHouse, nearHouse, prepareHouseRoutes } from "./solo-layout.js";
 import { createViewModel } from "./viewmodel.js";
 import { createEncounter } from "./encounter.js";
@@ -792,10 +794,15 @@ async function run() {
   resize();
   addEventListener("resize", resize);
   startupStage = "files";
+  const levelGI = createLevelGI({
+    powerOffUrl: "assets/level/lightmap-poweroff.webp",
+    powerOnUrl: "assets/level/lightmap-poweron.webp",
+    metaUrl: "assets/level/lightmap-meta.json",
+  });
   const particleMaps = loadParticles();
   const [maps, loadedWorld, loadedRig] = await boot.wait(Promise.all([
     particleMaps,
-    buildSoloWorld(scene, renderer, interactions),
+    buildSoloWorld(scene, renderer, interactions, { gi: levelGI, rainExterior: createRainExterior }),
     createViewModel(renderer, particleMaps, true),
     audio.prepare().catch((e) => console.warn("声音预加载", e)),
   ]));
@@ -841,7 +848,13 @@ async function run() {
   rig.setEnvironment(world.colliders, camera, world.nearbyWalls);
   moveOptions.units = combat.units;
   startupStage = "graphics";
-  const lens = createLens(renderer, scene, camera, rig, true);
+  const lens = createLens(renderer, scene, camera, rig, true, {
+    architecture: world.archRoot,
+    levelGI,
+    readPowerState: () => Number(world.powerOn),
+    windowApertures: world.windowApertures,
+    rainExterior: world.rainExterior,
+  });
   resolution=quartersResolution(scale=>{
     lens.setWorldScale(scale);
     world.setPlanarReflection(ultraDetail() && scale===1);

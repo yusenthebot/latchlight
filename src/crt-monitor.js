@@ -22,7 +22,8 @@ export function createCrtMonitor(renderer, scene, screen) {
   const lens = new T.PerspectiveCamera(66, width / height, .035, 16);
   lens.position.set(.23, 2.45, -4.44);
   lens.lookAt(1.24, 1.17, -1.6);
-  const screenPosition = screen.getWorldPosition(new T.Vector3());
+  // The authored screen's origin belongs to the monitor chassis.
+  const screenPosition = new T.Box3().setFromObject(screen).getCenter(new T.Vector3());
   const facing = new T.Vector3(), direction = new T.Vector3();
   let powered = false, pending = false, nextFrame = 0, frame = 0, revision = 0;
   const random = seededRandom(209);

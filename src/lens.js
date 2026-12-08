@@ -35,7 +35,7 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
   const depth = passNode.getTextureNode("depth");
   const backend = bodycamBackend(renderer);
   const query = new URLSearchParams(location.search);
-  const exterior = prepareQuartersYard(scene, options.windowApertures);
+  const exterior = options.rainExterior ?? prepareQuartersYard(scene, options.windowApertures);
   const macro = new Map();
   const macroMeshes = new Map();
   if (!options.architecture) {
@@ -51,7 +51,6 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
   const reflectedFloor = query.get("ssr") === "0" ? null : createWetFloorSSR({
     backend, worldPass: passNode, camera, scene,
   });
-  const gi = options.levelGI && options.architecture ? options.levelGI.apply(options.architecture) : null;
   const contactMode = bodycamContactMode(backend);
   const contact = contactMode === "gtao" ? ao(depth, null, camera) : null;
   if (contact) {
@@ -147,6 +146,7 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
     contact?.dispose();
     reflectedFloor?.dispose();
     exterior?.dispose();
+    options.levelGI?.dispose();
     for (const [mesh, material] of macroMeshes) {
       if (mesh.material === macro.get(material)) mesh.material = material;
     }
@@ -158,10 +158,7 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
   };
   return { seed, exposure, shotExposure, pipeline,
     setWetFloorReflections(active) { reflectedFloor?.setEnabled(active); },
-    async compileWorld() {
-      await gi;
-      await passNode.compileAsync(renderer);
-    },
+    compileWorld: () => passNode.compileAsync(renderer),
     compileForeground: () => front.passNode.compileAsync(renderer),
     setWorldScale(scale) { passNode.setResolutionScale(scale); } };
 }

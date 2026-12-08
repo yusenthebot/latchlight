@@ -82,9 +82,9 @@ export function createLevelGI({
   const intensity = uniform(1);
   const replacements = new Map();
   const assigned = new Map();
-  let irradiance, metadata, textures = [], disposed = false;
+  let irradiance, metadata, textures = [], disposed = false, ready;
 
-  const ready = Promise.allSettled([
+  const load = () => ready ??= Promise.allSettled([
     Promise.resolve().then(() => loadTexture(powerOffUrl)),
     Promise.resolve().then(() => loadTexture(powerOnUrl)),
     Promise.resolve().then(() => loadMeta(metaUrl)),
@@ -125,7 +125,7 @@ export function createLevelGI({
   }
 
   return {
-    ready,
+    get ready() { return load(); },
     get powerBlend() { return power.value; },
     setPowerState(target, smoothDt) {
       power.value = advancePowerBlend(power.value, target, smoothDt);
@@ -133,7 +133,7 @@ export function createLevelGI({
     },
     sampleRoomIrradiance: (position, blend = power.value) => sampleRoomIrradiance(position, blend, metadata),
     async apply(root) {
-      await ready;
+      await load();
       if (!irradiance || disposed) return 0;
       let count = 0;
       root.traverse(mesh => {
