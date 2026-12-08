@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Group, Ray, Vector3 } from "three/webgpu";
+import { BoxGeometry, Group, Mesh, Ray, Vector3 } from "three/webgpu";
 import { geometryGLTF } from "../tools/infected-rigs.mjs";
 import { houseSoundRoute } from "../src/acoustics-indoor.js";
 import { createInteractionBus } from "../src/interaction-bus.js";
@@ -9,7 +9,7 @@ import { createHeroActor, resolveHeroClips } from "../src/solo-hero-actor.js";
 import { createSoloHeroDirector } from "../src/solo-hero-director.js";
 import { newHeroTrauma, recordHeroTrauma, traceHeroCapsule } from "../src/solo-hero-physics.js";
 import { loadSoloHeroes } from "../src/solo-heroes.js";
-import { DOOR, FIRE_DOOR_ANGLES, RISE, SPAWNS, houseFloor, surfaceAt } from "../src/solo-layout.js";
+import { DOOR, FIRE_DOOR_ANGLES, RISE, SPAWNS, STAIRS, houseFloor, surfaceAt } from "../src/solo-layout.js";
 
 const fallback = await geometryGLTF("infected/custodian_hero.glb");
 const vec = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
@@ -177,7 +177,16 @@ test("a committed reach damages once on hand contact and a sidestep leads to rec
 });
 
 test("a fatal stair shot settles once, stays present and never generates another footstep", () => {
-  const { units, advance, shoot, events, lands } = fixture();
+  const { units, advance, shoot, events, lands, world } = fixture();
+  const depth = (STAIRS.near - STAIRS.far) / STAIRS.steps;
+  const treads = Array.from({ length: STAIRS.steps }, (_, i) => {
+    const height = RISE * (i + 1) / STAIRS.steps;
+    const mesh = new Mesh(new BoxGeometry(STAIRS.maxX - STAIRS.minX, height, depth + .004));
+    mesh.position.set((STAIRS.minX + STAIRS.maxX) / 2, height / 2, STAIRS.near - (i + .5) * depth);
+    mesh.updateMatrixWorld();
+    return mesh;
+  });
+  world.solidSurfaces = () => treads;
   const upper = units[1];
   upper.root.position.set(4.15, houseFloor(4.15, -.9), -.9);
   upper.update(0, { state: "idle_sway" });
@@ -191,6 +200,9 @@ test("a fatal stair shot settles once, stays present and never generates another
   const torso = upper.volumes.find(v => v.region === "Chest").a;
   const height = torso.y - houseActorGround.surfaceAt(torso.x, torso.z, p.y);
   assert.ok(height > -.03 && height < .55, String(height));
+  const head = upper.volumes.find(v => v.region === "Head").b;
+  const headClearance = head.y - houseActorGround.surfaceAt(head.x, head.z, p.y);
+  assert.ok(headClearance >= .07 && headClearance < .6, String(headClearance));
   const down = upper.head.getWorldPosition(vec());
   advance(160);
   assert.ok(down.distanceTo(upper.head.getWorldPosition(vec())) < 1e-9);

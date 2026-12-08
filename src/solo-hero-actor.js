@@ -87,7 +87,7 @@ function gaitProfile(mixer, action, feet, root) {
   return { ranges, strideSpeed: clamp(velocities[Math.floor(velocities.length / 2)] ?? .95, .35, 2.2) };
 }
 
-function makeVolumes(find) {
+function makeVolumes(find, optional) {
   const head = find("Head"), neck = find("Neck");
   const chest = find("Chest", "Spine3", "Spine2", "Spine1", "UpperBack", "Thorax");
   const hips = find("Hips", "Pelvis");
@@ -106,10 +106,12 @@ function makeVolumes(find) {
     const thigh = find(side + "UpLeg", side + "Thigh");
     const shin = find(side + "Leg", side + "Shin", side + "LowerLeg");
     const foot = find(side + "Foot", side + "Ankle");
+    const toe = optional(side + "ToeBase", side + "Toe");
     core.push(capsule(side + "Arm", "arm", upperArm, elbow, .071),
       capsule(side + "Arm", "arm", elbow, hand, .057, 0, 1.08),
       capsule(side + "Leg", "leg", thigh, shin, .093),
       capsule(side + "Leg", "leg", shin, foot, .061));
+    if (toe) core.push(capsule(side + "Leg", "leg", foot, toe, .068, 0, 1.18));
   }
   return { volumes: core, head, neck, chest, hips };
 }
@@ -139,7 +141,7 @@ export function createHeroActor(spec, asset, fallback = false) {
     if (!bone) throw new Error(`${spec.id}: missing bone ${names.join("/")}`);
     return bone;
   };
-  const { volumes, head, neck, chest, hips } = makeVolumes(find);
+  const { volumes, head, neck, chest, hips } = makeVolumes(find, optional);
   const eyes = ["Left", "Right"].map(side => optional(side + "Eye", "Porter" + side + "Eye")).filter(Boolean);
   const hands = ["Left", "Right"].map(side => find(side + "Hand", side + "Wrist"));
   const arms = ["Left", "Right"].map((side, index) => {
@@ -185,7 +187,7 @@ export function createHeroActor(spec, asset, fallback = false) {
   const scratch = new Vector3(), boneA = new Vector3(), boneB = new Vector3();
   const target = new Vector3(), gaze = [0, 0, 0];
   let action, state, age, scanPitch;
-  const support = createHeroFallSupport(root, body, refreshVolumes);
+  const support = createHeroFallSupport(root, body, volumes, refreshVolumes);
 
   function refreshVolumes() {
     root.updateMatrixWorld(true);
@@ -321,7 +323,7 @@ export function createHeroActor(spec, asset, fallback = false) {
       else if (rate) action.timeScale = rate;
       mixer.update(dt);
       layers(dt, look, Boolean(fallWorld));
-      if (fallWorld) support.solve(volumes, fallWorld, fallBlend);
+      if (fallWorld) support.solve(fallWorld, fallBlend);
       else contact(dt, speed, onStep);
       if (barrier) {
         for (const { shoulder, contact } of arms) {
