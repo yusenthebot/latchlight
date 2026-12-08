@@ -91,6 +91,19 @@ export function createHairNodeMaterial(source, irradiance) {
   return addRoomFill(material, irradiance, 1.13);
 }
 
+function createHairCapNodeMaterial(source, irradiance) {
+  const material = fromMaterial(source);
+  // The sculpted cap closes the gaps between cards with matte, opaque hair.
+  material.alphaTest = 0;
+  material.alphaHash = false;
+  material.transparent = false;
+  material.depthWrite = true;
+  material.metalness = 0;
+  material.specularIntensity = .10;
+  material.envMapIntensity = .42;
+  return addRoomFill(material, irradiance, 1.13);
+}
+
 export function createEyeNodeMaterial(source, irradiance) {
   const material = fromMaterial(source);
   material.clearcoat = 1;
@@ -137,6 +150,7 @@ export const heroClothMaterial = /_(?:Cloth_.+|Outfit|Footwear|Coverall|Undershi
 const upgrades = [
   [heroSkinMaterial, createSkinNodeMaterial],
   [/_(?:Hair|Eyebrows)$/i, createHairNodeMaterial],
+  [/_Hair_Cap$/i, createHairCapNodeMaterial],
   [/_Eyes?(?:_Cornea)?$/i, createEyeNodeMaterial],
   [/_Teeth$/i, createTeethNodeMaterial],
   [heroClothMaterial, upgradeClothMaterial],

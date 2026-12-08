@@ -653,22 +653,25 @@ def generate_haircard_pbr_maps(size: int = HAIR_TEX_RES) -> dict[str, Path]:
                 h_val = s_height * prof
                 height[y, ia:ib] = np.where(mask, np.maximum(height[y, ia:ib], h_val), height[y, ia:ib])
 
-    alpha = np.clip(alpha * 1.18, 0.0, 1.0)
+    # Crisp high-contrast alpha mask (eliminates semi-transparent fog that caused alphaHash stippling!)
+    # Roots (top 22%) stay dense & solid; tips taper into crisp wispy dark strands cleanly crossing 0.48 cutoff!
+    alpha = np.clip(alpha * 1.24, 0.0, 1.0)
+    alpha = smoothstep(0.22, 0.56, alpha)
     n_var = fbm_2d(size, size, [(16, 0.5), (64, 0.5)], seed=701)
 
-    # Dark ash-brown greasy hair strictly lifted >= #1c1613 (0.11, 0.086, 0.075) - matched to concept!
-    root_dark = (0.72 + 0.28 * smoothstep(0.0, 0.24, t_v))[:, None]
-    tip_damp = (1.0 - 0.18 * smoothstep(0.68, 1.0, t_v))[:, None]
-    base_tone = np.clip((0.30 + 0.70 * shade) * root_dark * tip_damp * (0.85 + 0.30 * n_var), 0.0, 1.0)
+    # Dark ash-brown greasy hair strictly lifted >= #1c1613 (0.11, 0.086, 0.075) - ZERO pale rim washout!
+    root_dark = (0.74 + 0.26 * smoothstep(0.0, 0.24, t_v))[:, None]
+    tip_damp = (1.0 - 0.20 * smoothstep(0.65, 1.0, t_v))[:, None]
+    base_tone = np.clip((0.26 + 0.74 * shade) * root_dark * tip_damp * (0.86 + 0.28 * n_var), 0.0, 1.0)
 
-    r_ch = 0.118 + base_tone * 0.155
-    g_ch = 0.098 + base_tone * 0.130
-    b_ch = 0.084 + base_tone * 0.112
-    silver = smoothstep(0.86, 0.98, shade) * 0.10
+    r_ch = 0.116 + base_tone * 0.125
+    g_ch = 0.095 + base_tone * 0.104
+    b_ch = 0.082 + base_tone * 0.090
+    silver = smoothstep(0.90, 0.99, shade) * 0.06
     albedo_rgb = np.stack([
-        np.clip(r_ch + silver, 0.114, 0.44),
-        np.clip(g_ch + silver * 0.96, 0.091, 0.40),
-        np.clip(b_ch + silver * 0.92, 0.078, 0.36),
+        np.clip(r_ch + silver, 0.114, 0.34),
+        np.clip(g_ch + silver * 0.96, 0.091, 0.30),
+        np.clip(b_ch + silver * 0.92, 0.078, 0.27),
     ], axis=-1)
 
     h_sm = box_blur_2d(height, radius=1, passes=1)
@@ -878,10 +881,61 @@ def build_retopo_neckdown_body(high_poly: bpy.types.Object, collar_center: mathu
     bm_s.from_mesh(low.data)
     chest_collar_verts = [
         v for v in bm_s.verts
-        if not v.is_boundary and 1.32 < v.co.z < 1.45 and abs(v.co.x - ccx) < 0.14
+        if not v.is_boundary and 1.30 < v.co.z < 1.45 and abs(v.co.x - ccx) < 0.15
     ]
-    for _ in range(3):
-        bmesh.ops.smooth_vert(bm_s, verts=chest_collar_verts, factor=0.28, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    for _ in range(5):
+        bmesh.ops.smooth_vert(bm_s, verts=chest_collar_verts, factor=0.35, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+
+    # Add a slim, realistic 3D hospital crew-neck undershirt collar rib hugging the base of the
+    # grafted Ten24 female neck and blending flush into the smoothed TRELLIS.2 upper chest!
+    n_rad = 36
+    n_prof = 8
+    collar_rings = []
+    # Slim 1.0cm cotton crew-neck collar band hugging her female neck snugly 360 deg (zero forward lip!)
+    prof_pts = [
+        (-0.006, -0.014),  # tucked cleanly inside inner neck cavity
+        (-0.001, -0.001),  # inner collar rim snug against throat
+        (+0.004, +0.005),  # top inner rib edge
+        (+0.010, +0.004),  # top outer rib edge
+        (+0.014, -0.006),  # lower collar seam step
+        (+0.022, -0.020),  # smooth upper undershirt chest slope
+        (+0.018, -0.042),  # tucked cleanly into TRELLIS.2 chest
+        (+0.002, -0.034),  # inner closure
+    ]
+    for i in range(n_rad):
+        ang = 2.0 * math.pi * i / n_rad  # 0=+X, pi/2=+Y(back), -pi/2=-Y(front)
+        ca, sa = math.cos(ang), math.sin(ang)
+        rx_base = 0.046
+        ry_base = 0.044
+        # Natural snug crew-neck dip in front (-Y: z=1.372), gently higher at nape (+Y: z=1.412)
+        z_ring = 1.392 + 0.020 * sa + 0.0010 * math.sin(ang * 3.0)
+        ring_v = []
+        for j, (dr, dz) in enumerate(prof_pts):
+            front_t = max(0.0, -sa)
+            extra_drop = -0.010 * front_t * max(0.0, (j - 4) / 3.0) if j in (5, 6) else 0.0
+            rx = rx_base + dr
+            ry = ry_base + dr
+            vx = ccx + ca * rx
+            vy = (ccy - 0.002) + sa * ry
+            vz = z_ring + dz + extra_drop
+            ring_v.append(bm_s.verts.new((vx, vy, vz)))
+        collar_rings.append(ring_v)
+
+    for i in range(n_rad):
+        inext = (i + 1) % n_rad
+        for j in range(n_prof):
+            jnext = (j + 1) % n_prof
+            try:
+                f = bm_s.faces.new((
+                    collar_rings[i][j],
+                    collar_rings[inext][j],
+                    collar_rings[inext][jnext],
+                    collar_rings[i][jnext],
+                ))
+                f.smooth = True
+            except ValueError:
+                pass
+
     bmesh.ops.recalc_face_normals(bm_s, faces=bm_s.faces)
     outward = sum(
         f.normal.dot(mathutils.Vector((f.calc_center_median().x, f.calc_center_median().y, 0.0)))
@@ -1105,42 +1159,103 @@ def synthesize_body_pbr_maps(baked: dict[str, Any]) -> dict[str, Path]:
     albedo = albedo * (1.0 - blood_proj) + c_samp * blood_proj
 
     # Subtle AO cavity grounding
-    ao_factor = np.clip(0.84 + 0.16 * ao, 0.76, 1.0)[:, :, None]
+    ao_factor = np.clip(0.82 + 0.18 * ao, 0.72, 1.0)[:, :, None]
     albedo = np.clip(albedo * ao_factor, 0.0, 1.0)
 
-    # Color-match TRELLIS.2 upper-chest/forearm skin slightly paler & cooler so it blends 100% seamlessly
-    # with the pale cadaveric Ten24 female neck & face!
-    is_limbs_mask = (((np.abs(px) > 0.335) & (pz > 0.78) & (pz < 1.38)) | ((pz > 1.24) & (pz < 1.44) & (np.abs(px) < 0.095) & (py < -0.02))).astype(np.float32)
-    is_limbs_soft = box_blur_2d(is_limbs_mask, radius=6, passes=1)[:, :, None]
-    l_lum = (0.299 * albedo[:, :, 0] + 0.587 * albedo[:, :, 1] + 0.114 * albedo[:, :, 2])[:, :, None]
-    pale_limb = (albedo * 0.62 + l_lum * 0.38) * np.array([0.92, 0.94, 0.91], dtype=np.float32)[None, None, :]
-    albedo = np.clip(albedo * (1.0 - is_limbs_soft * 0.75) + pale_limb * (is_limbs_soft * 0.75), 0.0, 1.0)
-
-    # 3. Physically accurate roughness contrast across limbs/smock/trousers/boots/wet blood
     H, W = albedo.shape[:2]
     n_micro = fbm_2d(H, W, [(48, 0.45), (160, 0.35), (384, 0.20)], seed=88)
+    n_grime = fbm_2d(H, W, [(14, 0.40), (42, 0.35), (128, 0.25)], seed=313)
+    n_stain = fbm_2d(H, W, [(24, 0.45), (72, 0.35), (220, 0.20)], seed=619)
 
+    # Fine microscopic UV-space woven cotton-linen micro-grain (ZERO macro diamond aliasing!)
+    yy_px, xx_px = np.mgrid[0:H, 0:W].astype(np.float32)
+    warp = np.sin(xx_px * 2.55 + n_grime * 2.0) * 0.5
+    weft = np.sin(yy_px * 2.55 + n_stain * 2.0) * 0.5
+    linen_weave = (warp + weft) * 0.5
+    # Subtle fine crew-neck collar rib ONLY right on the 1.2cm collar band (z > 1.365)
+    collar_band = smoothstep(1.355, 1.375, pz) * (1.0 - smoothstep(1.415, 1.435, pz))
+    rib_knit = np.sin(np.arctan2(py - 0.002, px) * 72.0) * 0.5 * collar_band
+
+    # Semantic masks on neck-down body:
+    # ONLY forearms & hands (|px| > 0.335) are skin! Entire chest/collar/undershirt is 100% matte cloth!
     is_boots = pz < 0.205
-    is_limbs = ((np.abs(px) > 0.335) & (pz > 0.78) & (pz < 1.38)) | ((pz > 1.24) & (pz < 1.44) & (np.abs(px) < 0.095) & (py < -0.02))
+    is_limbs = (np.abs(px) > 0.335) & (pz > 0.78) & (pz < 1.38)
     is_trousers = (pz >= 0.205) & (pz < 0.56)
+    is_smock = (~is_boots) & (~is_limbs) & (~is_trousers)
+    # Crew-neck hospital undershirt collar & inner chest opening (100% matte cotton, ZERO glossy skin!)
+    is_undershirt = (pz > 1.24) & (pz < 1.44) & (np.abs(px) < 0.095) & (py < 0.075) & (~is_limbs)
+    undershirt_soft = box_blur_2d(is_undershirt.astype(np.float32), radius=5, passes=1)
+
+    # 2b. Paint the crew-neck undershirt & collar cleanly as soiled dark ash-olive matte cotton
+    #     with fine collar rib & subtle dried throat blood drip (ZERO pinkish TRELLIS chest skin!)
+    undershirt_col = np.array([0.22, 0.225, 0.198], dtype=np.float32)[None, None, :] * (0.82 + 0.28 * n_grime[:, :, None])
+    undershirt_col *= (0.94 + 0.10 * (rib_knit[:, :, None] + linen_weave[:, :, None] * 0.6))
+    undershirt_col *= np.clip(0.74 + 0.26 * ao[:, :, None], 0.60, 1.0)
+    # Dark stitched seam groove right under the ribbed collar band
+    collar_seam = np.exp(-((pz - (1.384 + 0.016 * np.clip(py / 0.06, -1.0, 1.0))) / 0.004) ** 2)
+    undershirt_col *= (1.0 - collar_seam[:, :, None] * 0.25)
+    collar_drip = np.exp(-((px - 0.002) / 0.026) ** 2) * smoothstep(1.27, 1.39, pz) * smoothstep(0.15, 0.65, -ny) * smoothstep(0.36, 0.76, n_stain)
+    undershirt_col = undershirt_col * (1.0 - collar_drip[:, :, None] * 0.72) + np.array([0.13, 0.028, 0.024], dtype=np.float32)[None, None, :] * (collar_drip[:, :, None] * 0.72)
+    albedo = albedo * (1.0 - undershirt_soft[:, :, None]) + undershirt_col * undershirt_soft[:, :, None]
+
+    # 2c. Darken & weather the pale washed-out smock shoulders (~22% darker soiled olive-gray cotton,
+    #     fine woven linen texture, damp dark soot/oil grime on shoulders & lapels -> NEVER peaks 217/255!)
+    smock_soft = box_blur_2d((is_smock & (~is_undershirt)).astype(np.float32), radius=4, passes=1)
+    smock_dark = albedo * np.array([0.74, 0.76, 0.71], dtype=np.float32)[None, None, :]
+    smock_dark = np.minimum(smock_dark, 0.42 + np.maximum(0.0, smock_dark - 0.42) * 0.24)
+    shoulder_zone = smoothstep(1.14, 1.38, pz) * (1.0 - smoothstep(0.28, 0.38, np.abs(px)))
+    soot_amt = np.clip(
+        smoothstep(0.34, 0.78, n_grime) * (0.28 + 0.32 * shoulder_zone)
+        + smoothstep(0.46, 0.84, n_stain) * 0.22,
+        0.0,
+        0.64,
+    )
+    soot_rgb = np.array([0.12, 0.12, 0.105], dtype=np.float32)[None, None, :]
+    smock_dark = smock_dark * (1.0 - soot_amt[:, :, None]) + soot_rgb * soot_amt[:, :, None]
+    smock_dark *= (1.0 + linen_weave[:, :, None] * 0.10 + (n_micro[:, :, None] - 0.5) * 0.10)
+    smock_dark *= np.clip(0.76 + 0.24 * ao[:, :, None], 0.65, 1.0)
+    lapel_seam = np.exp(-((np.abs(px) - 0.095) / 0.010) ** 2) * smoothstep(1.18, 1.38, pz) * smoothstep(0.1, 0.6, -ny)
+    smock_dark *= (1.0 - lapel_seam[:, :, None] * 0.24)
+    albedo = np.clip(albedo * (1.0 - smock_soft[:, :, None]) + smock_dark * smock_soft[:, :, None], 0.0, 1.0)
+
+    # Color-match TRELLIS.2 forearms & hands slightly paler/cooler to match Ten24 face skin
+    is_limbs_soft = box_blur_2d(is_limbs.astype(np.float32), radius=5, passes=1)[:, :, None]
+    l_lum = (0.299 * albedo[:, :, 0] + 0.587 * albedo[:, :, 1] + 0.114 * albedo[:, :, 2])[:, :, None]
+    pale_limb = (albedo * 0.62 + l_lum * 0.38) * np.array([0.90, 0.92, 0.89], dtype=np.float32)[None, None, :]
+    albedo = np.clip(albedo * (1.0 - is_limbs_soft * 0.72) + pale_limb * (is_limbs_soft * 0.72), 0.0, 1.0)
+
+    # 3. Physically accurate roughness contrast across limbs/smock/trousers/boots/wet blood
     blood_red = np.clip((albedo[:, :, 0] - np.maximum(albedo[:, :, 1], albedo[:, :, 2])) * 4.2, 0.0, 1.0)
-    blood_wet = smoothstep(0.18, 0.55, blood_red)
+    blood_wet = smoothstep(0.22, 0.60, blood_red)
 
-    rough = np.full((H, W), 0.85, dtype=np.float32)  # Dry weathered hospital smock
-    rough = np.where(is_trousers, 0.88 - n_micro * 0.08, rough)
-    rough = np.where(is_boots, 0.42 + n_micro * 0.26, rough)
-    rough = np.where(is_limbs, 0.44 + n_micro * 0.20, rough)  # Natural clammy-matte forearms, hands & V-chest
-    rough = rough * (1.0 - blood_wet * 0.75) + 0.18 * (blood_wet * 0.75)  # Wet crimson blood sheen
-    rough = np.clip(rough, 0.14, 0.94)
+    # Strict matte dirty cotton cloth (0.86-0.96) across ENTIRE smock & undershirt -> ZERO glossy specular!
+    rough = np.clip(0.91 + (n_grime - 0.5) * 0.08 + linen_weave * 0.04, 0.85, 0.97)
+    rough = np.where(is_trousers, np.clip(0.89 - n_micro * 0.06, 0.82, 0.95), rough)
+    rough = np.where(is_boots, np.clip(0.42 + n_micro * 0.26, 0.34, 0.74), rough)
+    rough = np.where(is_limbs, np.clip(0.44 + n_micro * 0.20, 0.34, 0.68), rough)
+    blood_r_target = np.where(is_limbs, 0.22, 0.52)
+    rough = rough * (1.0 - blood_wet * 0.58) + blood_r_target * (blood_wet * 0.58)
+    rough = np.clip(rough, 0.20, 0.97)
 
-    # Subtle fabric weave & limb pore micro-normal
-    gx = np.gradient(n_micro, axis=1) * 0.24
-    gy = np.gradient(n_micro, axis=0) * 0.24
-    nx_t = np.clip(normal_ts[:, :, 0] + gx * 0.35, 0.02, 0.98)
-    ny_t = np.clip(normal_ts[:, :, 1] + gy * 0.35, 0.02, 0.98)
+    # Clean, gentle, realistic woven cotton-linen micro-normal (discard wild bake ray-miss spikes on collar/shoulders!)
+    flat_n = np.array([0.5, 0.5, 1.0], dtype=np.float32)[None, None, :]
+    # Replace extreme dark/ray-miss normal pixels on the collar & upper shoulders with smooth neutral base
+    bad_nrm = (normal_ts[:, :, 2] < 0.72) | (np.abs(normal_ts[:, :, 0] - 0.5) > 0.32) | (np.abs(normal_ts[:, :, 1] - 0.5) > 0.32)
+    clean_nrm_w = np.clip(undershirt_soft + box_blur_2d(bad_nrm.astype(np.float32), radius=3, passes=1), 0.0, 1.0)[:, :, None]
+    nrm_base = normal_ts * (1.0 - clean_nrm_w) + flat_n * clean_nrm_w
+    # Compress baked cloth normal gently so folds read soft like cloth (not hard shiny plastic!)
+    nrm_base = flat_n + (nrm_base - flat_n) * (1.0 - 0.45 * smock_soft[:, :, None])
+
+    # Add crisp, subtle UV-space cotton weave & fine collar rib micro-normals
+    gx_w = (np.cos(xx_px * 2.55 + n_grime * 2.0) * 0.032 + np.gradient(n_micro, axis=1) * 0.14) * np.clip(smock_soft + undershirt_soft, 0.0, 1.0)
+    gy_w = (np.cos(yy_px * 2.55 + n_stain * 2.0) * 0.032 + np.gradient(n_micro, axis=0) * 0.14) * np.clip(smock_soft + undershirt_soft, 0.0, 1.0)
+    # Subtle fine vertical rib normal strictly on the 1.2cm collar band
+    gx_w += (np.cos(np.arctan2(py - 0.002, px) * 72.0) * 0.045) * collar_band * undershirt_soft
+    nx_t = np.clip(nrm_base[:, :, 0] + gx_w, 0.18, 0.82)
+    ny_t = np.clip(nrm_base[:, :, 1] + gy_w, 0.18, 0.82)
     dx2 = (nx_t - 0.5) * 2.0
     dy2 = (ny_t - 0.5) * 2.0
-    nz_t = np.clip(np.sqrt(np.maximum(0.05, 1.0 - dx2 * dx2 - dy2 * dy2)) * 0.5 + 0.5, 0.5, 1.0)
+    nz_t = np.clip(np.sqrt(np.maximum(0.25, 1.0 - dx2 * dx2 - dy2 * dy2)) * 0.5 + 0.5, 0.5, 1.0)
     nrm_final = np.stack([nx_t, ny_t, nz_t], axis=-1)
 
     orm = np.stack([np.clip(ao, 0.35, 1.0), rough, np.zeros_like(rough)], axis=-1)
@@ -1211,8 +1326,8 @@ def assign_body_materials(body: bpy.types.Object, body_maps: dict[str, Path]) ->
         return mat
 
     mat_limbs = make_mat("Hero_Limbs_Skin", spec=0.45, nrm_str=0.85, sheen=0.04, coat=0.06)
-    mat_smock = make_mat("Hero_Cloth_Smock", spec=0.22, nrm_str=0.95, sheen=0.25)
-    mat_trousers = make_mat("Hero_Cloth_Trousers", spec=0.20, nrm_str=0.95, sheen=0.20)
+    mat_smock = make_mat("Hero_Cloth_Smock", spec=0.12, nrm_str=0.82, sheen=0.30)
+    mat_trousers = make_mat("Hero_Cloth_Trousers", spec=0.14, nrm_str=0.85, sheen=0.22)
     mat_boots = make_mat("Hero_Boots", spec=0.42, nrm_str=1.05, coat=0.08)
 
     body.data.materials.clear()
@@ -1225,12 +1340,13 @@ def assign_body_materials(body: bpy.types.Object, body_maps: dict[str, Path]) ->
         ax = abs(c.x)
         if c.z < 0.205:
             mi = 3  # Hero_Boots
-        elif (ax > 0.340 and 0.78 < c.z < 1.38) or (1.28 < c.z < 1.44 and ax < 0.085 and c.y < -0.025):
-            mi = 0  # Hero_Limbs_Skin (forearms/hands + visible chest undershirt throat)
+        elif ax > 0.340 and 0.78 < c.z < 1.38:
+            # ONLY forearms & hands get Hero_Limbs_Skin! ZERO skin polygons on torso/V-chest!
+            mi = 0  # Hero_Limbs_Skin
         elif c.z < 0.565:
             mi = 2  # Hero_Cloth_Trousers
         else:
-            mi = 1  # Hero_Cloth_Smock
+            mi = 1  # Hero_Cloth_Smock (entire torso, shoulders, lapels & crew-neck undershirt!)
         p.material_index = mi
         counts[mi] += 1
 
@@ -2191,12 +2307,15 @@ def build_layered_hair_cards(
     body_obj: bpy.types.Object,
     hair_maps: dict[str, Path],
     head_meta: dict[str, Any],
-) -> tuple[bpy.types.Object, bpy.types.Material]:
-    """Build 3-layer organically draped alpha-masked matted shoulder-length hair cards (Hero_Hair)
-    with ZERO center scalp gap, ZERO pasta-tube ridges, and BVH clearance over head & smock shoulders!"""
+) -> tuple[bpy.types.Object, bpy.types.Object, bpy.types.Material]:
+    """Build:
+      1. Opaque sculpted dark matted under-hair / scalp cap volume (HeroUpstairs_HairCap, Hero_Hair_Cap)
+         hugs the crown, temples & occiput directly beneath the part -> ZERO hollow crown rim or stippling!
+      2. 3-layer organically draped alpha-masked matted shoulder-length hair cards (HeroUpstairs_Hair,
+         Hero_Hair, exact glTF alphaMode=MASK alphaCutoff=0.48) with crisp wispy tapered tips!"""
     t0 = time.time()
 
-    # 1. Material Hero_Hair (glTF alphaMode=MASK, alphaCutoff=0.38, doubleSided=True!)
+    # 1. Material Hero_Hair (EXACT glTF alphaMode=MASK, alphaCutoff=0.48, doubleSided=True via Math GREATER_THAN!)
     img_rgba = bpy.data.images.load(str(hair_maps["hair_rgba"]))
     img_rgba.name = "hero2_haircard_rgba"
     img_rgba.colorspace_settings.name = "sRGB"
@@ -2217,7 +2336,7 @@ def build_layered_hair_cards(
     mat_hair.use_backface_culling = False
     try:
         mat_hair.blend_method = "CLIP"
-        mat_hair.alpha_threshold = 0.38
+        mat_hair.alpha_threshold = 0.48
     except Exception:
         pass
 
@@ -2225,14 +2344,19 @@ def build_layered_hair_cards(
     bsdf = _find_principled(mat_hair)
     bsdf.inputs["Metallic"].default_value = 0.0
     if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.42
+        bsdf.inputs["Specular IOR Level"].default_value = 0.36
     if "Sheen Weight" in bsdf.inputs:
-        bsdf.inputs["Sheen Weight"].default_value = 0.14
+        bsdf.inputs["Sheen Weight"].default_value = 0.12
 
     tx_col = nt.nodes.new("ShaderNodeTexImage")
     tx_col.image = img_rgba
     nt.links.new(tx_col.outputs["Color"], bsdf.inputs["Base Color"])
-    nt.links.new(tx_col.outputs["Alpha"], bsdf.inputs["Alpha"])
+    # Blender 5.2 glTF exporter emits exact alphaMode="MASK", alphaCutoff=0.48 via GREATER_THAN threshold!
+    mth_cut = nt.nodes.new("ShaderNodeMath")
+    mth_cut.operation = "GREATER_THAN"
+    mth_cut.inputs[1].default_value = 0.48
+    nt.links.new(tx_col.outputs["Alpha"], mth_cut.inputs[0])
+    nt.links.new(mth_cut.outputs["Value"], bsdf.inputs["Alpha"])
 
     tx_orm = nt.nodes.new("ShaderNodeTexImage")
     tx_orm.image = img_orm
@@ -2246,6 +2370,25 @@ def build_layered_hair_cards(
     nrm_node.inputs["Strength"].default_value = 0.85
     nt.links.new(tx_nrm.outputs["Color"], nrm_node.inputs["Color"])
     nt.links.new(nrm_node.outputs["Normal"], bsdf.inputs["Normal"])
+
+    # 1b. Opaque sculpted dark matted under-hair cap material (Hero_Hair_Cap: alphaMode=OPAQUE, shares normal!)
+    mat_cap = bpy.data.materials.new("Hero_Hair_Cap")
+    mat_cap.use_nodes = True
+    nt_c = mat_cap.node_tree
+    bsdf_c = _find_principled(mat_cap)
+    bsdf_c.inputs["Base Color"].default_value = (0.042, 0.032, 0.026, 1.0)
+    bsdf_c.inputs["Metallic"].default_value = 0.0
+    bsdf_c.inputs["Roughness"].default_value = 0.68
+    if "Specular IOR Level" in bsdf_c.inputs:
+        bsdf_c.inputs["Specular IOR Level"].default_value = 0.28
+    if "Sheen Weight" in bsdf_c.inputs:
+        bsdf_c.inputs["Sheen Weight"].default_value = 0.14
+    tx_cn = nt_c.nodes.new("ShaderNodeTexImage")
+    tx_cn.image = img_nrm
+    nm_c = nt_c.nodes.new("ShaderNodeNormalMap")
+    nm_c.inputs["Strength"].default_value = 0.90
+    nt_c.links.new(tx_cn.outputs["Color"], nm_c.inputs["Color"])
+    nt_c.links.new(nm_c.outputs["Normal"], bsdf_c.inputs["Normal"])
 
     # 2. Build BVH trees of Head & Body so every card seats cleanly on the scalp and drapes OVER shoulders!
     bm_h = bmesh.new()
@@ -2301,6 +2444,58 @@ def build_layered_hair_cards(
                 if to_q.dot(nrm_b) < body_pad and dist_b < 0.07:
                     q = loc_b + nrm_b * body_pad
         return q
+
+    # 2b. Build OPAQUE sculpted dark matted under-hair / scalp cap volume (HeroUpstairs_HairCap)
+    #     directly over the smoothed Ten24 cranium crown, temples & occiput -> ZERO hollow crown rim!
+    bm_cap = bmesh.new()
+    cap_uv = bm_cap.loops.layers.uv.new("UVMap")
+    n_az, n_el = 32, 14
+    cap_rings: list[list[bmesh.types.BMVert]] = []
+    for ei in range(n_el + 1):
+        et = ei / n_el
+        ring = []
+        for ai in range(n_az):
+            ang = 2.0 * math.pi * ai / n_az
+            ca, sa = math.cos(ang), math.sin(ang)
+            front_w = max(0.0, -sa)
+            back_w = max(0.0, sa)
+            max_phi = math.radians(92.0 - 38.0 * (front_w ** 1.4) + 32.0 * (back_w ** 1.3))
+            phi = max(0.02, et * max_phi)
+            dir_v = mathutils.Vector((math.sin(phi) * ca, math.sin(phi) * sa, math.cos(phi)))
+            probe = skull_c + dir_v * 0.16
+            sp, sn = project_onto_scalp(probe, offset=0.0022)
+            edge_taper = float(1.0 - smoothstep(0.78, 1.0, et))
+            part_dip = 1.0 - 0.55 * math.exp(-((sp.x - part_x) / 0.012) ** 2) * (1.0 - back_w * 0.7)
+            ridge = 0.0032 * (0.5 + 0.5 * math.sin(ang * 18.0 + et * 5.0)) * edge_taper * part_dip
+            lift = (0.0038 * edge_taper * part_dip + ridge) - 0.0022 * (1.0 - edge_taper)
+            p_cap = sp + sn * lift
+            ring.append(bm_cap.verts.new(p_cap))
+        cap_rings.append(ring)
+
+    for ei in range(n_el):
+        v0 = 1.0 - (ei / n_el) * 0.75
+        v1 = 1.0 - ((ei + 1) / n_el) * 0.75
+        for ai in range(n_az):
+            an = (ai + 1) % n_az
+            u0 = 0.02 + (ai / n_az) * 0.21
+            u1 = 0.02 + ((ai + 1) / n_az) * 0.21
+            try:
+                f = bm_cap.faces.new((cap_rings[ei][ai], cap_rings[ei][an], cap_rings[ei + 1][an], cap_rings[ei + 1][ai]))
+                f.smooth = True
+                f.loops[0][cap_uv].uv = (u0, v0)
+                f.loops[1][cap_uv].uv = (u1, v0)
+                f.loops[2][cap_uv].uv = (u1, v1)
+                f.loops[3][cap_uv].uv = (u0, v1)
+            except ValueError:
+                pass
+    bmesh.ops.recalc_face_normals(bm_cap, faces=bm_cap.faces)
+    cap_mesh = bpy.data.meshes.new("HeroUpstairs_HairCapMesh")
+    bm_cap.to_mesh(cap_mesh)
+    bm_cap.free()
+    cap_mesh.materials.append(mat_cap)
+    cap_mesh.polygons.foreach_set("use_smooth", [True] * len(cap_mesh.polygons))
+    hair_cap_obj = bpy.data.objects.new("HeroUpstairs_HairCap", cap_mesh)
+    bpy.context.collection.objects.link(hair_cap_obj)
 
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
@@ -2554,8 +2749,9 @@ def build_layered_hair_cards(
     hair_obj = bpy.data.objects.new("HeroUpstairs_Hair", hair_mesh)
     bpy.context.collection.objects.link(hair_obj)
     tris = sum(len(p.vertices) - 2 for p in hair_mesh.polygons)
-    print(f"  [HairCards] Built 3-layer alpha-masked matted hair cards: {tris:,} tris in {time.time()-t0:.1f}s", flush=True)
-    return hair_obj, mat_hair
+    cap_tris = sum(len(p.vertices) - 2 for p in cap_mesh.polygons)
+    print(f"  [HairCards] Built opaque scalp cap ({cap_tris:,} tris) + alpha-MASK matted hair cards ({tris:,} tris) in {time.time()-t0:.1f}s", flush=True)
+    return hair_obj, hair_cap_obj, mat_hair
 
 
 # ---------------------------------------------------------------------------
@@ -2567,9 +2763,10 @@ def author_16_facs_shapekeys(
     teeth_obj: bpy.types.Object,
     eyes_obj: bpy.types.Object,
     hair_obj: bpy.types.Object,
+    hair_cap_obj: bpy.types.Object,
     meta: dict[str, Any],
 ) -> None:
-    """Author all 16 exact FACS shape keys across Head, Teeth, Eyes, and Hair on clean Ten24 loops."""
+    """Author all 16 exact FACS shape keys across Head, Teeth, Eyes, HairCap, and Hair on clean Ten24 loops."""
     t0 = time.time()
     upper_lip_idx: set[int] = meta["upper_zone_indices"]
     lower_lip_idx: set[int] = meta["lower_zone_indices"]
@@ -2589,7 +2786,7 @@ def author_16_facs_shapekeys(
     cy_eye = 0.5 * (eye_l.y + eye_r.y)
     cz_eye = 0.5 * (eye_l.z + eye_r.z)
 
-    for ob in (head_obj, teeth_obj, eyes_obj, hair_obj):
+    for ob in (head_obj, teeth_obj, eyes_obj, hair_obj, hair_cap_obj):
         ob.shape_key_clear()
         ob.shape_key_add(name="Basis", from_mix=False)
 
@@ -2597,6 +2794,7 @@ def author_16_facs_shapekeys(
     teeth_base = np.array([v.co for v in teeth_obj.data.vertices], dtype=np.float64)
     eyes_base = np.array([v.co for v in eyes_obj.data.vertices], dtype=np.float64)
     hair_base = np.array([v.co for v in hair_obj.data.vertices], dtype=np.float64)
+    cap_base = np.array([v.co for v in hair_cap_obj.data.vertices], dtype=np.float64)
 
     twitch_pivot = mathutils.Vector((cx_face, tmj.y - 0.005, lip_z - 0.032))
     twitch_rot = (
@@ -2809,6 +3007,14 @@ def author_16_facs_shapekeys(
                     hr_new[idx] = hair_base[idx] + (np.array(rot_p) - hair_base[idx]) * w
         sk_hr.data.foreach_set("co", hr_new.astype(np.float32).ravel())
 
+        sk_hc = hair_cap_obj.shape_key_add(name=fname, from_mix=False)
+        hc_new = cap_base.copy()
+        if fname == "headTwitchOffset":
+            for idx in range(len(cap_base)):
+                rot_p = twitch_pivot + (twitch_rot @ (mathutils.Vector(cap_base[idx]) - twitch_pivot))
+                hc_new[idx] = np.array(rot_p)
+        sk_hc.data.foreach_set("co", hc_new.astype(np.float32).ravel())
+
     print(f"  [FACS] Authored all {len(FACS_NAMES)} exact FACS morphs across Head, Teeth, Eyes & Hair in {time.time()-t0:.1f}s", flush=True)
 
 
@@ -2928,8 +3134,9 @@ def skin_hybrid_character(
     eyes: bpy.types.Object,
     teeth: bpy.types.Object,
     hair: bpy.types.Object,
+    hair_cap: bpy.types.Object,
 ) -> None:
-    """Bind all 5 hybrid character meshes cleanly to HeroUpstairs_Rig with seamless collar neck blending."""
+    """Bind all 6 hybrid character meshes cleanly to HeroUpstairs_Rig with seamless collar neck blending."""
     t0 = time.time()
     bones_info: dict[str, tuple[mathutils.Vector, mathutils.Vector]] = {
         b.name: (b.head_local.copy(), b.tail_local.copy()) for b in arm_obj.data.bones
@@ -3029,8 +3236,8 @@ def skin_hybrid_character(
     bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    # 3. Eyes & Teeth: 100% rigid Head bone
-    for sub in (eyes, teeth):
+    # 3. Eyes, Teeth & Opaque HairCap: 100% rigid Head bone
+    for sub in (eyes, teeth, hair_cap):
         sub.parent = arm_obj
         mod = sub.modifiers.new("Armature", "ARMATURE")
         mod.object = arm_obj
@@ -3440,23 +3647,23 @@ def main() -> None:
     head_mats = build_female_head_materials(head_maps)
     head, eyes, teeth, head_meta = build_grafted_female_ten24_head(head_mats, collar_center)
 
-    # 4. Build 3-layer alpha-masked matted shoulder-length hair cards draped over head & smock shoulders
-    hair, _ = build_layered_hair_cards(head, body, hair_maps, head_meta)
-    hero_meshes = [body, head, eyes, teeth, hair]
+    # 4. Build opaque sculpted under-hair cap + 3-layer alpha-MASK matted shoulder-length hair cards
+    hair, hair_cap, _ = build_layered_hair_cards(head, body, hair_maps, head_meta)
+    hero_meshes = [body, head, eyes, teeth, hair, hair_cap]
 
-    # 5. Author all 16 exact FACS morph targets on clean Ten24 facial loops (synced across head/teeth/eyes/hair)
-    author_16_facs_shapekeys(head, teeth, eyes, hair, head_meta)
+    # 5. Author all 16 exact FACS morph targets on clean Ten24 facial loops (synced across head/teeth/eyes/hair/cap)
+    author_16_facs_shapekeys(head, teeth, eyes, hair, hair_cap, head_meta)
 
-    # 6. Build 31-bone cmu_mb rig, skin all 5 hybrid meshes & retarget all 10 CMU/Quaternius mocap clips
+    # 6. Build 31-bone cmu_mb rig, skin all 6 hybrid meshes & retarget all 10 CMU/Quaternius mocap clips
     arm_obj, dst_tpose_rots = build_cmu_mb_armature(collar_center, head_meta)
-    skin_hybrid_character(arm_obj, body, head, eyes, teeth, hair)
+    skin_hybrid_character(arm_obj, body, head, eyes, teeth, hair, hair_cap)
     clip_reports = retarget_all_10_mocap_clips(arm_obj, dst_tpose_rots, hero_meshes)
 
     # 7. Export final WebP PBR GLB
     sz_mb = export_hero_glb(arm_obj, hero_meshes)
 
     # 8. Render all 5 harsh-flashlight Cycles Metal GPU QA PNGs
-    qa_paths = render_5_harsh_flashlight_qa(arm_obj, [head, teeth, eyes, hair], head_meta)
+    qa_paths = render_5_harsh_flashlight_qa(arm_obj, [head, teeth, eyes, hair, hair_cap], head_meta)
 
     # 9. Save build report
     total_tris = sum(sum(len(p.vertices) - 2 for p in m.data.polygons) for m in hero_meshes)

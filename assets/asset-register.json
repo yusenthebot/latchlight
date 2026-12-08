@@ -1856,8 +1856,8 @@
     "titleZh": "M2 里程碑二号感染者主角 - 楼上夜班人员（TRELLIS.2-4B AI-3D + Ten24 摄影测量混合管线）",
     "creators": "Microsoft Research (TRELLIS.2-4B, MIT); gtrg55 / Pedro Naugusto (trellis2-mlx Apple Silicon port, MIT); Ten24 / 3DScanStore (Official Sample Scan, commercial & personal use allowed with credit); Carnegie Mellon University Graphics Lab Motion Capture Database (mocap.cs.cmu.edu); Quaternius Universal Animation Library (CC0); Latchlight contributors",
     "license": "MIT / Ten24 Sample Scan License (Commercial & Personal with Credit) / Open Use (CMU Mocap) / CC0 1.0",
-    "notes": "Upstairs staff infected hero (1.68 m, 45,593 tris, 6.52 MB WebP PBR GLB, zero MakeHuman/MPFB2) built via Path-C hybrid pipeline in Blender 5.2 LTS: TRELLIS.2-4B (MIT, 1024^3 O-Voxel MLX) neck-down body/smock/trousers/boots/10 splayed fingers seamlessly grafted with a resculpted gaunt female Ten24 Studio Photogrammetry SubD-2 quad head & neck. Includes beard-healed 2K photogrammetry head skin PBR maps, repaired 2K body PBR maps, 8 separated materials (Hero_Skin, Hero_Limbs_Skin, Hero_Eye, Hero_Teeth, Hero_Hair, Hero_Cloth_Smock, Hero_Cloth_Trousers, Hero_Boots), separate glossy wet corneal eyes, traced 20-edge lip seam with dark wet oral cavity and stained dental arches, 3-layer alpha-mapped shoulder-length matted hair cards, 16 exact FACS morph targets, a 31-bone cmu_mb humanoid rig, and 10 retargeted CMU optical mocap and Quaternius CC0 clips.",
-    "notesZh": "在 Blender 5.2 LTS 无头混合管线中制作的楼上夜班感染者主角（1.68 米，45,593 三角面，6.52 MB WebP PBR GLB）：躯体、罩衫、长裤、靴子与十指源自微软 MIT 许可 TRELLIS.2-4B（MLX 1024^3 O-Voxel），头颈嫁接 Ten24 官方商业许可影棚摄影测量 SubD-2 网格并重塑为清瘦中年女性面孔，配备去胡茬 2K 皮肤贴图、湿润角膜眼球、20 边唇缝口腔与染渍齿列、三层透明发片长发、16 组 FACS 形态键、31 骨 cmu_mb 骨架及 10 组 CMU/Quaternius 光学动捕动画。",
+    "notes": "Upstairs staff infected hero (1.68 m, 47,065 tris, 6.44 MB WebP PBR GLB, zero MakeHuman/MPFB2) built via Path-C hybrid pipeline in Blender 5.2 LTS: TRELLIS.2-4B (MIT, 1024^3 O-Voxel MLX) neck-down body/smock/trousers/boots/10 splayed fingers with a closed 3D crew-neck cotton undershirt collar (zero exposed chest skin) and darkened weathered smock shoulders, seamlessly grafted with a resculpted gaunt female Ten24 Studio Photogrammetry SubD-2 quad head & neck. Includes beard-healed 2K photogrammetry head skin PBR maps, matte cotton-weave 2K body PBR maps, 9 separated materials (Hero_Skin, Hero_Limbs_Skin, Hero_Eye, Hero_Teeth, Hero_Hair_Cap [OPAQUE], Hero_Hair [MASK alphaCutoff 0.48], Hero_Cloth_Smock, Hero_Cloth_Trousers, Hero_Boots), separate glossy wet corneal eyes, traced 20-edge lip seam with dark wet oral cavity and stained dental arches, opaque sculpted under-hair scalp cap plus 3-layer alpha-MASK shoulder-length matted hair cards, 16 exact FACS morph targets, a 31-bone cmu_mb humanoid rig, and 10 retargeted CMU optical mocap and Quaternius CC0 clips.",
+    "notesZh": "在 Blender 5.2 LTS 无头混合管线中制作的楼上夜班感染者主角（1.68 米，47,065 三角面，6.44 MB WebP PBR GLB）：躯体、加暗做旧棉布罩衫、封闭圆领内搭、长裤、靴子与十指源自微软 MIT 许可 TRELLIS.2-4B（MLX 1024^3 O-Voxel），头颈嫁接 Ten24 官方商业许可影棚摄影测量 SubD-2 网格并重塑为清瘦中年女性面孔，配备去胡茬 2K 皮肤贴图、湿润角膜眼球、20 边唇缝口腔与染渍齿列、不透明头皮底发冠与 alpha-MASK 三层长发发片、16 组 FACS 形态键、31 骨 cmu_mb 骨架及 10 组 CMU/Quaternius 光学动捕动画。",
     "source": [
       "https://github.com/microsoft/TRELLIS.2",
       "https://huggingface.co/microsoft/TRELLIS.2-4B",
@@ -1870,7 +1870,7 @@
       "https://creativecommons.org/publicdomain/zero/1.0/"
     ],
     "files": {
-      "infected/hero_upstairs.glb": "32fd936e259790597daf50d58c9fcd5448ec561103db3fd90e37f4741cc7c894"
+      "infected/hero_upstairs.glb": "1c4e42a71e2a4fe4d1ac1206d96ce56028b3c99e6f33576d04132ef10a4a5832"
     }
   },
   {

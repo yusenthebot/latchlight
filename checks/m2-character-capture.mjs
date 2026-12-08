@@ -378,6 +378,12 @@ try {
       assert(hair.physical && !hair.alphaHash && hair.alphaTest >= .45 && hair.alphaTest <= .50);
       assert.equal(hair.side, 2);
       assert(!hair.transparent && hair.depthWrite);
+      if (name === "face2") {
+        assert(Math.abs(hair.alphaTest - .48) < 1e-6);
+        const cap = result.materials.Hero_Hair_Cap;
+        assert(cap.physical && cap.alphaTest === 0);
+        assert(!cap.alphaHash && !cap.transparent && cap.depthWrite);
+      }
       assert(result.materials.Hero_Teeth.clearcoat > 0);
       assert(Object.values(result.materials).every(material => material.physical && material.roomFill));
       assert(Object.entries(result.materials).filter(([name]) => /^Hero_(Cloth_|Boots|Limbs_Skin)/.test(name))

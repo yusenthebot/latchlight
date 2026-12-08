@@ -271,4 +271,16 @@ test("character nodes retain baked textures and add material effects and room fi
   assert.equal(mesh.receiveShadow, false);
   color = new Color(.24, .29, .5);
   assert.doesNotThrow(() => lighting.update(new Vector3(), dt));
+
+  const cap = new Mesh(undefined, new MeshPhysicalMaterial({
+    name: "Hero_Hair_Cap", color: 0x39302b, roughness: .68,
+    alphaTest: .48, alphaHash: true, transparent: true, depthWrite: false,
+  }));
+  cap.isSkinnedMesh = true;
+  upgradeHeroMaterials(cap);
+  assert(cap.material.isMeshPhysicalNodeMaterial && cap.material.contextNode);
+  assert.equal(cap.material.alphaTest, 0);
+  assert(!cap.material.alphaHash && !cap.material.transparent && cap.material.depthWrite);
+  assert.equal(cap.material.color.getHex(), 0x39302b);
+  assert.equal(cap.material.roughness, .68);
 });
