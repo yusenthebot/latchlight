@@ -150,6 +150,10 @@ export class DoorPhysics {
         } else if (next === FIRE_DOOR_ANGLES.open && this.velocity < 0) {
           this.velocity *= -.18;
         }
+        if (this.detent && Math.abs(this.velocity) < 1e-4 && Math.abs(this.angle - this.target) < 1e-4) {
+          this.angle = this.target;
+          this.velocity = 0;
+        }
       }
       if (Math.abs(this.velocity) > .17 && this.creakAt <= 0) {
         this.contact("door-creak", clamp(Math.abs(this.velocity) * .58, .19, .83), this.actorId ?? "player");

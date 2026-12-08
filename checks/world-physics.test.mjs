@@ -86,6 +86,18 @@ test("shouldering the opening fire door preserves its full-open target", () => {
   assert.ok(door.opening > .95);
 });
 
+test("both fire-door detents come to exact rest", () => {
+  const { physics, leaf } = rig();
+  const door = physics.door;
+  for (const angle of [FIRE_DOOR_ANGLES.ajar, FIRE_DOOR_ANGLES.open]) {
+    door.setTarget(angle);
+    tick(physics, 600);
+    assert.equal(door.angle, angle);
+    assert.equal(door.velocity, 0);
+    assert.equal(leaf.rotation.y, angle);
+  }
+});
+
 test("cart blocks a shoulder step, rolls, slews and scrapes along the real vestibule wall", () => {
   const { physics, bus, events } = rig();
   const mesh = block(.48, .88, .86);

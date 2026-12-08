@@ -158,6 +158,45 @@ for (const [name, pose, direction, floor] of [
   });
 }
 
+for (const [name, pose, direction, doorAngle] of [
+  ["subvisual flutter near the fire door", [0, 1.46, 0, -.62, 0], [.96, -.14, -.34],
+    tick => FIRE_DOOR_ANGLES.open + (tick % 2 ? 1e-15 : -1e-15)],
+  ["subvisual flutter during stair seating", [1, 4.2, 2.08, -.90, Math.PI], [-.05, -.15, 1],
+    tick => FIRE_DOOR_ANGLES.open + (tick % 2 ? 1e-15 : -1e-15)],
+  ["a distant ground-floor swing during stair seating", [1, 4.2, 2.08, -.90, Math.PI], [-.05, -.15, 1],
+    tick => -.8 - .5 * Math.sin(tick / 28)],
+]) {
+  test(`${name} leaves ragdoll seating uninterrupted`, t => {
+    const layout = { doorAngle: FIRE_DOOR_ANGLES.open };
+    const physics = createRagdollWorld(layout);
+    t.after(() => physics.dispose());
+    const actor = stage(...pose);
+    actor.die(physics, headHit(actor), new Vector3(...direction), 29);
+    const { ragdoll } = actor;
+    const hips = ragdoll.parts.get("Hips").body;
+    const allAsleep = () => [...ragdoll.parts.values()].every(({ body }) => body.isSleeping());
+    let tick = 0;
+    while (tick++ < 480 && !allAsleep() && !ragdoll.settled) physics.advance(dt);
+    assert(allAsleep() && !ragdoll.settled, "the visible mesh seating job is in progress");
+    if (pose[0] === 0) {
+      const { x, y, z } = hips.translation();
+      assert(y < 1.8 && Math.hypot(x - (DOOR.x + DOOR.w / 2), z - DOOR.z) < 2.2,
+        `the pelvis must seat near the door: (${x}, ${y}, ${z})`);
+    }
+
+    const quiet = ragdoll.quiet;
+    // Match the audit failure, where a body woke while the seating job was still running.
+    hips.wakeUp();
+    for (let i = 0; i < 120 && !ragdoll.settled; i++) {
+      layout.doorAngle = doorAngle(i);
+      physics.advance(dt);
+      assert.equal(ragdoll.quiet, quiet, "door motion canceled the seating job");
+    }
+    assert(ragdoll.settled && ragdoll.age < 10, `still active at ${ragdoll.age}s`);
+    assert(ragdoll.maxPenetration < .02, JSON.stringify(ragdoll.peakContact));
+  });
+}
+
 for (const index of [0, 1]) {
   for (const stair of [false, true]) {
     test(`Hero ${index + 1} settles within joint limits in the ${stair ? "stairs" : "corridor"}`, t => {

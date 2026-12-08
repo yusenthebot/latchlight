@@ -633,7 +633,7 @@ export function createRagdollWorld(layout = {}, { deferJoints = false } = {}) {
       }
       break;
     }
-    const doorMoving = readDoor() !== doorAngle;
+    const doorMoving = Math.abs(readDoor() - doorAngle) > 1e-3;
     if (!active.size || (!doorMoving && ![...active].some(doll => !resting(doll)))) {
       accumulator = 0;
       return;
@@ -660,7 +660,12 @@ export function createRagdollWorld(layout = {}, { deferJoints = false } = {}) {
       world.step(events);
       if (doorMoving) {
         for (const doll of active) {
-          if (!resting(doll) || [...doll.parts.values()].every(part => part.body.isSleeping())) continue;
+          if (!resting(doll)) continue;
+          const { x, y, z } = doll.parts.get("Hips").body.translation();
+          // Only a body within reach of the ground-floor leaf can lose its seated pose.
+          const hingeX = DOOR.x + DOOR.w / 2;
+          if (y >= DOOR.y + 1.8 || x >= STAIRS.minX || (x - hingeX) ** 2 + (z - DOOR.z) ** 2 > 2.2 ** 2) continue;
+          if ([...doll.parts.values()].every(part => part.body.isSleeping())) continue;
           doll.settled = false;
           seating.delete(doll);
           doll.quiet = 0;
