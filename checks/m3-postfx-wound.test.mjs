@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import * as T from "three/webgpu";
+import { adaptSensorGain, bodycamSmear, createBodycamOptics, filterBodycam } from "../src/postfx-bodycam.js";
+import { heroWoundUniforms, upgradeHeroMaterials } from "../src/character-shaders.js";
+import { createSoloBloodV2 } from "../src/solo-blood-v2.js";
+
+test("bodycam smear has a deadband and reacts to whip, sprint, and recoil", () => {
+  const still = { yaw: 0, pitch: .0003, roll: 0, x: 0, y: 0, z: 0, kick: 0,
+    sprint: false, ads: 1, aspect: 16 / 9, dt: 1 / 60, motion: 1 };
+  assert.equal(bodycamSmear(still).length(), 0);
+  const whip = bodycamSmear({ ...still, yaw: .12, ads: 0 });
+  assert.ok(whip.x > .009 && whip.length() <= .010501);
+  assert.ok(bodycamSmear({ ...still, yaw: .12 }).x < whip.x);
+  assert.ok(bodycamSmear({ ...still, sprint: true, z: .052 }).z > .005);
+  assert.ok(bodycamSmear({ ...still, kick: 1 }).y > 0);
+  assert.equal(bodycamSmear({ ...still, yaw: 6.27, dt: 0 }).length(), 0);
+  assert.ok(bodycamSmear({ ...still, yaw: 2 * Math.PI - .02 }).x < 0);
+});
+
+test("depth strength respects the actual rig ADS threshold and disables on pause", () => {
+  const camera = new T.PerspectiveCamera();
+  const original = function (pose) { assert.equal(this, rig); return pose.ads; };
+  const shoot = function (pulse) { assert.equal(this, rig); return pulse; };
+  const rig = { update: original, shoot };
+  const optics = createBodycamOptics(rig, camera);
+  for (const [ads, active, expected] of [[.15, true, 0], [.55, true, .51], [1, true, 1], [1, false, 0]]) {
+    assert.equal(rig.update({ ads }), ads);
+    optics.advance(1 / 60, 1, active);
+    assert.ok(Math.abs(optics.focus.value - expected) < .01);
+  }
+  assert.equal(rig.shoot(.94), .94);
+  assert.equal(optics.advance(1 / 60, 1, true), true);
+  assert.equal(optics.advance(1 / 60, 1, true), false);
+  optics.dispose();
+  assert.equal(rig.update, original);
+  assert.equal(rig.shoot, shoot);
+});
+
+test("the iris reaches 95 percent of a bright step at 0.9 s with smooth recovery", () => {
+  const start = 1.72, target = .79;
+  let gain = start;
+  for (let frame = 0; frame < 54; frame++) {
+    const next = adaptSensorGain(gain, target, 1 / 60);
+    assert.ok(next < gain && next > target);
+    gain = next;
+  }
+  assert.ok(Math.abs((gain - target) / (start - target) - .05) < 1e-6);
+  assert.ok(adaptSensorGain(target, start, .90) < start - .20);
+  assert.equal(adaptSensorGain(gain, target, 0), gain);
+});
+
+function woundFixture(name, z) {
+  const actor = { root: new T.Group(), meshes: [] };
+  const geometry = new T.PlaneGeometry(2, 2, 2, 2);
+  const vertices = geometry.attributes.position.count;
+  geometry.setAttribute("skinIndex", new T.Uint16BufferAttribute(new Uint16Array(vertices * 4), 4));
+  const weights = new Float32Array(vertices * 4);
+  for (let i = 0; i < vertices; i++) weights[i * 4] = 1;
+  geometry.setAttribute("skinWeight", new T.BufferAttribute(weights, 4));
+  const mesh = new T.SkinnedMesh(geometry, new T.MeshStandardMaterial({ name }));
+  const bone = new T.Bone();
+  mesh.add(bone);
+  mesh.position.z = z;
+  actor.root.add(mesh);
+  actor.meshes.push(mesh);
+  actor.root.updateMatrixWorld(true);
+  mesh.bind(new T.Skeleton([bone]));
+  upgradeHeroMaterials(actor.root);
+  return { actor, mesh, bone, spots: heroWoundUniforms(mesh) };
+}
+
+test("hit events accumulate up to four rest-space wounds per actor and Replay wipes every pool", () => {
+  const scene = new T.Scene();
+  const wall = new T.Mesh(new T.BoxGeometry(4, 4, .10));
+  const floor = new T.Mesh(new T.BoxGeometry(4, .2, 4));
+  wall.position.set(0, 1, -2.05);
+  wall.userData.surface = "plaster";
+  floor.position.set(0, -.10, -1);
+  floor.userData.surface = "tile";
+  wall.updateMatrixWorld(true);
+  floor.updateMatrixWorld(true);
+  const fx = createSoloBloodV2(scene, { colliders: [wall, floor] }, () => .5);
+  const skin = woundFixture("Hero_Skin", 0);
+  const cloth = woundFixture("Hero_Cloth_Collar", -1);
+  const incoming = new T.Vector3(0, 0, -1);
+  const hit = (target, x, zone) => fx.emit(new T.Vector3(x, .1, target.mesh.position.z), incoming, null,
+    zone, false, null, { actor: target.actor });
+  assert.equal(skin.spots.enabled.value, 0);
+  hit(skin, -.6, "head");
+  hit(skin, -.6, "head");
+  assert.equal(skin.spots.normals.array[0].w, 1);
+  skin.bone.position.x = .2;
+  skin.actor.root.updateMatrixWorld(true);
+  hit(skin, -.1, "limb");
+  assert.ok(Math.abs(skin.spots.centers.array[1].x + .3) < 1e-5);
+  for (const x of [.24, .49, .72]) hit(skin, x, "limb");
+  hit(cloth, 0, "chest");
+  assert.equal(skin.spots.normals.array.filter(spot => spot.w > 0).length, 4);
+  assert.equal(cloth.spots.normals.array.filter(spot => spot.w > 0).length, 1);
+  fx.emit(new T.Vector3(0, .1, -1), incoming, null, "torso", false, null,
+    { exitPoint: new T.Vector3(0, .1, -1.22) });
+  fx.update(.006, new T.Vector3(0, 0, .6));
+  assert.ok(scene.children.find(object => object.name.endsWith("ballistic spray")).count > 0);
+  const marks = scene.children.filter(object => object.name.endsWith(" · stain"));
+  assert.equal(marks.length, 2);
+  assert.ok(marks.every(mark => mark.visible && mark.count));
+  fx.reset();
+  for (const { spots } of [skin, cloth]) {
+    assert.equal(spots.enabled.value, 0);
+    assert.ok([...spots.centers.array, ...spots.normals.array].every(spot => spot.lengthSq() === 0));
+  }
+  assert.ok(scene.children.every(mesh => !mesh.visible && mesh.count === 0));
+});
+
+test("optics resamples existing bindings and the captured native peak stays within sixteen", async () => {
+  // Reusing these nodes prevents an accidental new sampling dependency in the post pass.
+  const names = new Set(Array.from(filterBodycam.toString().matchAll(/\b(\w+)\.sample\(/g), match => match[1]));
+  assert.deepEqual(names, new Set(["color", "front", "depth"]));
+  const capture = process.env.LATCHLIGHT_M3_GPU_REPORT;
+  if (capture) {
+    const { gpu } = JSON.parse(await readFile(capture, "utf8"));
+    assert.ok(gpu.pipelines > 0 && gpu.peak > 0 && gpu.peak <= 16);
+    assert.deepEqual(gpu.errors, []);
+  }
+});

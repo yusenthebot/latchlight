@@ -2,8 +2,9 @@ import * as T from "three/webgpu";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { addBodycamNoise, bodycamGrade, cameraLuma, extractHalation, gradeBodycam, lensGlass } from "./bodycam-grade.js";
-import { adaptBodycamGain, createExposureMeter, sensorIsoForGain } from "./bodycam-exposure.js";
+import { createExposureMeter, sensorIsoForGain } from "./bodycam-exposure.js";
 import { createBodycamScatter } from "./bodycam-scatter.js";
+import { adaptSensorGain, createBodycamOptics, filterBodycam } from "./postfx-bodycam.js";
 import { motionScale, updateBodycamOsd } from "./camera-preferences.js";
 import { bodycamBackend, bodycamContactMode, createFrameMetrics } from "./webgpu-bodycam.js";
 import { applyMacroBreakup } from "./level-gi.js";
@@ -65,6 +66,7 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
   const scatter = lamp ? createBodycamScatter(camera, lamp, scatterSteps) : null;
   const seed = uniform(0), exposure = uniform(1), shotExposure = uniform(1);
   const gain = uniform(1), iso = uniform(sensorIsoForGain(1)), rowShift = uniform(new T.Vector2());
+  const optics = createBodycamOptics(rig, camera);
   const aspect = uniform(1.6);
   const center = screenUV.sub(.5);
   const radialPoint = center.mul(vec2(2, aspect.reciprocal().mul(2)));
@@ -94,16 +96,23 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
   halation.bloomTintColors[4].set(.59, .55, .52);
   const glare = lensGlass(halation.getTextureNode().sample(uv).rgb, center, radius);
   const air = scatter ? scatter.render(uv, depth.sample(uv).r) : vec3(0);
-  let world = background;
+  let worldTransmission = T.TSL.float(1);
   if (contact) {
     const occlusion = contact.getTextureNode().sample(uv).r.oneMinus().saturate();
     const reflected = dot(background, cameraLuma);
     const contactStrength = smoothstep(.22, 1.15, reflected).mul(-.35).add(.61);
-    world = background.mul(occlusion.mul(contactStrength).oneMinus());
+    worldTransmission = occlusion.mul(contactStrength).oneMinus();
   }
-  const linear = composite(world.add(air), uv).mul(sensorGain).add(glare.mul(shotExposure));
+  const bodycam = filterBodycam(camera, { color, front, depth, uv, center, radius, aspect, optics, background,
+    hands: front.sample(uv), worldTransmission, air });
+  const linear = bodycam.mul(sensorGain).add(glare.mul(shotExposure));
   const vignette = exp(radius.mul(-.45)).mul(smoothstep(.42, 1, radius).mul(-.26).add(1));
-  const corrected = gradeBodycam(linear).mul(vignette);
+  // Keep the established toe and shoulder. A restrained neutral correction
+  // reduces the mids' slate tint without lifting specular peaks or black level.
+  const sensorLuma = dot(linear, cameraLuma);
+  const midtones = smoothstep(.025, .22, sensorLuma).mul(smoothstep(.48, 1.45, sensorLuma).oneMinus());
+  const calibrated = linear.mul(vec3(1).add(vec3(.025, -.006, -.013).mul(midtones)));
+  const corrected = gradeBodycam(calibrated).mul(vignette);
   const display = renderOutput(vec4(corrected, 1), renderer.toneMapping, renderer.outputColorSpace);
   const sensor = addBodycamNoise(display.rgb, floor(screenCoordinate.xy), seed, iso);
   const pipeline = new T.RenderPipeline(renderer, vec4(sensor, 1));
@@ -113,7 +122,8 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
     gain: gain.value, iso: Math.round(iso.value), contactMode, scatterSteps,
     wetFloorMode: reflectedFloor?.mode ?? "environment",
     powerBlend: options.levelGI?.powerBlend ?? null,
-    worldScale: passNode.getResolutionScale(), ...meter.stats(),
+    worldScale: passNode.getResolutionScale(), shotExposure: shotExposure.value,
+    ...optics.stats(), ...meter.stats(),
   }));
   const render = pipeline.render.bind(pipeline), dispose = pipeline.dispose.bind(pipeline);
   let last, meterFrame = false, yaw = camera.rotation.y, pitch = camera.rotation.x;
@@ -129,19 +139,21 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
     pitch = camera.rotation.x;
     last = now;
     aspect.value = Math.max(1, camera.aspect);
-    gain.value = active ? adaptBodycamGain(gain.value, meter.desired(now, exposure.value), dt) : exposure.value;
+    const flashFrame = optics.advance(dt, motion, active);
+    gain.value = active ? adaptSensorGain(gain.value, meter.desired(now, exposure.value), dt) : exposure.value;
     iso.value = sensorIsoForGain(gain.value);
     scatter?.update();
     exterior?.update?.();
     if (options.readPowerState) options.levelGI?.setPowerState(options.readPowerState(), dt);
     render();
-    if (meterFrame && active && shotExposure.value > .97) meter.sample(now);
+    if (meterFrame && active && !flashFrame && shotExposure.value > .97) meter.sample(now);
     meterFrame = false;
     if (active && document.body.dataset.bodycamOsd !== "0") updateBodycamOsd?.(now, shotExposure.value);
     metrics.frame(now, performance.now(), active);
   };
   pipeline.dispose = () => {
     metrics.dispose();
+    optics.dispose();
     meter.dispose();
     contact?.dispose();
     reflectedFloor?.dispose();
