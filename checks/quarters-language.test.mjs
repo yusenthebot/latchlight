@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import {preferredLanguage} from "../src/locale.js";
-import {quartersFireMode, quartersObjective, quartersPrompt, quartersScreen} from "../src/solo-copy.js";
+import {quartersFireMode, quartersObjective, quartersPrompt} from "../src/solo-copy.js";
+import {recorderScreen} from "../src/bodycam-osd.js";
 import {drawHouseMap} from "../src/solo-map.js";
 import {RISE} from "../src/solo-layout.js";
 
@@ -38,7 +39,7 @@ test("live switches retain route parameters and update the existing screen, noti
     bindLanguage();
     assert.equal(select.value,"en");
     const notice={textContent:""}, credits={href:""}, menu={textContent:""};
-    const body=quartersScreen("pause",{down:3,armor:72}).description;
+    const body=recorderScreen("pause","01:34").description;
     copy(menu,...body);
     copy(notice,"伤口已包扎","First aid applied");
     copy(credits,"http://localhost/credits.html","http://localhost/credits.html?lang=en","href");
@@ -68,8 +69,8 @@ test("live switches retain route parameters and update the existing screen, noti
 });
 
 test("both languages cover the playable rules, statistics and every fixture state", () => {
-  const menus=["ready","pause","fail","win"].map(mode=>quartersScreen(mode,{down:3,total:11,armor:72,time:"01:34"}));
-  const captions=[...menus.flatMap(screen=>Object.values(screen)),quartersObjective(false),quartersObjective(true),
+  const menus=["ready","pause","fail","win"].map(mode=>recorderScreen(mode,"01:34"));
+  const captions=[...menus.flatMap(screen=>[screen.title,screen.action]),quartersObjective(false),quartersObjective(true),
     quartersPrompt("door",100,0),quartersPrompt("kit",65,0),quartersPrompt("kit",100,0),
     quartersPrompt("radio",72,0),quartersPrompt("radio",72,.91),
     quartersFireMode(false),quartersFireMode(true)];
@@ -77,10 +78,11 @@ test("both languages cover the playable rules, statistics and every fixture stat
     assert.match(zh,/\p{Script=Han}/u);
     assert.ok(en.length>0 && !/\p{Script=Han}/u.test(en),en);
   }
-  assert.match(menus[0].description[1],/Body hits wound.*One headshot.*Sidestep/);
-  assert.match(menus[1].description[1],/3 infected down.*72/);
-  assert.match(menus[2].description[1],/3 of 11/);
-  assert.match(menus[3].description[1],/01:34.*3/);
+  assert.match(menus[0].subtitle[1],/AXON-CLASS BWC/);
+  assert.match(menus[1].description[1],/ESC \/ P TO RESUME/);
+  assert.match(menus[2].title[1],/SIGNAL LOST/);
+  assert.match(menus[3].title[1],/REC STOPPED \/\/ FOOTAGE ARCHIVED/);
+  assert.match(menus[3].description[1],/01:34/);
   assert.deepEqual(quartersPrompt("none",100,0),["",""]);
   assert.deepEqual(quartersPrompt("radio",72,.91),["正在发报 50%","Transmitting 50%"]);
 });

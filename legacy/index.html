@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#1b1a18" />
+    <title>Latchlight · 夜班宿舍</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="src/style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three/webgpu": "./node_modules/three/build/three.webgpu.js",
+          "three/tsl": "./node_modules/three/build/three.tsl.js",
+          "three": "./node_modules/three/build/three.webgpu.js",
+          "three/addons/": "./node_modules/three/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body data-mode="boot">
+    <canvas id="world" aria-label="实时三维关卡" data-en-label="3D game view"></canvas>
+
+    <div id="grain"></div>
+    <figure id="room-load-landmark" hidden>
+      <img id="room-load-image" alt="" decoding="async">
+      <figcaption id="room-load-place"></figcaption>
+    </figure>
+    <header id="mast">
+      <span class="wordmark" lang="en">Latchlight</span>
+      <div class="headright">
+        <details id="camera-preferences">
+          <summary data-en="Camera settings">镜头设置</summary>
+          <div class="camera-options">
+            <label for="look-scale" data-en="Mouse sensitivity">鼠标灵敏度</label>
+            <output id="look-value" for="look-scale" aria-hidden="true">1×</output>
+            <input id="look-scale" type="range" min="0.5" max="2" step="0.05" value="1">
+            <label for="camera-motion" data-en="Camera movement">镜头晃动</label>
+            <select id="camera-motion">
+              <option value="full" data-en="Full bodycam motion">完整随身晃动</option>
+              <option value="stable" data-en="Stabilized">稳定镜头</option>
+            </select>
+          </div>
+        </details>
+        <select id="language" aria-label="语言 / Language"><option value="zh">中文</option><option value="en">English</option></select>
+        <a
+          data-en="Credits" class="credits"
+          href="assets/credits.html"
+          target="_blank"
+          rel="noopener"
+          >素材出处</a
+        ><select id="quality" data-en-label="Graphics quality" data-en-title="Graphics quality" aria-label="画质" title="画质"><option value="0" data-en="Standard">标准</option><option value="1" selected data-en="High">高清</option><option value="2" data-en="Ultra 4K">超清 4K</option></select><i></i>
+        <span id="backend" data-en="Loading">载入中</span>
+      </div>
+    </header>
+    <div id="hud">
+      <div class="camline"><i></i> REC <span id="clock">00:00</span></div>
+      <div class="site">
+        <b id="place" data-en="1F corridor">一层走廊</b><span id="mission" data-en="Clear the infected">清除感染者</span>
+      </div>
+      <output id="rounds" aria-label="剩余弹药" data-en-label="Ammunition">08 / 08</output>
+      <div id="channels" aria-label="装甲与敌方数量" data-en-label="Armor and enemy count" data-en="Armor 100">护甲 100</div>
+      <div id="damage"></div>
+      <div id="squad-radio" role="status"><div id="radio-in"></div><div id="radio-route" aria-live="off"></div><div id="radio-out"></div><div id="partner-order-state"></div></div>
+      <aside id="mapbox" hidden>
+        <header><b data-en="Factory map">厂区平面图</b> <span data-en="M Close">M 关闭</span></header>
+        <canvas id="plan" width="640" height="555" aria-label="厂区平面图" data-en-label="Factory map"></canvas>
+        <div id="map-notes" hidden>
+          <div class="map-crew"><span><i class="map-self"></i><span data-en="You">你</span> · <b id="map-self-area"></b></span><span><i class="map-buddy"></i><span data-en="Partner">搭档</span> · <b id="map-buddy-area"></b></span></div>
+          <section id="map-shift-copy" aria-labelledby="map-shift-title" hidden>
+            <div><strong id="map-shift-title" data-en="Night-shift handover note">夜班交接抄件</strong><b id="map-drawer"></b></div>
+            <p id="map-shift-stores"></p><p id="map-shift-bell"></p>
+          </section>
+          <div class="map-route"><strong id="map-track"></strong><span id="map-door"></span></div>
+          <small><kbd>Tab</kbd> <span id="map-choices" data-en="Cycle objective / partner">切换任务 / 搭档</span></small>
+          <small id="map-follow"><kbd>Enter</kbd> <span data-en="Track and close map">跟随并收图</span></small>
+        </div>
+      </aside>
+      <div id="sound-captions" role="status"><div id="creature-caption"></div><div id="locator-caption"></div></div>
+      <div class="cross"></div>
+      <div id="hitmark" aria-hidden="true"></div>
+      <div id="action-prompt">
+        <div id="prompt"></div>
+        <progress id="rescue-meter" max="100" value="0" aria-labelledby="prompt" hidden></progress>
+      </div>
+    </div>
+    <main id="foyer" hidden>
+      <div class="foyer-panel">
+        <div class="foyer-entry">
+          <h1 id="foyer-title" data-en="Latchlight">Latchlight</h1>
+          <p id="foyer-detail" data-en="Blackout at the plant">断电厂区</p>
+          <div id="foyer-modes">
+            <button type="button" data-mode-link="coop" aria-label="双人合作战役" data-en-label="Co-op Campaign" aria-describedby="coop-seats"><strong data-en="Co-op Campaign">双人合作战役</strong><span data-en="Three chapters with a friend or an AI partner.">与朋友或电脑搭档走过三章厂区战役</span><small id="coop-seats" data-seats="coop"></small></button>
+            <button type="button" data-mode-link="duel" aria-label="双人对战" data-en-label="Versus" aria-describedby="duel-seats"><strong data-en="Versus">双人对战</strong><span data-en="Face another player in the factory.">同一厂区，两人交锋</span><small id="duel-seats" data-seats="duel"></small></button>
+            <button type="button" data-mode-link="solo" aria-label="单人行动 · 夜班宿舍" data-en-label="Solo mission · Night Quarters"><strong data-en="Solo mission">单人行动</strong><span data-en="Night Quarters · Reach the upstairs radio">夜班宿舍 · 接通楼上电台</span></button>
+          </div>
+          <div id="foyer-invite"></div>
+          <div id="foyer-recovery" hidden><button id="foyer-retry" type="button" data-en="Check again">重新检查</button><a href="/?menu=1" data-en="Back to modes">返回模式选择</a></div>
+          <p id="foyer-status" role="status"></p>
+        </div>
+        <section id="campaign-brief" aria-labelledby="brief-heading" hidden>
+          <h2 id="brief-heading" data-en="Campaign briefing">战役行动简报</h2>
+          <div class="brief-tabs" role="tablist" aria-labelledby="brief-heading">
+            <button type="button" id="brief-tab-1" role="tab" data-brief-chapter="1" aria-controls="brief-page" aria-selected="true" data-en="Chapter 1">第一章</button>
+            <button type="button" id="brief-tab-2" role="tab" data-brief-chapter="2" aria-controls="brief-page" aria-selected="false" tabindex="-1" data-en="Chapter 2">第二章</button>
+            <button type="button" id="brief-tab-3" role="tab" data-brief-chapter="3" aria-controls="brief-page" aria-selected="false" tabindex="-1" data-en="Chapter 3">第三章</button>
+          </div>
+          <div id="brief-page" role="tabpanel" aria-labelledby="brief-tab-1" tabindex="0">
+            <img id="brief-still" width="960" height="400" alt="">
+            <h3 id="brief-title"></h3>
+            <p id="brief-objective"></p>
+          </div>
+          <div class="brief-progress">
+            <p id="brief-room-status" role="status"></p>
+            <p id="brief-current-task" hidden></p>
+            <p data-en="Preview any chapter. Your starting point follows the room’s progress.">可预览全部章节，实际出发点由房间进度决定。</p>
+          </div>
+        </section>
+      </div>
+    </main>
+    <main id="card">
+      <div class="rule">
+        <span data-en="Incident log">现场记录</span><span>FIELD RECORD &nbsp;/&nbsp; 01</span>
+      </div>
+      <h1 id="title" data-en="Latchlight">Latchlight</h1>
+      <div class="sub" id="subtitle">LATCHLIGHT</div>
+      <p id="description" data-en="Get past the fallen bench, unbolt the stairwell door and reach the upstairs radio.">
+        跨过门厅的矮凳，拉开楼梯间的门闩。二楼值班室还有一台能用的电台。
+      </p>
+      <section id="room-loading" aria-labelledby="room-load-stage" hidden>
+        <strong id="room-load-stage" role="status" aria-live="polite" aria-atomic="true"></strong>
+        <progress id="room-load-meter" value="0" max="9" aria-labelledby="room-load-stage" aria-describedby="room-load-count"></progress>
+        <small id="room-load-count"></small>
+      </section>
+      <section id="crew-stock" aria-labelledby="stock-heading" hidden>
+        <h2 id="stock-heading" data-en="Departure supplies">出发物资</h2>
+        <table aria-labelledby="stock-heading">
+          <thead><tr><th scope="col" data-en="Player">队员</th><th scope="col" data-en="Armor">护甲</th><th scope="col" data-en="Spare rifle rounds">步枪备弹</th><th scope="col" data-en="Repair kits">修补包</th><th scope="col" data-en="Ready">出发</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="stock-actions"><button type="button" data-give="rifle" data-en="Give ammo">递备弹</button><button type="button" data-give="patch" data-en="Give repair kit">递修补包</button><span id="stock-status" role="status"></span></div>
+        <div id="bench-repair" hidden>
+          <p id="bench-cost"></p>
+          <div class="stock-actions"><button type="button" data-repair="self" aria-describedby="bench-cost"></button><button type="button" data-repair="buddy" aria-describedby="bench-cost"></button></div>
+          <p id="bench-receipt" role="status"></p>
+        </div>
+      </section>
+      <section id="chapter-report" aria-labelledby="chapter-report-title" hidden>
+        <header><h2 id="chapter-report-title"></h2><span id="chapter-elapsed"></span></header>
+        <table aria-labelledby="chapter-report-title">
+          <thead><tr><th scope="col" data-en="Chapter actions">本章行动</th><th scope="col"></th><th scope="col"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <details id="recorder-log" hidden>
+          <summary data-en="Read the final inspection log">读取最后一条巡检记录</summary>
+          <p class="log-time" data-en="02:17 · Maintenance">02:17　维修车间</p>
+          <p data-en="After the blackout, ROVER kept counting at the upstairs landing. It counted two people three times. On the fourth count there was only one.">停电后，ROVER 在二层楼梯口重复报数。前三次是两个人，第四次只剩一个。</p>
+          <p data-en="The shift attendant, Xu He, returned the recorder to its shelf. Before the lid closed, the mic caught her last words: “Give me the flashlight. The one upstairs is slow.”">值班员许禾把记录箱放回架上。关盖前，麦克风收到她最后一句话：“手电给我。楼上那个走得慢。”</p>
+        </details>
+      </section>
+      <details id="run-journal" hidden>
+        <summary data-en="After-action record">行动记录</summary>
+        <div class="journal-picker">
+          <label for="journal-chapter" data-en="Chapter">章节</label>
+          <select id="journal-chapter" aria-controls="journal-page"></select>
+        </div>
+        <div id="journal-page">
+          <img id="journal-still" width="448" height="107" alt="">
+          <div class="journal-result"><strong id="journal-outcome"></strong><span id="journal-elapsed"></span></div>
+          <table id="journal-stats" aria-label="本章队员统计" data-en-label="Crew statistics for this chapter">
+            <thead><tr></tr></thead><tbody></tbody>
+          </table>
+          <ol id="journal-events" aria-label="行动经过" data-en-label="Chapter events"></ol>
+          <p id="journal-note"></p>
+        </div>
+        <button type="button" id="save-run-journal" data-en="Save this record">保存本次记录</button>
+      </details>
+      <div id="saved-crew" hidden>
+        <button type="button" data-kit="0"></button>
+        <button type="button" data-kit="1"></button>
+      </div>
+      <p id="save-note" role="status" hidden></p>
+      <button type="button" id="save-again" hidden data-en="Retry save">重试保存</button>
+      <div id="controls">
+        <span><kbd>W A S D</kbd> <span data-en="Move">移动</span></span><span><kbd>C</kbd> <span data-en="Hold to crouch">按住蹲行</span></span
+        ><span><kbd data-en="Mouse">鼠标</kbd> <span data-en="Look">转向</span></span><span><kbd id="fire-key" data-en="LMB">左键</kbd> <span data-en="Fire">射击</span></span
+        ><span><kbd data-en="RMB">右键</kbd> <span data-en="Aim">聚焦</span></span><span><kbd>R</kbd> <span data-en="Reload">换弹</span></span
+        ><span><kbd>1 / 2</kbd> <span data-en="Switch weapon">切枪</span></span><span><kbd>M</kbd> <span data-en="Map">地图</span></span
+        ><span><kbd>L</kbd> <span data-en="Shoulder light">巡检肩灯</span></span><span><kbd>Esc</kbd> <span id="menu-key-action" data-en="Pause">暂停</span></span>
+      </div>
+      <div id="room-invite" class="invite" hidden>
+        <label for="invite-url" data-en="Open this address on the other computer">对方电脑打开此地址</label>
+        <div><input id="invite-url" readonly><button type="button" disabled data-en="Copy">复制</button></div>
+        <details>
+          <summary data-en="Can’t connect?">搭档打不开地址？</summary>
+          <p data-en="Connect both computers to the same local network. Keep the host window open. If the host changes networks, refresh the address and share it again.">两台电脑需连接同一局域网。房主请保持启动窗口打开。切换 Wi-Fi 后可刷新地址，再发给搭档。</p>
+          <label id="network-choice" hidden><span data-en="Host network address">房主网络地址</span> <select aria-label="房主网络地址" data-en-label="Host network address"></select></label>
+          <button type="button" id="refresh-invite" data-en="Refresh address">刷新地址</button>
+          <span id="invite-note" role="status"></span>
+        </details>
+      </div>
+      <label id="caption-option" hidden><input type="checkbox"> <span data-en="Sound captions">关键声音字幕</span></label>
+      <p id="rematch-status" role="status" hidden></p>
+      <div class="actions">
+        <button id="yard-continue" type="button" hidden data-en="Continue to the yard">继续去编组场</button>
+        <button id="companion-start" type="button" hidden data-en="Start with an AI partner">与电脑搭档出发</button>
+        <button id="start" disabled data-en="Loading scene">场景载入中</button
+        ><button id="coop-entry" type="button" hidden data-en="Co-op Campaign">双人合作战役</button><button id="lan-entry" type="button" hidden data-en="Versus">双人对战</button
+        ><button id="reset" hidden data-en="Restart">重新开始</button
+        ><button type="button" id="export-trial" hidden data-en="Export local session">导出本机记录</button><button id="sound" aria-pressed="true" data-en="Sound on">声音 开</button>
+      </div>
+    </main>
+    <div id="transition" role="status" aria-live="polite"></div>
+    <script type="module">
+      try {
+        await import("./src/entry.js");
+      } catch (error) {
+        console.error(error);
+        const requested = new URLSearchParams(location.search).get("lang");
+        let saved;
+        try { saved = localStorage.getItem("latchlight-language"); } catch { /* optional storage */ }
+        const choices = [requested, saved, ...(navigator.languages || []), navigator.language];
+        const lang = choices.find(value => typeof value === "string" && /^(en|zh)(?:-|$)/i.test(value.trim()));
+        const en = /^en(?:-|$)/i.test(lang?.trim() || "en");
+        document.documentElement.lang = en ? "en" : "zh-CN";
+        document.body.dataset.mode = "error";
+        document.getElementById("foyer")?.setAttribute("hidden", "");
+        document.getElementById("title").textContent = en ? "Game could not load" : "游戏入口未能载入";
+        document.getElementById("description").textContent = en ? "Keep the host window open and reload this page." : "请确认启动窗口仍然打开，再重新载入此页。";
+        document.getElementById("backend").textContent = "";
+        for (const id of ["coop-entry", "lan-entry", "reset", "sound"]) document.getElementById(id).hidden = true;
+        const retry = document.getElementById("start");
+        retry.disabled = false;
+        retry.hidden = false;
+        retry.textContent = en ? "Reload" : "重新载入";
+        retry.onclick = () => location.reload();
+      }
+    </script>
+  </body>
+</html>
