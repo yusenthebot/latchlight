@@ -114,14 +114,15 @@ test("hit events accumulate up to four rest-space wounds per actor and Replay wi
   assert.ok(scene.children.every(mesh => !mesh.visible && mesh.count === 0));
 });
 
-test("optics resamples existing bindings and the captured native peak stays within sixteen", async () => {
+test("optics resamples existing bindings and keeps one native fragment texture slot free", async () => {
   // Reusing these nodes prevents an accidental new sampling dependency in the post pass.
   const names = new Set(Array.from(filterBodycam.toString().matchAll(/\b(\w+)\.sample\(/g), match => match[1]));
   assert.deepEqual(names, new Set(["color", "front", "depth"]));
   const capture = process.env.LATCHLIGHT_M3_GPU_REPORT;
   if (capture) {
-    const { gpu } = JSON.parse(await readFile(capture, "utf8"));
-    assert.ok(gpu.pipelines > 0 && gpu.peak > 0 && gpu.peak <= 16);
+    const { gpu, errors } = JSON.parse(await readFile(capture, "utf8"));
+    assert.ok(gpu.pipelines > 0 && gpu.peak > 0 && gpu.peak <= 15);
     assert.deepEqual(gpu.errors, []);
+    assert.deepEqual(errors, []);
   }
 });

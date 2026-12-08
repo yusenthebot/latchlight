@@ -13,6 +13,7 @@ const combatCapture = process.env.LATCHLIGHT_HOUSE_COMBAT_CAPTURE;
 const visualCapture = process.env.LATCHLIGHT_HOUSE_SCREENSHOTS;
 const tapeCapture = process.env.LATCHLIGHT_M1_SCREENSHOTS;
 const audioReport = process.env.LATCHLIGHT_M2_AUDIO_REPORT;
+const m3Audit = process.env.LATCHLIGHT_M3_AUDIT === "1";
 const uncapped = process.env.LATCHLIGHT_UNCAPPED === "1";
 if (tapeCapture) mkdirSync(tapeCapture, { recursive: true });
 const upperFrameLimit = Number(process.env.LATCHLIGHT_HOUSE_MAX_UPPER_FRAME_MS);
@@ -37,9 +38,15 @@ try {
   assert.ok(reachable,"Night Quarters server did not start. "+startupLog);
   browser=await chromium.launch({channel:"chrome",headless:true,args:["--headless=new","--no-proxy-server",
     ...(uncapped?["--disable-frame-rate-limit","--disable-gpu-vsync"]:[])]});
-  const page=await browser.newPage({deviceScaleFactor:profile&&!combatCapture&&!visualCapture&&!tapeCapture&&!audioReport?2:1,viewport:visualCapture||film||tapeCapture||audioReport?{width:1920,height:1080}:profile&&!combatCapture?{width:1440,height:900}:
-    {width:process.env.LATCHLIGHT_HOUSE_STILL?1440:960,height:process.env.LATCHLIGHT_HOUSE_STILL?900:600}});
+  const native1080p = visualCapture || film || tapeCapture || audioReport || m3Audit;
+  const retinaProfile = profile && !combatCapture && !visualCapture && !tapeCapture && !audioReport && !m3Audit;
+  const page=await browser.newPage({
+    deviceScaleFactor: retinaProfile ? 2 : 1,
+    viewport: native1080p ? {width:1920,height:1080} : profile && !combatCapture ? {width:1440,height:900} :
+      process.env.LATCHLIGHT_HOUSE_STILL ? {width:1440,height:900} : {width:960,height:600},
+  });
   const errors=[];
+  const warnings=[];
   const roleAssets=new Map();
   const compat = Boolean(process.env.LATCHLIGHT_HOUSE_COMPAT);
   await page.addInitScript(({ compat, combatCapture })=>{
@@ -62,14 +69,15 @@ try {
   page.on("response",res=>{
     if(/\/assets\/infected\/(hero_downstairs|hero_upstairs|custodian_hero)\.glb$/.test(res.url()))
       roleAssets.set(new URL(res.url()).pathname,res.status());
-    if(res.status()>=400 && res.url().startsWith(url+"/")){
+    if(res.status()>=400 && (m3Audit || res.url().startsWith(url+"/"))){
       const message=res.status()+" "+res.url();
       errors.push(message);
       console.error(message);
     }
   });
   page.on("console",m=>{
-    if(m.type()!=="error")return;
+    if(m3Audit && m.type()==="warning") warnings.push(m.text());
+    if(m.type()!=="error" && !(m3Audit && /(?:WASM|WebAssembly).*(?:failed|error|exception)/i.test(m.text())))return;
     const message=m.text().slice(0,280);
     errors.push(message);
     if(errors.length<=3)console.error(message);
@@ -80,6 +88,7 @@ try {
       if(errors.length<=3)console.error(m.text());
     }
   });
+  if(m3Audit) page.on("requestfailed",request=>errors.push(`${request.failure().errorText} ${request.url()}`));
   await page.addInitScript(()=>{
     window.gpuValidationErrors=[];
     window.gpuFragmentTextures={limit:0,peak:0,pipelines:0};
@@ -89,6 +98,26 @@ try {
       const device=await request.apply(this,args);
       device.addEventListener("uncapturederror",event=>window.gpuValidationErrors.push(event.error.message));
       const count=window.gpuFragmentTextures, modules=new WeakMap();
+      const groups=new WeakMap(), layouts=new WeakMap();
+      const createGroup=device.createBindGroupLayout.bind(device);
+      device.createBindGroupLayout=descriptor=>{
+        const group=createGroup(descriptor);
+        groups.set(group,descriptor.entries.filter(entry=>
+          (entry.texture || entry.externalTexture) && (entry.visibility & GPUShaderStage.FRAGMENT)).length);
+        return group;
+      };
+      const createLayout=device.createPipelineLayout.bind(device);
+      device.createPipelineLayout=descriptor=>{
+        const layout=createLayout(descriptor);
+        layouts.set(layout,descriptor.bindGroupLayouts.reduce((total,group)=>total+(groups.get(group)??0),0));
+        return layout;
+      };
+      const pop=device.popErrorScope.bind(device);
+      device.popErrorScope=async()=>{
+        const error=await pop();
+        if(error instanceof GPUValidationError) window.gpuValidationErrors.push(error.message);
+        return error;
+      };
       count.limit=device.limits.maxSampledTexturesPerShaderStage;
       const createModule=device.createShaderModule.bind(device);
       device.createShaderModule=descriptor=>{
@@ -102,13 +131,19 @@ try {
         device[method]=descriptor=>{
           if(descriptor.fragment){
             count.pipelines++;
-            count.peak=Math.max(count.peak,modules.get(descriptor.fragment.module)??0);
+            count.peak=Math.max(count.peak,layouts.get(descriptor.layout)??modules.get(descriptor.fragment.module)??0);
           }
           return create(descriptor);
         };
       }
       return device;
     };
+  });
+  if(m3Audit) await page.route("**/src/weapon-interactions.js",async route=>{
+    const response=await route.fetch(), source=await response.text();
+    const anchor="  let elapsed = 0;";
+    assert(source.includes(anchor));
+    await route.fulfill({response,body:source.replace(anchor,anchor+"\n  window.activeWeaponGesture = () => action?.kind ?? null;")});
   });
   if(process.env.LATCHLIGHT_HOUSE_CHECK_SCALE)await page.route("**/src/lens.js",async r=>{
     const res=await r.fetch(),src=await res.text(),anchor="  return { seed, exposure, shotExposure, pipeline,";
@@ -647,7 +682,22 @@ try {
         };
       };
       window.stopDriver=()=>{window.drive=null;finger(false);raiseSights(false);holdTo=0;keys.clear();};
-    `+(film?captureAudio:"")+(audioReport?measureGameplayAudio:"")});
+    `+(film?captureAudio:"")+(audioReport?measureGameplayAudio:"")+(m3Audit?`
+      const {heroWoundUniforms}=await import("./character-shaders.js");
+      window.seedReplayGesture=()=>rig.triggerInteraction("radio");
+      window.readM3ReplayState=()=>({
+        gesture:window.activeWeaponGesture(),
+        radioHeld,
+        wounds:combat.units.map(actor=>actor.meshes.reduce((count,mesh)=>{
+          const wound=heroWoundUniforms(mesh);
+          return count+(wound?.enabled.value ? wound.normals.array.filter(slot=>slot.w>0).length : 0);
+        },0)),
+        ragdolls:combat.units.filter(actor=>actor.ragdoll).length,
+        decals:scene.children.filter(node=>node.name.endsWith(" · stain")).reduce((total,node)=>total+node.count,0),
+        particles:scene.children.filter(node=>/ · (arterial mist|ballistic spray)$/.test(node.name))
+          .reduce((total,node)=>total+node.count,0),
+      });
+    `:"")});
   });
   const captureTape=async name=>{
     if(tapeCapture) await page.screenshot({path:join(tapeCapture,name+".png")});
@@ -991,10 +1041,26 @@ try {
   if (audioReport) firstTakeAudio = await page.evaluate(async () => ({
     ...m2Audio, ...m2AudioStatus(), meter: await readGameplayAudioMeter(),
   }));
+  let preReplay;
+  if(m3Audit){
+    preReplay=await page.evaluate(()=>{
+      seedReplayGesture();
+      return readM3ReplayState();
+    });
+    assert.equal(preReplay.gesture,"radio");
+    assert(preReplay.wounds.some(count=>count>0),JSON.stringify(preReplay));
+    assert.equal(preReplay.ragdolls,2);
+    assert(preReplay.decals>0,JSON.stringify(preReplay));
+  }
   await page.locator("#start").click();
   assert.equal((await read()).doorOpen,false);
   assert.equal((await page.evaluate(()=>readPower())).on,false);
   assert.ok(await page.evaluate(()=>cleanQuarters()));
+  if(m3Audit){
+    const replay=await page.evaluate(()=>readM3ReplayState());
+    assert.deepEqual(replay,{gesture:null,radioHeld:false,wounds:[0,0],ragdolls:0,decals:0,particles:0});
+    console.log("m3-replay",JSON.stringify({before:preReplay,after:replay}));
+  }
   if (audioReport) {
     await delay(450);
     const replay = await page.evaluate(() => ({
@@ -1074,7 +1140,13 @@ try {
   console.log("Replay, classic HUD toggle, trigger handling, and error checks passed.");
   }
   const bindings=await page.evaluate(()=>gpuFragmentTextures);
-  if(!compat) assert.ok(bindings.peak>0 && bindings.peak<=16 && bindings.pipelines>0,JSON.stringify(bindings));
+  if(!compat) assert.ok(bindings.peak>0 && bindings.peak<=(m3Audit?15:16) && bindings.pipelines>0,JSON.stringify(bindings));
+  if(m3Audit) {
+    assert.deepEqual(warnings,[]);
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(await page.locator("#world").evaluate(canvas=>[canvas.width,canvas.height]),[1920,1080]);
+    console.log("m3-browser-audit", JSON.stringify({warnings,errors,gpu:await page.evaluate(()=>gpuValidationErrors)}));
+  }
   console.log("fragment-textures",JSON.stringify(bindings));
 } finally {
   if(browser)await browser.close();
