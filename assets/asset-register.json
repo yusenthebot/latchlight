@@ -1832,12 +1832,12 @@
     }
   },
   {
-    "title": "Round 3 Hero Infected - Downstairs Custodian & Upstairs Staffer",
-    "titleZh": "第三轮高精度感染者主角 - 楼下值班员与楼上夜班人员",
+    "title": "Round 3 Hero Infected - Upstairs Staffer",
+    "titleZh": "第三轮高精度感染者主角 - 楼上夜班人员",
     "creators": "MakeHuman / MPFB2 contributors (CC0); jartur69, onlytheghosts, toigo (MakeHuman CC0 skins/garments); Poly Haven (Denim Fabric 04, Cotton Jersey, Brown Leather - CC0); Carnegie Mellon University Graphics Lab Motion Capture Database (mocap.cs.cmu.edu); Quaternius Universal Animation Library (CC0); Latchlight contributors",
     "license": "CC0 1.0 / Open Use (CMU Mocap) / MIT",
-    "notes": "Two distinct anatomical hero characters built headlessly in Blender 5.2 using MPFB2 v2.0.18 quad topology, MakeHuman CC0 photographic male skins (jartur69_old_slavic_male, onlytheghosts_old_eurasian_male), fitted MakeHuman CC0 garments and footwear with sculpted cloth folds, Poly Haven 2K CC0 fabric and leather PBR detail maps, native 31-bone cmu_mb rigs, real CMU Graphics Lab optical motion capture clips (137_15, 139_01, 105_16, 105_24, 144_17, 105_59, 140_01), and Quaternius CC0 reaction/collapse clips (Hit_Head, Hit_Chest, Death01). Baked to 2K WebP PBR maps.",
-    "notesZh": "在 Blender 5.2 无头管线中基于 MPFB2 v2.0.18 真实人体拓扑、MakeHuman CC0 实拍皮肤与服装、Poly Haven CC0 织物与皮革贴图、31 骨 cmu_mb 骨架、CMU 光学动捕 BVH 及 Quaternius CC0 受击倒地动作制作的两名高精度感染者主角，导出为 2K WebP PBR GLB。",
+    "notes": "Upstairs anatomical hero character built headlessly in Blender 5.2 using MPFB2 v2.0.18 quad topology, MakeHuman CC0 photographic male skin (onlytheghosts_old_eurasian_male), fitted MakeHuman CC0 garments and footwear with sculpted cloth folds, Poly Haven 2K CC0 fabric and leather PBR detail maps, native 31-bone cmu_mb rig, real CMU Graphics Lab optical motion capture clips (137_15, 139_01, 105_16, 105_24, 144_17, 105_59, 140_01), and Quaternius CC0 reaction/collapse clips (Hit_Head, Hit_Chest, Death01). Baked to 2K WebP PBR maps.",
+    "notesZh": "在 Blender 5.2 无头管线中基于 MPFB2 v2.0.18 真实人体拓扑、MakeHuman CC0 实拍皮肤与服装、Poly Haven CC0 织物与皮革贴图、31 骨 cmu_mb 骨架、CMU 光学动捕 BVH 及 Quaternius CC0 受击倒地动作制作的楼上感染者主角，导出为 2K WebP PBR GLB。",
     "source": [
       "https://extensions.blender.org/add-ons/mpfb/",
       "https://files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
@@ -1855,8 +1855,27 @@
       "https://creativecommons.org/publicdomain/zero/1.0/"
     ],
     "files": {
-      "infected/hero_downstairs.glb": "c709b183c27cc004cc579f85c59a1445730fe2687ad5d7cb9a51c768be65b804",
       "infected/hero_upstairs.glb": "145b5255cae5f073784989b18b69a6d25f03c70ee82b353cdfce17143389ef25"
+    }
+  },
+  {
+    "title": "Milestone M2 Hero #1 - Downstairs Photogrammetry Infected Custodian (Ten24 Official Sample Scan)",
+    "titleZh": "M2 里程碑一号主角 - 楼下影棚摄影测量感染者值班员（Ten24 官方扫描）",
+    "creators": "Ten24 / 3DScanStore (Official Sample Scan, commercial & personal use allowed with credit); Carnegie Mellon University Graphics Lab Motion Capture Database (mocap.cs.cmu.edu); Quaternius Universal Animation Library (CC0); Latchlight contributors",
+    "license": "Ten24 Sample Scan License (Commercial & Personal with Credit) / Open Use (CMU Mocap) / CC0 1.0 (Quaternius) / MIT",
+    "notes": "Commercial studio photogrammetry infected custodian (50,954 tris, 10.29 MB WebP-embedded GLB, zero MakeHuman/MPFB2) built headlessly in Blender 5.2 LTS from Ten24's Official Sample Scan (SubD Level 2 quad topology, 8K colour albedo, SubD-6-to-SubD-2 8K tangent-space normal map). Includes gaunt anatomical distress sculpting, separate 3D glossy wet corneal eyeballs (Hero_Eye_Cornea), physically opened recessed oral cavity with sculpted stained upper and lower teeth and tongue (Hero_Teeth), non-destructive 4K horror PBR compositing across 7 separated named materials (Hero_Skin, Hero_Hair, Hero_Cloth_Sweater, Hero_Cloth_Jeans, Hero_Boots, Hero_Teeth, Hero_Eye_Cornea), 16 exact vertex-level FACS morph targets, a fitted 31-bone cmu_mb rig, and 10 retargeted CMU optical mocap & Quaternius CC0 animation clips.",
+    "notesZh": "在 Blender 5.2 LTS 无头管线中基于 Ten24 官方商业许可影棚摄影测量扫描制作的一号楼下感染者主角（50,954 三角面，10.29 MB WebP 内嵌 GLB），包含真实面部毛孔与织物法线、无损 4K 恐怖 PBR 材质、独立湿润角膜眼球、开口口腔与上下齿列、16 个 FACS 表情形变目标、31 骨 cmu_mb 骨架及 10 段 CMU/Quaternius 光学动捕动画。",
+    "source": [
+      "https://ten24.info/sample-scan/",
+      "https://s3-us-west-2.amazonaws.com/samplescan/OBJ+Package.zip",
+      "http://mocap.cs.cmu.edu/",
+      "https://github.com/una-dinosauria/cmu-mocap",
+      "https://quaternius.com/packs/universalanimationlibrary.html",
+      "https://github.com/J-Ponzo/gltf-universal-animation-library",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "infected/hero_downstairs.glb": "9514048577892e341a5f011e468f2a945d8eecf655920ca2dfd0465c34f8b0f5"
     }
   },
   {
