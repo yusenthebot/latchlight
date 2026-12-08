@@ -40,7 +40,7 @@ try {
     await delay(100);
   }
   assert(reachable, "The lighting capture server did not start");
-  browser = await chromium.launch({ channel: "chrome", args: ["--no-proxy-server"] });
+  browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--headless=new", "--no-proxy-server"] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => {

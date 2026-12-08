@@ -5,7 +5,6 @@
   "type": "module",
   "scripts": {
     "start": "node tools/serve.mjs",
-    "lan": "node tools/serve.mjs --lan",
     "test": "node --test \"checks/*.test.mjs\"",
     "test:solo": "node checks/night-quarters-session.mjs"
   },

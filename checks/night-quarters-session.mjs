@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { join, resolve } from "node:path";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright-core";
 import { captureAudio, recordQuarters } from "./quarters-capture.mjs";
@@ -11,6 +11,8 @@ const film = process.env.LATCHLIGHT_HOUSE_FILM;
 const profile = process.env.LATCHLIGHT_HOUSE_PROFILE;
 const combatCapture = process.env.LATCHLIGHT_HOUSE_COMBAT_CAPTURE;
 const visualCapture = process.env.LATCHLIGHT_HOUSE_SCREENSHOTS;
+const tapeCapture = process.env.LATCHLIGHT_M1_SCREENSHOTS;
+if (tapeCapture) mkdirSync(tapeCapture, { recursive: true });
 const upperFrameLimit = Number(process.env.LATCHLIGHT_HOUSE_MAX_UPPER_FRAME_MS);
 const language=process.env.LATCHLIGHT_HOUSE_LANG==="en" ? "en" : "zh";
 const probe=createServer();
@@ -23,12 +25,16 @@ const exited=once(host,"exit");
 const url="http://127.0.0.1:"+port;
 let browser, renderFilm;
 try {
-  for(let i=0;i<160;i++){
-    if(await fetch(url+"/health").then(r=>r.ok).catch(()=>false))break;
+  let reachable=false, startupLog="";
+  host.stderr.on("data",chunk=>{startupLog+=chunk;});
+  for(let i=0;i<160 && host.exitCode===null;i++){
+    reachable=await fetch(url+"/health").then(r=>r.ok).catch(()=>false);
+    if(reachable)break;
     await delay(100);
   }
+  assert.ok(reachable,"Night Quarters server did not start. "+startupLog);
   browser=await chromium.launch({channel:"chrome",headless:true,args:["--headless=new","--no-proxy-server"]});
-  const page=await browser.newPage({deviceScaleFactor:profile&&!combatCapture&&!visualCapture?2:1,viewport:visualCapture||film?{width:1920,height:1080}:profile&&!combatCapture?{width:1440,height:900}:
+  const page=await browser.newPage({deviceScaleFactor:profile&&!combatCapture&&!visualCapture&&!tapeCapture?2:1,viewport:visualCapture||film||tapeCapture?{width:1920,height:1080}:profile&&!combatCapture?{width:1440,height:900}:
     {width:process.env.LATCHLIGHT_HOUSE_STILL?1440:960,height:process.env.LATCHLIGHT_HOUSE_STILL?900:600}});
   const errors=[];
   const roleAssets=new Map();
@@ -118,8 +124,10 @@ try {
     await r.fulfill({response:res,body:source.replace('      elapsed += delta;', '      window.trackFrame?.(delta);\n      window.drive?.(dt);\n      elapsed += delta;')+`
       let reports=0, flashes=0, kicks=0, contacts=0, sceneMarks=0, wallMarks=0;
       const takeEvents=[], trackedLunges=new WeakSet(), steps=[];
+      const mainsEvents=[];
       let phantomSteps=0;
       interactions.subscribe(event=>{
+        if(event.actorId==="breaker-panel") mainsEvents.push(event.type);
         if(event.type==="footstep" && event.actorId==="upstairs_staff") steps.push(event);
         if(event.actorId==="upstairs-ambience") phantomSteps++;
       });
@@ -209,6 +217,23 @@ try {
         samples:samples.slice(),automatic:trigger.automatic,rounds,refill,x:player.x,z:player.z,y:player.y,
         height,armor,doorOpen,doorOpening:world.doorOpening,hits,shots,eliminated,tuning,grounded,slot,prompt:actionTarget(),loaded:audio.samples.size,
         soundRunning:audio.ctx?.state==="running",backend:$("#backend").textContent,actors:combat?.debugState()});
+      window.readPower=()=>{
+        const lever=world.breakerLever.quaternion.toArray();
+        const fixtures=scene.children.filter(light=>light.name.startsWith("Quarters circuit")).map(light=>light.intensity);
+        const feed = world.crtScreen.material.map;
+        return {lever, fixtures, on:world.powerOn, frames:world.monitorFrames,
+          feedIsCanvas:feed.isCanvasTexture, events:mainsEvents.slice()};
+      };
+      window.aimFixture=(fixture,away=false)=>{
+        const target=fixture==="door"?DOOR:fixture==="radio"?RADIO:world.breakerTarget;
+        const targetY=target.aimY ?? target.y + (fixture==="radio"?1.05:1.35);
+        yaw=Math.atan2(player.x-target.x,player.z-target.z)+(away?Math.PI:0);
+        pitch=Math.atan2(targetY-(player.y+1.58),Math.hypot(player.x-target.x,player.z-target.z));
+        freeAim.reset(yaw,pitch);
+      };
+      window.readyAtDoor=()=>actionTarget()==="door" && clearDoorSwing();
+      window.goToBreaker=()=>window.go({x:-1.62, y:0, z:-.34},world.breakerTarget);
+      window.goToCorridor=()=>window.go({x:1.02, y:0, z:2.56},DOOR);
       window.trackActors=()=>{
         const resolveShot=combat.resolveShot.bind(combat);
         combat.resolveShot=(shot,gun,contact)=>{
@@ -488,6 +513,11 @@ try {
           const route=walking?Math.atan2(player.x-next.x,player.z-next.z):yaw;
           let look=walking?route:face?Math.atan2(player.x-face.x,player.z-face.z):yaw;
           let tiltTarget=player.y>1.1&&player.y<2.95?.12:-.055;
+          if (!walking && face) {
+            const targetY=face.aimY ?? face.y + (face===RADIO?1.05:1.35);
+            tiltTarget=Math.atan2(targetY-camera.position.y,
+              Math.hypot(face.x-camera.position.x,face.z-camera.position.z));
+          }
           const guarding=face===RADIO && nearHouse(player,RADIO,3.8);
           const candidates=combat.units.filter(u=>u.hp && !u.sleeping)
             .sort((a,b)=>a.root.position.distanceTo(camera.position)-b.root.position.distanceTo(camera.position));
@@ -585,12 +615,19 @@ try {
       window.stopDriver=()=>{window.drive=null;finger(false);raiseSights(false);holdTo=0;keys.clear();};
     `+(film?captureAudio:"")});
   });
-  await page.goto(url+"/?solo=1&quality="+(profile&&!combatCapture?1:0)+"&lang="+language+(process.env.LATCHLIGHT_HOUSE_COMPAT?"&compat=1&webgl=1":""));
+  const captureTape=async name=>{
+    if(tapeCapture) await page.screenshot({path:join(tapeCapture,name+".png")});
+  };
+  await page.goto(url+"/?quality="+(profile&&!combatCapture?1:0)+"&lang="+language+(compat?"&solo=1&compat=1&webgl=1":""));
   await page.waitForFunction(()=>["ready","error"].includes(document.body.dataset.mode),{},{timeout:90000});
   assert.equal(await page.locator("body").getAttribute("data-mode"),"ready",await page.locator("#description").innerText());
   const opposite=language==="en"?"zh":"en";
   assert.equal(await page.locator("html").getAttribute("lang"),language==="en"?"en":"zh-CN");
-  assert.equal(await page.locator("#title").innerText(),language==="en"?"Night Quarters":"夜班宿舍");
+  assert.equal(await page.locator("#title").innerText(),language==="en"?"NIGHT QUARTERS":"夜班宿舍");
+  assert.equal(await page.locator("#mast, #foyer").count(),0);
+  assert.equal(await page.locator("#pause").isVisible(),false);
+  assert.equal(await page.locator("#subtitle").textContent(),"AXON-CLASS BWC // UNIT 01");
+  await captureTape("01-bodycam-boot");
   const heroes=await page.evaluate(()=>probeHeroes());
   assert.deepEqual([...roleAssets].sort(), [
     ["/assets/infected/hero_downstairs.glb",200], ["/assets/infected/hero_upstairs.glb",200],
@@ -606,7 +643,7 @@ try {
   assert.ok(heroes.hitlog.some(hit=>hit.part==="torso" && hit.dead));
   assert.ok(heroes.actors.every(actor=>actor.landed && actor.hp===0));
   assert.ok(heroes.support.every(gap=>Math.abs(gap)<.035),JSON.stringify(heroes.support));
-  await page.locator("#start").click();
+  await page.keyboard.press("Enter");
   await page.waitForFunction(()=>window.readHouse?.().mode==="play");
   const foley=await page.evaluate(()=>checkRecordedFoley());
   assert.deepEqual(foley,{failures:[],decoded:24});
@@ -627,6 +664,14 @@ try {
   const hudVisibility=()=>hudCards.evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).visibility));
   assert.deepEqual(await hudVisibility(),Array(5).fill("hidden"));
   assert.ok(await page.locator(".bodycam-stamp").isVisible());
+  const initialPower=await page.evaluate(()=>readPower());
+  assert.equal(initialPower.on,false);
+  assert.equal(initialPower.frames,0);
+  assert.ok(initialPower.feedIsCanvas);
+  assert.deepEqual(initialPower.fixtures.slice(0,4),[0,0,0,0]);
+  assert.ok(initialPower.fixtures[4]>0 && initialPower.fixtures[5]>0);
+  assert.match(await page.locator(".bodycam-stamp").textContent(),/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ$/);
+  await captureTape("02-corridor-emergency-power");
   console.log("entry",await read());
   const stopFilm=film?await recordQuarters(page):null;
   if(visualCapture) {
@@ -790,7 +835,38 @@ try {
     }
     throw Error("Route stalled "+JSON.stringify(await read()));
   }
+  await page.evaluate(()=>goToBreaker());
+  await page.waitForFunction(()=>readHouse().prompt==="breaker",null,{timeout:18000});
+  await page.evaluate(()=>{stopDriver();aimFixture("breaker",true);});
+  await page.waitForFunction(()=>readHouse().prompt==="");
+  await page.keyboard.press("KeyE");
+  assert.equal((await page.evaluate(()=>readPower())).on,false,"looking away cannot throw the breaker");
+  await page.evaluate(()=>aimFixture("breaker"));
+  await page.waitForFunction(()=>readHouse().prompt==="breaker");
+  await page.waitForFunction(()=>document.querySelector("#prompt").textContent.includes("[E]"));
+  await page.keyboard.press("KeyE");
+  await page.waitForFunction(()=>readPower().frames>1 && readPower().fixtures.slice(0,4).every(n=>n>1),
+    null,{timeout:15000});
+  const mainsOnline=await page.evaluate(()=>readPower());
+  assert.equal(mainsOnline.on,true);
+  assert.notDeepEqual(mainsOnline.lever,initialPower.lever);
+  assert.deepEqual(mainsOnline.events.slice(0,2),["door-slam","ballast-arc"]);
+  await captureTape("03-breaker-and-live-crt");
+  await page.keyboard.press("KeyE");
+  await page.waitForFunction(()=>!readPower().on && !readPower().frames && readPower().fixtures[0]===0);
+  assert.deepEqual((await page.evaluate(()=>readPower())).lever,initialPower.lever);
+  await page.keyboard.press("KeyE");
+  await page.waitForFunction(()=>readPower().fixtures[0]>1);
+  if (tapeCapture) {
+    await page.evaluate(()=>goToCorridor());
+    await page.waitForFunction(()=>Math.hypot(readHouse().x-1.02,readHouse().z-2.56)<.24);
+    await page.evaluate(()=>{stopDriver();aimFixture("door");});
+    await delay(210);
+    await captureTape("04-corridor-mains-power");
+  }
   await arrive({x:1.50,z:-1.10,y:0},"door");
+  await page.evaluate(()=>aimFixture("door"));
+  await page.waitForFunction(()=>readyAtDoor());
   if(film)await delay(530);
   await page.keyboard.press("KeyE");
   try {
@@ -822,6 +898,10 @@ try {
     console.log("radio interrupted; returning to the desk",win.x,win.z,win.armor);
   }
   assert.equal(win.mode,"win","Receiver never completed: "+JSON.stringify(win));
+  await page.waitForFunction(()=>document.querySelector("#archive-time").dateTime.length>0);
+  await delay(380);
+  assert.equal(await page.locator("#pause").isVisible(),false);
+  await captureTape("06-footage-archived");
   console.log("win",win);
   const upperFrames=await page.evaluate(()=>window.upperFrameSummary());
   console.log("first-upper-floor",JSON.stringify(upperFrames));
@@ -855,13 +935,11 @@ try {
     console.log("events",JSON.stringify(await page.evaluate(()=>takeEvents.map(e=>({...e,t:+(e.t-window.takeStart).toFixed(3)})))));
     await delay(1600); renderFilm=await stopFilm(film);
   }
-  await page.selectOption("#language",opposite);
-  assert.equal((await read()).eliminated,win.eliminated);
-  const oppositeTitle=await page.locator("#title").textContent();
-  assert.equal(oppositeTitle,opposite==="en"?"Extraction confirmed":"接应已确认");
-  await page.selectOption("#language",language);
+  assert.equal(await page.locator("#title").textContent(),language==="en"
+    ?"● REC STOPPED // FOOTAGE ARCHIVED — UNIT 01":"● 记录停止 // 录像已归档 - 01 号");
   await page.locator("#start").click();
   assert.equal((await read()).doorOpen,false);
+  assert.equal((await page.evaluate(()=>readPower())).on,false);
   assert.ok(await page.evaluate(()=>cleanQuarters()));
   await page.evaluate(()=>checkCrackedWindow());
   assert.equal((await read()).shots,0);
@@ -870,16 +948,16 @@ try {
   await page.keyboard.press("KeyR");
   assert.equal(await page.locator(".bodycam-mag").getAttribute("data-show"),"");
   assert.equal((await read()).rounds,24);
-  await page.keyboard.press("KeyP");
+  await page.keyboard.press("Escape");
   await page.waitForFunction(()=>readHouse().mode==="pause");
-  await page.locator("#camera-preferences summary").click();
+  await captureTape("05-recorder-pause");
   await page.locator("#camera-hud").check();
   assert.equal(await page.locator("body").getAttribute("data-bodycam-hud"),"1");
   await page.selectOption("#language",opposite);
   assert.ok(opposite==="en" ? !/\p{Script=Han}/u.test(await page.locator("#description").innerText()) :
     /\p{Script=Han}/u.test(await page.locator("#description").innerText()));
   await page.selectOption("#language",language);
-  await page.locator("#start").click();
+  await page.keyboard.press("Escape");
   await page.waitForFunction(()=>readHouse().mode==="play");
   assert.deepEqual(await hudVisibility(),Array(5).fill("visible"));
   await page.waitForFunction(()=>combatRead().state==="ready");
@@ -913,12 +991,10 @@ try {
   // Independent menu fixture, after the complete run and its recording.
   await page.evaluate(()=>showDefeatForLanguageCheck());
   await page.waitForFunction(()=>readHouse().mode==="fail");
-  await page.selectOption("#language","en");
-  const defeat=await page.locator("#description").innerText();
-  assert.ok(defeat.length>6 && !/\p{Script=Han}/u.test(defeat));
-  await page.selectOption("#language","zh");
-  assert.match(await page.locator("#description").innerText(),/\p{Script=Han}/u);
+  assert.equal(await page.locator("#title").textContent(),language==="en"?"● SIGNAL LOST — UNIT 01":"● 信号中断 - 01 号");
   if(process.env.LATCHLIGHT_HOUSE_CHECK_SCALE){
+    await page.locator("#start").click();
+    await page.keyboard.press("KeyP");
     const quality=await page.locator("#quality").inputValue();
     await page.selectOption("#quality","2");
     assert.deepEqual(await page.evaluate(()=>stressScale()),{wasMirror:true,sheen:true,scales:[.9,1]});

@@ -21,6 +21,7 @@ import {
   mountReconstructedPart,
 } from "./quarters-furnishings.js";
 import { dutyBoard, handoverSlip, timeCards } from "./quarters-paper.js";
+import { createCrtMonitor } from "./crt-monitor.js";
 
 function paint(width, height, draw) {
   const canvas = document.createElement("canvas");
@@ -302,7 +303,52 @@ const sliceWindows = [
   { x: 5.5, z: -0.85, width: 2.45, bottom: 3.54, top: 4.75, recessedSill: true },
 ];
 
-export async function buildSoloWorld(scene, renderer, interactions) {
+async function loadArchitecture(loader) {
+  const path = "assets/level/night-quarters-arch.glb";
+  const probe = await fetch(path, { method: "HEAD" });
+  if (probe.status === 404 || probe.status === 204) return null;
+  if (!probe.ok) throw Error("Night Quarters architecture: HTTP " + probe.status);
+  return (await loader.loadAsync(path)).scene;
+}
+
+function fallbackBreakerLever(parent, metal) {
+  const pivot = new T.Group();
+  pivot.name = "BreakerLever";
+  pivot.position.set(.047, .007, .266);
+  parent.add(pivot);
+  const arm = new T.Mesh(new RoundedBoxGeometry(.05, .105, .033, 2, .008), metal);
+  arm.position.set(0, .047, 0);
+  const grip = new T.Mesh(new RoundedBoxGeometry(.09, .036, .059, 2, .009),
+    new T.MeshStandardMaterial({ color: 0x6e291e, roughness: .68 }));
+  grip.position.set(0, .101, .012);
+  pivot.add(arm, grip);
+  return pivot;
+}
+
+function fallbackCrt(parent, metal) {
+  const monitor = new T.Group();
+  monitor.name = "Hero_CRTMonitor";
+  monitor.position.set(-2.24, .9, -1.12);
+  parent.add(monitor);
+  function part(w, h, d, x, y, z, material) {
+    const mesh = new T.Mesh(new RoundedBoxGeometry(w, h, d, 3, .018), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    monitor.add(mesh);
+  }
+  part(.62, .055, .47, 0, -.018, -.045, metal);
+  part(.44, .88, .32, 0, -.46, -.11, metal);
+  part(.53, .43, .39, 0, .2, -.07, metal);
+  part(.49, .37, .045, 0, .227, .125, new T.MeshStandardMaterial({ color: 0x111513, roughness: .82 }));
+  const screen = new T.Mesh(new T.PlaneGeometry(.422, .317));
+  screen.name = "CRT_Screen";
+  screen.position.set(0, .232, .149);
+  monitor.add(screen);
+  for (let i = 0; i < 5; i++) part(.014, .021, .007, .11 + i * .021, .03, .126, metal);
+  return screen;
+}
+
+export async function buildSoloWorld(scene, renderer, interactions, options = {}) {
   const colliders = [],
     clearance = nearWallIndex(),
     batches = new Map();
@@ -344,6 +390,7 @@ export async function buildSoloWorld(scene, renderer, interactions) {
     tileColor,
     tileNormal,
     tileRough,
+    archRoot,
   ] = await Promise.all([
     loadQuartersFurnishings(gltf),
     loadReconstructedModels(gltf),
@@ -368,6 +415,7 @@ export async function buildSoloWorld(scene, renderer, interactions) {
     texture("quarters-tile/tile-color.webp", true),
     texture("quarters-tile/tile-normal.webp"),
     texture("quarters-tile/tile-rough.webp"),
+    loadArchitecture(gltf),
   ]);
 
   const stair = house.STAIRS;
@@ -381,6 +429,7 @@ export async function buildSoloWorld(scene, renderer, interactions) {
   }
 
   const ruin = createWreckage(scene, supportBelow);
+  const windowGlass = [], wetPuddles = [];
   ruin.plaster = { map: debris, normalMap: debrisNormal };
   scene.background = new T.Color(0x121922);
   scene.environment = environment;
@@ -609,7 +658,7 @@ export async function buildSoloWorld(scene, renderer, interactions) {
     for (const sign of [-1, 1]) {
       const wz = z + (width * sign) / 4;
       for (const v of [sill + opening * 0.25, sill + opening * 0.75]) {
-        ruin.panel(x, ground + v, wz, width / 2 - 0.06, opening / 2 - 0.06, glass, false);
+        windowGlass.push(ruin.panel(x, ground + v, wz, width / 2 - 0.06, opening / 2 - 0.06, glass, false));
       }
     }
     box(inside, ground + (head + sill) / 2, z, 0.085, opening, 0.06, iron);
@@ -627,80 +676,82 @@ export async function buildSoloWorld(scene, renderer, interactions) {
     placard(x - inward * 0.54, ground + (sill + head) / 2, z, width + 1.8, opening + 1.1, (inward * Math.PI) / 2, outside);
   }
 
-  // Build architectural walls — cast concrete in stairwell, weathered institutional dado plaster in corridor/room
-  for (const wall of house.WALLS) {
-    const isStairWall =
-      wall.id === "stair-spine" ||
-      wall.id === "stair-north-seal" ||
-      wall.id === "landing-rail" ||
-      wall.id === "landing-end";
-    if (wall.id === "facade-west") {
-      // Lower Side Room window (z=0.25) + upper gallery window (z=-0.35)
-      const wLow = sliceWindows[0],
-        wHigh = sliceWindows[1];
-      aperture({ ...wall, y: house.RISE / 2, z: wLow.z, d: 3.6, h: house.RISE }, wLow, wallPaint);
-      wallSegment(wall.x, house.RISE / 2, (-6.05 + (wLow.z - 1.8)) / 2, wall.w, house.RISE, wLow.z - 1.8 + 6.05, wallPaint);
-      wallSegment(wall.x, house.RISE / 2, (wLow.z + 1.8 + 5.3) / 2, wall.w, house.RISE, 5.3 - (wLow.z + 1.8), wallPaint);
+  if (!archRoot) {
+    // Build architectural walls — cast concrete in stairwell, weathered institutional dado plaster in corridor/room
+    for (const wall of house.WALLS) {
+      const isStairWall =
+        wall.id === "stair-spine" ||
+        wall.id === "stair-north-seal" ||
+        wall.id === "landing-rail" ||
+        wall.id === "landing-end";
+      if (wall.id === "facade-west") {
+        // Lower Side Room window (z=0.25) + upper gallery window (z=-0.35)
+        const wLow = sliceWindows[0],
+          wHigh = sliceWindows[1];
+        aperture({ ...wall, y: house.RISE / 2, z: wLow.z, d: 3.6, h: house.RISE }, wLow, wallPaint);
+        wallSegment(wall.x, house.RISE / 2, (-6.05 + (wLow.z - 1.8)) / 2, wall.w, house.RISE, wLow.z - 1.8 + 6.05, wallPaint);
+        wallSegment(wall.x, house.RISE / 2, (wLow.z + 1.8 + 5.3) / 2, wall.w, house.RISE, 5.3 - (wLow.z + 1.8), wallPaint);
 
-      aperture({ ...wall, y: house.RISE * 1.5, z: wHigh.z, d: 3.6, h: house.RISE }, wHigh, wallPaint);
-      wallSegment(wall.x, house.RISE * 1.5, (-6.05 + (wHigh.z - 1.8)) / 2, wall.w, house.RISE, wHigh.z - 1.8 + 6.05, wallPaint);
-      wallSegment(wall.x, house.RISE * 1.5, (wHigh.z + 1.8 + 5.3) / 2, wall.w, house.RISE, 5.3 - (wHigh.z + 1.8), wallPaint);
-    } else if (wall.id === "facade-east") {
-      const wEast = sliceWindows[2];
-      aperture({ ...wall, z: wEast.z, d: 3.8 }, wEast, stairConcreteWall);
-      for (const [a, b] of [
-        [-6.05, wEast.z - 1.9],
-        [wEast.z + 1.9, 5.3],
-      ]) {
-        wallSegment(wall.x, wall.y, (a + b) / 2, wall.w, wall.h, b - a, stairConcreteWall);
+        aperture({ ...wall, y: house.RISE * 1.5, z: wHigh.z, d: 3.6, h: house.RISE }, wHigh, wallPaint);
+        wallSegment(wall.x, house.RISE * 1.5, (-6.05 + (wHigh.z - 1.8)) / 2, wall.w, house.RISE, wHigh.z - 1.8 + 6.05, wallPaint);
+        wallSegment(wall.x, house.RISE * 1.5, (wHigh.z + 1.8 + 5.3) / 2, wall.w, house.RISE, 5.3 - (wHigh.z + 1.8), wallPaint);
+      } else if (wall.id === "facade-east") {
+        const wEast = sliceWindows[2];
+        aperture({ ...wall, z: wEast.z, d: 3.8 }, wEast, stairConcreteWall);
+        for (const [a, b] of [
+          [-6.05, wEast.z - 1.9],
+          [wEast.z + 1.9, 5.3],
+        ]) {
+          wallSegment(wall.x, wall.y, (a + b) / 2, wall.w, wall.h, b - a, stairConcreteWall);
+        }
+      } else {
+        wallSegment(wall.x, wall.y, wall.z, wall.w, wall.h, wall.d, isStairWall ? stairConcreteWall : wallPaint);
       }
-    } else {
-      wallSegment(wall.x, wall.y, wall.z, wall.w, wall.h, wall.d, isStairWall ? stairConcreteWall : wallPaint);
     }
-  }
 
-  // Interior corridor-to-side-room wired-glass observation window frame & breakable pane
-  const sw = house.SIDE_ROOM_WINDOW;
-  box(sw.x, sw.sill + 0.025, sw.z, 0.19, 0.05, sw.d + 0.08, iron, { surface: "metal" });
-  box(sw.x, sw.head - 0.025, sw.z, 0.19, 0.05, sw.d + 0.08, iron, { surface: "metal" });
-  for (const dz of [-sw.d / 2, 0, sw.d / 2]) {
-    box(sw.x, sw.y, sw.z + dz, 0.18, sw.h, 0.04, iron, { surface: "metal" });
-  }
-  ruin.panel(sw.x, sw.y, sw.z, sw.d - 0.06, sw.h - 0.08, glass, false);
+    // Interior corridor-to-side-room wired-glass observation window frame & breakable pane
+    const sw = house.SIDE_ROOM_WINDOW;
+    box(sw.x, sw.sill + 0.025, sw.z, 0.19, 0.05, sw.d + 0.08, iron, { surface: "metal" });
+    box(sw.x, sw.head - 0.025, sw.z, 0.19, 0.05, sw.d + 0.08, iron, { surface: "metal" });
+    for (const dz of [-sw.d / 2, 0, sw.d / 2]) {
+      box(sw.x, sw.y, sw.z + dz, 0.18, sw.h, 0.04, iron, { surface: "metal" });
+    }
+    windowGlass.push(ruin.panel(sw.x, sw.y, sw.z, sw.d - 0.06, sw.h - 0.08, glass, false));
 
-  // Build floors & ceilings (distinct linoleum corridor, tiled side room, concrete stairwell, plank 2F gallery)
-  for (const slab of house.FLOORS) {
-    box(slab.x, slab.y, slab.z, slab.w, slab.h, slab.d, slab.y > 0 ? ceiling : tile, {
-      tile: slab.y > 0 ? 4.4 : 2.1,
-      surface: slab.surface ?? "concrete",
-    });
-    if (slab.kind === "floor" && slab.y > 0) {
-      piece(new T.PlaneGeometry(slab.w, slab.d), slab.id === "upper-west" ? timber : concrete, slab.x, slab.y + slab.h / 2 + 0.002, slab.z, {
-        rx: -Math.PI / 2,
-        tile: 2.25,
-        surface: slab.surface ?? "wood",
+    // Build floors & ceilings (distinct linoleum corridor, tiled side room, concrete stairwell, plank 2F gallery)
+    for (const slab of house.FLOORS) {
+      box(slab.x, slab.y, slab.z, slab.w, slab.h, slab.d, slab.y > 0 ? ceiling : tile, {
+        tile: slab.y > 0 ? 4.4 : 2.1,
+        surface: slab.surface ?? "concrete",
       });
+      if (slab.kind === "floor" && slab.y > 0) {
+        piece(new T.PlaneGeometry(slab.w, slab.d), slab.id === "upper-west" ? timber : concrete, slab.x, slab.y + slab.h / 2 + 0.002, slab.z, {
+          rx: -Math.PI / 2,
+          tile: 2.25,
+          surface: slab.surface ?? "wood",
+        });
+      }
     }
+    // Dedicated scuffed institutional linoleum runner over the 1F Main Corridor & North Vestibule
+    piece(new T.PlaneGeometry(2.12, 6.95), linoleum, 0.94, 0.0025, 1.85, {
+      rx: -Math.PI / 2,
+      tile: 2.15,
+      collide: false,
+      surface: "linoleum",
+    });
+    piece(new T.PlaneGeometry(4.4, 4.45), concrete, 0.95, 0.0025, -3.82, {
+      rx: -Math.PI / 2,
+      tile: 2.4,
+      collide: false,
+      surface: "concrete",
+    });
+    piece(new T.PlaneGeometry(1.16, 6.9), concrete, 2.57, 0.0025, 1.85, {
+      rx: -Math.PI / 2,
+      tile: 2.2,
+      collide: false,
+      surface: "concrete",
+    });
   }
-  // Dedicated scuffed institutional linoleum runner over the 1F Main Corridor & North Vestibule
-  piece(new T.PlaneGeometry(2.12, 6.95), linoleum, 0.94, 0.0025, 1.85, {
-    rx: -Math.PI / 2,
-    tile: 2.15,
-    collide: false,
-    surface: "linoleum",
-  });
-  piece(new T.PlaneGeometry(4.4, 4.45), concrete, 0.95, 0.0025, -3.82, {
-    rx: -Math.PI / 2,
-    tile: 2.4,
-    collide: false,
-    surface: "concrete",
-  });
-  piece(new T.PlaneGeometry(1.16, 6.9), concrete, 2.57, 0.0025, 1.85, {
-    rx: -Math.PI / 2,
-    tile: 2.2,
-    collide: false,
-    surface: "concrete",
-  });
 
   function solid(mesh) {
     colliders.push(mesh);
@@ -715,75 +766,103 @@ export async function buildSoloWorld(scene, renderer, interactions) {
     return mountReconstructedPart(reconstructedModels, name, parent, x, y, z, opts);
   }
 
-  // =========================================================================
-  // SPACE 2: CONCRETE/METAL STAIRCASE (18 concrete treads + Blender nosings + dual handrails)
-  // =========================================================================
-  const st = house.STAIRS,
-    stepDepth = (st.near - st.far) / st.steps;
-  const stairCenterX = (st.minX + st.maxX) / 2;
-  const stairWidth = st.maxX - st.minX;
-  for (let i = 0; i < st.steps; i++) {
-    const top = (st.rise * (i + 1)) / st.steps;
-    const z = st.near - (i + 0.5) * stepDepth;
-    box(stairCenterX, top / 2, z, stairWidth, top, stepDepth + 0.004, concrete, { surface: "concrete" });
-    // Real Blender 5.2 grooved anti-slip metal tread nosing on every tread edge
-    mountPart("StairTreadNosing", stairCenterX, top - 0.001, z + stepDepth * 0.45, {
-      parent: scene,
-      sx: (stairWidth - 0.04) / 2.06,
-      surface: "metal",
-      castShadow: false,
+  if (archRoot) {
+    scene.add(archRoot);
+    archRoot.updateMatrixWorld(true);
+    archRoot.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      let part = mesh;
+      while (part !== archRoot && !/^(WetPuddle_|WindowGlass_)/.test(part.name)) part = part.parent;
+      if (part.name.startsWith("WetPuddle_")) {
+        wetPuddles.push(mesh);
+        return;
+      }
+      if (part.name.startsWith("WindowGlass_")) {
+        windowGlass.push(mesh);
+        mesh.userData.surface = "glass";
+        solid(mesh);
+        return;
+      }
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.layers.enable(1);
+      mesh.userData.surface ??= "concrete";
+      solid(mesh);
     });
-  }
-  // Dual continuous brushed stainless tubular handrails (Blender 5.2) along BOTH stairwell walls
-  const stairSlope = Math.atan2(st.rise, st.near - st.far);
-  const flightLen = Math.hypot(st.near - st.far, st.rise);
-  for (const seg of [0, 1, 2]) {
-    const t = (seg + 0.5) / 3;
-    const hz = st.near - t * (st.near - st.far);
-    const hy = t * st.rise + 0.92;
-    const sx = (flightLen / 3) / 1.98;
-    // East outer concrete stairwell wall handrail
-    mountPart("StairHandrailSection", st.maxX + 0.02, hy, hz, {
-      parent: scene,
-      ry: -Math.PI / 2,
-      rz: -stairSlope,
-      sx,
-      surface: "metal",
-    });
-    // West stair-spine concrete wall handrail
-    mountPart("StairHandrailSection", st.minX + 0.08, hy, hz, {
-      parent: scene,
-      ry: Math.PI / 2,
-      rz: stairSlope,
-      sx,
-      surface: "metal",
-    });
+    options.gi?.bindArch?.(archRoot);
+    options.rainExterior?.bindGlass?.(windowGlass);
   }
 
-  // =========================================================================
-  // SPACE 1: CORRIDOR ARCHITECTURAL TRIM (Blender 5.2 wall-guard rails, baseboards, ceiling pipes)
-  // =========================================================================
-  // 85cm cart-scrape WallGuardRail & ScuffedBaseboard along East corridor wall (x = 1.92)
-  for (const gz of [4.15, 2.15, 0.15, -0.95]) {
-    const lenScale = gz < -0.5 ? 0.62 : 0.98;
-    mountPart("WallGuardRail", 1.92, 0.85, gz, { ry: -Math.PI / 2, sx: lenScale, surface: "metal", castShadow: false });
-    mountPart("ScuffedBaseboard", 1.92, 0.0, gz, { ry: -Math.PI / 2, sx: lenScale, surface: "metal", castShadow: false });
+  if (!archRoot) {
+    // =========================================================================
+    // SPACE 2: CONCRETE/METAL STAIRCASE (18 concrete treads + Blender nosings + dual handrails)
+    // =========================================================================
+    const st = house.STAIRS,
+      stepDepth = (st.near - st.far) / st.steps;
+    const stairCenterX = (st.minX + st.maxX) / 2;
+    const stairWidth = st.maxX - st.minX;
+    for (let i = 0; i < st.steps; i++) {
+      const top = (st.rise * (i + 1)) / st.steps;
+      const z = st.near - (i + 0.5) * stepDepth;
+      box(stairCenterX, top / 2, z, stairWidth, top, stepDepth + 0.004, concrete, { surface: "concrete" });
+      // Real Blender 5.2 grooved anti-slip metal tread nosing on every tread edge
+      mountPart("StairTreadNosing", stairCenterX, top - 0.001, z + stepDepth * 0.45, {
+        parent: scene,
+        sx: (stairWidth - 0.04) / 2.06,
+        surface: "metal",
+        castShadow: false,
+      });
+    }
+    // Dual continuous brushed stainless tubular handrails (Blender 5.2) along BOTH stairwell walls
+    const stairSlope = Math.atan2(st.rise, st.near - st.far);
+    const flightLen = Math.hypot(st.near - st.far, st.rise);
+    for (const seg of [0, 1, 2]) {
+      const t = (seg + 0.5) / 3;
+      const hz = st.near - t * (st.near - st.far);
+      const hy = t * st.rise + 0.92;
+      const sx = (flightLen / 3) / 1.98;
+      // East outer concrete stairwell wall handrail
+      mountPart("StairHandrailSection", st.maxX + 0.02, hy, hz, {
+        parent: scene,
+        ry: -Math.PI / 2,
+        rz: -stairSlope,
+        sx,
+        surface: "metal",
+      });
+      // West stair-spine concrete wall handrail
+      mountPart("StairHandrailSection", st.minX + 0.08, hy, hz, {
+        parent: scene,
+        ry: Math.PI / 2,
+        rz: stairSlope,
+        sx,
+        surface: "metal",
+      });
+    }
+
+    // =========================================================================
+    // SPACE 1: CORRIDOR ARCHITECTURAL TRIM (Blender 5.2 wall-guard rails, baseboards, ceiling pipes)
+    // =========================================================================
+    // 85cm cart-scrape WallGuardRail & ScuffedBaseboard along East corridor wall (x = 1.92)
+    for (const gz of [4.15, 2.15, 0.15, -0.95]) {
+      const lenScale = gz < -0.5 ? 0.62 : 0.98;
+      mountPart("WallGuardRail", 1.92, 0.85, gz, { ry: -Math.PI / 2, sx: lenScale, surface: "metal", castShadow: false });
+      mountPart("ScuffedBaseboard", 1.92, 0.0, gz, { ry: -Math.PI / 2, sx: lenScale, surface: "metal", castShadow: false });
+    }
+    // West corridor wall south of Side Room doorway (z in [1.10, 5.20])
+    for (const gz of [4.15, 2.15]) {
+      mountPart("WallGuardRail", -0.03, 0.85, gz, { ry: Math.PI / 2, sx: 0.98, surface: "metal", castShadow: false });
+      mountPart("ScuffedBaseboard", -0.03, 0.0, gz, { ry: Math.PI / 2, sx: 0.98, surface: "metal", castShadow: false });
+    }
+    // Stairwell return passage wall-guard rail (east side of return-wall at x = 2.11)
+    for (const gz of [3.95, 1.95, -0.05]) {
+      mountPart("WallGuardRail", 2.11, 0.85, gz, { ry: Math.PI / 2, sx: 0.98, surface: "metal", castShadow: false });
+    }
+    // Continuous OverheadPipeRack running down the 2.71m corridor ceiling & North Vestibule
+    for (const pz of [3.85, 1.85, -0.15, -2.75, -4.75]) {
+      mountPart("OverheadPipeRack", 0.42, house.CLEAR_HEIGHT, pz, { ry: Math.PI / 2, surface: "metal" });
+    }
+    // Overhead utility pipes inside Side Room
+    mountPart("OverheadPipeRack", -2.55, house.CLEAR_HEIGHT, -0.85, { ry: 0, sx: 1.65, surface: "metal" });
   }
-  // West corridor wall south of Side Room doorway (z in [1.10, 5.20])
-  for (const gz of [4.15, 2.15]) {
-    mountPart("WallGuardRail", -0.03, 0.85, gz, { ry: Math.PI / 2, sx: 0.98, surface: "metal", castShadow: false });
-    mountPart("ScuffedBaseboard", -0.03, 0.0, gz, { ry: Math.PI / 2, sx: 0.98, surface: "metal", castShadow: false });
-  }
-  // Stairwell return passage wall-guard rail (east side of return-wall at x = 2.11)
-  for (const gz of [3.95, 1.95, -0.05]) {
-    mountPart("WallGuardRail", 2.11, 0.85, gz, { ry: Math.PI / 2, sx: 0.98, surface: "metal", castShadow: false });
-  }
-  // Continuous OverheadPipeRack running down the 2.71m corridor ceiling & North Vestibule
-  for (const pz of [3.85, 1.85, -0.15, -2.75, -4.75]) {
-    mountPart("OverheadPipeRack", 0.42, house.CLEAR_HEIGHT, pz, { ry: Math.PI / 2, surface: "metal" });
-  }
-  // Overhead utility pipes inside Side Room
-  mountPart("OverheadPipeRack", -2.55, house.CLEAR_HEIGHT, -0.85, { ry: 0, sx: 1.65, surface: "metal" });
 
   // =========================================================================
   // HERO BLENDER 5.2 PROPS: FIRE DOORS, UTILITY CART, BREAKER PANEL
@@ -800,13 +879,15 @@ export async function buildSoloWorld(scene, renderer, interactions) {
     if (!mesh.isMesh) return;
     if (mesh.material.name === "FireDoor_WiredGlass") mesh.userData.surface = "glass";
   });
-  const doorSign = label("FIRE DOOR", "KEEP SHUT", "#6e3d33");
-  for (const sign of [-1, 1]) {
-    const signMesh = new T.Mesh(new T.PlaneGeometry(0.52, 0.135), doorSign);
-    signMesh.position.set(-0.36, 1.66, sign * 0.034);
-    signMesh.rotation.y = sign > 0 ? 0 : Math.PI;
-    signMesh.userData.surface = "metal";
-    leaf.add(signMesh);
+  if (!archRoot) {
+    const doorSign = label("FIRE DOOR", "KEEP SHUT", "#6e3d33");
+    for (const sign of [-1, 1]) {
+      const signMesh = new T.Mesh(new T.PlaneGeometry(0.52, 0.135), doorSign);
+      signMesh.position.set(-0.36, 1.66, sign * 0.034);
+      signMesh.rotation.y = sign > 0 ? 0 : Math.PI;
+      signMesh.userData.surface = "metal";
+      leaf.add(signMesh);
+    }
   }
   scene.add(leaf);
   leaf.traverse((m) => {
@@ -846,11 +927,33 @@ export async function buildSoloWorld(scene, renderer, interactions) {
 
   // 5. Rusted Electrical Breaker Panel in the Side Room (Blender 5.2 hero prop + crimson pilot glow)
   const bp = house.BREAKER_PANEL;
-  mountPart("BreakerPanel", bp.x, bp.y, bp.z, { ry: bp.yaw, surface: "metal", onSolid: solid });
-  const breakerLedLight = new T.PointLight(0xff381c, 0.42, 1.4, 2);
+  const breaker = archRoot?.getObjectByName("Hero_BreakerCabinet") ??
+    mountPart("BreakerPanel", bp.x, bp.y, bp.z,
+      { ry: bp.yaw, surface: "metal", onSolid: solid, cloneMaterials: true });
+  const breakerLever = breaker.getObjectByName("BreakerLever") ?? fallbackBreakerLever(breaker, iron);
+  const pilots = new Set();
+  breaker.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    for (const material of [mesh.material].flat()) {
+      if (/pilot|statusled/i.test(material.name + " " + mesh.name) && material.emissive) pilots.add(material);
+    }
+  });
+  const rest = breakerLever.quaternion.clone(), thrown = rest.clone();
+  // Blender may specify a local throw axis and travel in node extras.
+  const throwAxis = new T.Vector3().fromArray(breakerLever.userData.throwAxis ?? [1, 0, 0]).normalize();
+  thrown.multiply(new T.Quaternion().setFromAxisAngle(throwAxis, breakerLever.userData.throwRadians ?? 2.35));
+  const handle = breakerLever.getWorldPosition(new T.Vector3());
+  const breakerTarget = { x: handle.x, y: 0, z: handle.z, aimY: handle.y };
+  const breakerLedLight = new T.PointLight(0xff381c, .19, 1.4, 2);
   breakerLedLight.position.set(bp.x + 0.135, bp.y + 0.195, bp.z + 0.26);
   // Keep the light list stable when the lower-floor meshes are culled.
   scene.add(breakerLedLight);
+
+  const screenNode = archRoot?.getObjectByName("CRT_Screen");
+  let crtScreen = screenNode?.isMesh ? screenNode : screenNode?.getObjectByProperty("isMesh", true);
+  if (crtScreen) crtScreen.userData.gltfScreen = true;
+  else crtScreen = fallbackCrt(lowerFurnishings, iron);
+  const crt = createCrtMonitor(renderer, scene, crtScreen);
 
   // Secondary hallway electrical junction cabinet on stairwell return wall
   mountPart("BreakerPanel", 3.08, 1.48, 2.15, { ry: -Math.PI / 2, sx: 0.85, sy: 0.85, sz: 0.85, surface: "metal" });
@@ -868,7 +971,8 @@ export async function buildSoloWorld(scene, renderer, interactions) {
   const pipePaint = standard(0x7a7e72, { map: metal, normalMap: metalNormal, roughness: 0.72, metalness: 0.28 });
   heatingPipework({ box, rod, piece }, { pipe: pipePaint, brass, iron });
   sideRoomFloorCables({ rod }, rubber);
-  const water = leakingFloor(scene, dampMap, floorNormal);
+  const water = wetPuddles.length ? null : leakingFloor(scene, dampMap, floorNormal);
+  if (water) wetPuddles.push(water.sheet);
   plasterFlakes(scene, debris, debrisNormal);
   // Jumpable parcel bench at corridor entry (exact HURDLE dimensions)
   furnish("parcel-bench", W.x, 0, W.z, 0, 1, "wood");
@@ -876,25 +980,29 @@ export async function buildSoloWorld(scene, renderer, interactions) {
   // =========================================================================
   // SIGNAGE, TIME STATION & GROUNDED OCCUPANCY PROPS
   // =========================================================================
-  const areaSign = label("NIGHT DUTY ROOM", "CONTROL  /  BREAKER ACCESS");
-  const stairSign = label("EAST STAIR", "LEVEL 2  /  UPPER LANDING");
-  const dutySign = label("DUTY RADIO", "2F GALLERY  /  DISPATCH");
-  const restrictedSign = label("UPPER WING", "SEALED  /  NO ACCESS", "#6c3930");
-  placard(-0.025, 2.38, 0.48, 0.92, 0.23, Math.PI / 2, areaSign);
-  placard(1.915, 1.92, 4.15, 0.86, 0.215, -Math.PI / 2, label("CORRIDOR B", "NIGHT SHIFT ACCESS ONLY"));
-  placard(4.25, 1.78, 5.22, 1.15, 0.28, Math.PI, stairSign);
-  placard(-2.195, 1.68 + house.RISE, -2.15, 0.82, 0.205, -Math.PI / 2, restrictedSign);
-  placard(-5.12, 1.66 + house.RISE, 4.65, 0.78, 0.195, Math.PI / 2, dutySign);
+  if (!archRoot) {
+    const areaSign = label("NIGHT DUTY ROOM", "CONTROL  /  BREAKER ACCESS");
+    const stairSign = label("EAST STAIR", "LEVEL 2  /  UPPER LANDING");
+    const dutySign = label("DUTY RADIO", "2F GALLERY  /  DISPATCH");
+    const restrictedSign = label("UPPER WING", "SEALED  /  NO ACCESS", "#6c3930");
+    placard(-0.025, 2.38, 0.48, 0.92, 0.23, Math.PI / 2, areaSign);
+    placard(1.915, 1.92, 4.15, 0.86, 0.215, -Math.PI / 2, label("CORRIDOR B", "NIGHT SHIFT ACCESS ONLY"));
+    placard(4.25, 1.78, 5.22, 1.15, 0.28, Math.PI, stairSign);
+    placard(-2.195, 1.68 + house.RISE, -2.15, 0.82, 0.205, -Math.PI / 2, restrictedSign);
+    placard(-5.12, 1.66 + house.RISE, 4.65, 0.78, 0.195, Math.PI / 2, dutySign);
+  }
 
   // Corridor entry time-clock & stamped card rack mounted cleanly on east corridor wall face (x=1.92)
   furnish("call-clock", 1.84, 1.24, 3.65, -Math.PI / 2, 1.0);
   furnish("work-boots", 1.66, 0.004, 4.25, -0.45, 1.04, "wood");
-  box(1.895, 1.32, 4.35, 0.045, 0.42, 0.36, wood, { surface: "wood" });
-  placard(1.87, 1.32, 4.35, 0.33, 0.39, -Math.PI / 2, standard(0xffffff, { map: paint(256, 320, timeCards) }));
-  // Notice board on west corridor wall right inside entry
-  const presence = paint(768, 512, dutyBoard);
-  box(-0.015, 1.64, 3.85, 0.04, 0.72, 1.14, wood, { surface: "wood" });
-  placard(0.01, 1.64, 3.85, 1.09, 0.67, Math.PI / 2, standard(0xffffff, { map: presence }));
+  if (!archRoot) {
+    box(1.895, 1.32, 4.35, 0.045, 0.42, 0.36, wood, { surface: "wood" });
+    placard(1.87, 1.32, 4.35, 0.33, 0.39, -Math.PI / 2, standard(0xffffff, { map: paint(256, 320, timeCards) }));
+    // Notice board on west corridor wall right inside entry
+    const presence = paint(768, 512, dutyBoard);
+    box(-0.015, 1.64, 3.85, 0.04, 0.72, 1.14, wood, { surface: "wood" });
+    placard(0.01, 1.64, 3.85, 1.09, 0.67, Math.PI / 2, standard(0xffffff, { map: presence }));
+  }
 
   // Side Room furnishings (Night-Duty Control & Records Room)
   furnish("folding-wheelchair", -1.42, 0.004, 1.48, -0.62, 0.92);
@@ -902,7 +1010,6 @@ export async function buildSoloWorld(scene, renderer, interactions) {
   piece(drapedCloth(0.42, 0.44, 0.06, 0.4), wool, -4.72, 0.225, -0.62, { tile: 0, ry: 0.14, surface: "wood" });
   furnish("switch-cabinet", 5.38, 0.72, 3.95, -Math.PI / 2, 0.66);
 
-  const optics = standard(0x23332e, { roughness: 0.3, metalness: 0.24 });
   const objectOptions = { surface: "wood" };
   function mug(x, y, z) {
     piece(new T.CylinderGeometry(0.043, 0.038, 0.093, 16, 1, true), ceramic, x, y + 0.049, z, { surface: "concrete" });
@@ -956,22 +1063,25 @@ export async function buildSoloWorld(scene, renderer, interactions) {
     mug(x + w * 0.24, top, z - d * 0.26);
   }
 
-  // Grounded shortwave Duty Radio console on the 2F desk
-  const radio = house.RADIO,
-    ry = radio.y + 0.83;
-  box(radio.x - 0.12, ry + 0.15, radio.z - 0.25, 0.3, 0.3, 0.53, iron, { surface: "metal" });
-  box(radio.x + 0.035, ry + 0.14, radio.z - 0.25, 0.021, 0.245, 0.46, optics, { surface: "metal" });
-  const radioDial = standard(0xa4ab7c, { emissive: 0x8b9765, emissiveIntensity: 0.85 });
-  box(radio.x + 0.05, ry + 0.19, radio.z - 0.28, 0.014, 0.06, 0.29, radioDial, { surface: "metal" });
-  placard(radio.x + 0.048, ry + 0.245, radio.z - 0.25, 0.3, 0.05, Math.PI / 2, label("DUTY RADIO", "DISPATCH LINE", "#43483c"));
-  for (let k = 0; k < 7; k++) box(radio.x + 0.05, ry + 0.071 + k * 0.012, radio.z - 0.32, 0.012, 0.005, 0.23, rubber, { collide: false });
-  for (const offset of [-0.1, 0.1]) {
-    piece(new T.CylinderGeometry(0.028, 0.029, 0.03, 16), brass, radio.x + 0.065, ry + 0.083, radio.z - 0.17 + offset * 0.4, {
-      rz: Math.PI / 2,
-      surface: "metal",
-    });
+  if (!archRoot) {
+    const optics = standard(0x23332e, { roughness: 0.3, metalness: 0.24 });
+    // Grounded shortwave Duty Radio console on the 2F desk
+    const radio = house.RADIO,
+      ry = radio.y + 0.83;
+    box(radio.x - 0.12, ry + 0.15, radio.z - 0.25, 0.3, 0.3, 0.53, iron, { surface: "metal" });
+    box(radio.x + 0.035, ry + 0.14, radio.z - 0.25, 0.021, 0.245, 0.46, optics, { surface: "metal" });
+    const radioDial = standard(0xa4ab7c, { emissive: 0x8b9765, emissiveIntensity: 0.85 });
+    box(radio.x + 0.05, ry + 0.19, radio.z - 0.28, 0.014, 0.06, 0.29, radioDial, { surface: "metal" });
+    placard(radio.x + 0.048, ry + 0.245, radio.z - 0.25, 0.3, 0.05, Math.PI / 2, label("DUTY RADIO", "DISPATCH LINE", "#43483c"));
+    for (let k = 0; k < 7; k++) box(radio.x + 0.05, ry + 0.071 + k * 0.012, radio.z - 0.32, 0.012, 0.005, 0.23, rubber, { collide: false });
+    for (const offset of [-0.1, 0.1]) {
+      piece(new T.CylinderGeometry(0.028, 0.029, 0.03, 16), brass, radio.x + 0.065, ry + 0.083, radio.z - 0.17 + offset * 0.4, {
+        rz: Math.PI / 2,
+        surface: "metal",
+      });
+    }
+    rod([radio.x - 0.21, ry + 0.3, radio.z - 0.05], [radio.x - 0.29, ry + 0.84, radio.z - 0.12], 0.007, brass);
   }
-  rod([radio.x - 0.21, ry + 0.3, radio.z - 0.05], [radio.x - 0.29, ry + 0.84, radio.z - 0.12], 0.007, brass);
 
   // Removable First-Aid Kit on Side Room west counter
   const medkit = { x: -4.78, y: 0, z: -0.45 },
@@ -1007,7 +1117,7 @@ export async function buildSoloWorld(scene, renderer, interactions) {
   // =========================================================================
   // REAL BLENDER 5.2 LIGHTING FIXTURES (FluorescentTroffer & BulkheadLamp)
   // =========================================================================
-  const points = [];
+  const points = [], bulbs = [];
   for (const spec of sliceFixtures) {
     const id = "residence-" + points.length;
     const roof = spec.ground === 0 ? house.CLEAR_HEIGHT : spec.ground + house.CLEAR_HEIGHT;
@@ -1033,6 +1143,7 @@ export async function buildSoloWorld(scene, renderer, interactions) {
     }
     const target = new T.Vector3(spec.aim[0], spec.ground + spec.aim[1], spec.aim[2]);
     const light = new T.SpotLight(spec.color, spec.power * (spec.output ?? 1), 8.2, spec.angle, spec.penumbra, 2);
+    light.name = "Quarters circuit · " + id;
     light.position.copy(lightPos);
     light.target.position.copy(target);
     cacheFixtureCone(light);
@@ -1041,20 +1152,22 @@ export async function buildSoloWorld(scene, renderer, interactions) {
       light, floorY: spec.ground, length: .52, damping: 2.2, onAimChanged: cacheFixtureCone,
     });
 
-    // Bind emissive glass/tube material into ruin.electric so shooting/flickering works organically
-    let emissiveMat = null;
-    const bulbMeshes = [];
+    const bulbMeshes = [], emissiveMaterials = new Set();
     fixtureGroup.traverse((m) => {
       if (!m.isMesh) return;
-      bulbMeshes.push(m);
-      if (m.material?.emissiveMap || (m.material?.emissiveIntensity ?? 0) > 0.1) {
-        emissiveMat = m.material;
+      const emitting = [m.material].flat().filter(material =>
+        material.emissiveMap || material.emissive && material.emissive.getHex() !== 0);
+      if (emitting.length) {
+        bulbMeshes.push(m);
+        for (const material of emitting) emissiveMaterials.add(material);
       }
     });
+    const [emissiveMat = null] = emissiveMaterials;
     const bounds = new T.Box3().setFromObject(fixtureGroup);
-    ruin.electric.lamp(id, light, bounds, emissiveMat ?? standard(0xffffff, { emissive: spec.color }), Boolean(spec.flutters));
+    ruin.electric.lamp(id, light, bounds, emissiveMat, Boolean(spec.flutters), spec.kind === "bulkhead" ? .28 : 0);
     if (emissiveMat) ruin.electric.bulb(id, emissiveMat, bounds, bulbMeshes);
     points.push(light);
+    bulbs.push(emissiveMaterials);
   }
   if (points[1]) points[1].userData.quartersReturn = true;
 
@@ -1197,7 +1310,7 @@ export async function buildSoloWorld(scene, renderer, interactions) {
       for (const light of fixedShadows) light.shadow.needsUpdate = true;
       moon.shadow.needsUpdate = true;
     }
-    water.sheet.visible = !viewer || viewer.y < house.RISE - 0.14;
+    if (water) water.sheet.visible = !viewer || viewer.y < house.RISE - 0.14;
     for (let i = 0; i < points.length; i++) bounceLevels[i].value = points[i].intensity / sliceFixtures[i].power;
     if (force || time - lastShadow >= 1 / 14) {
       let propMoved = false;
@@ -1234,6 +1347,65 @@ export async function buildSoloWorld(scene, renderer, interactions) {
   ).expandByScalar(0.07);
   const ballastIndex = sliceFixtures.findIndex(spec => spec.flutters);
   const ballast = { ...points[ballastIndex].position, floorY: sliceFixtures[ballastIndex].ground };
+  const mains = points.map(point => point.intensity);
+  const pickup = [.08, .38, .19, .57, 0, 0, .72];
+  const drop = points.map(() => 0);
+  const leverFrom = rest.clone();
+  let powerOn = false, age = 0, throwAt = 1, starterPending = false;
+  const omitFromMonitor = [crtScreen, ...wetPuddles];
+
+  function updatePower(dt, time, audio, eye) {
+    const previousAge = age;
+    age += dt;
+    throwAt = Math.min(1, throwAt + dt / .14);
+    breakerLever.quaternion.slerpQuaternions(leverFrom, powerOn ? thrown : rest,
+      T.MathUtils.smoothstep(throwAt, 0, 1));
+    const supplied = powerOn || drop.some(level => level > 0) && age < .15;
+    ruin.update(dt, time, audio, eye, supplied ? Infinity : -Infinity);
+    sliceFixtures.forEach((spec, i) => {
+      const sinceIgnition = age - pickup[i];
+      const ignition = powerOn
+        ? T.MathUtils.smoothstep(sinceIgnition, 0, .32) *
+          (sinceIgnition < .32 && Math.sin(sinceIgnition * (104 + i * 8)) < -.24 ? .24 : 1)
+        : drop[i] * (1 - T.MathUtils.smoothstep(age, 0, .15));
+      const emergency = spec.kind === "bulkhead" ? .28 : 0;
+      const supply = supplied ? emergency + (1 - emergency) * ignition : 1;
+      points[i].intensity *= supply;
+      for (const bulb of bulbs[i]) bulb.emissiveIntensity = 2.8 * ruin.electric.level("residence-" + i) * supply;
+    });
+    breakerLedLight.intensity = powerOn ? .04 : .19;
+    for (const pilot of pilots) pilot.emissiveIntensity = powerOn ? .12 : .52;
+    if (powerOn && age >= .38 && previousAge < .38) crt.setPower(true);
+    if (starterPending && age >= .18) {
+      starterPending = false;
+      interactions?.emitInteraction({
+        type: "ballast-arc", surface: "metal", position: points[2].position,
+        floorY: 0, intensity: 1.09, actorId: bp.id,
+      });
+    }
+  }
+
+  function setPowerState(on, immediate = false) {
+    if (powerOn === on && !immediate) return;
+    leverFrom.copy(breakerLever.quaternion);
+    for (const [i, point] of points.entries()) {
+      const emergency = sliceFixtures[i].kind === "bulkhead" ? .28 : 0;
+      drop[i] = T.MathUtils.clamp((point.intensity / mains[i] - emergency) / (1 - emergency), 0, 1);
+    }
+    // A quick second throw starts from the lever's current position.
+    throwAt = Number(immediate);
+    powerOn = on;
+    age = immediate ? Infinity : 0;
+    starterPending = on && !immediate;
+    if (immediate || !on) crt.setPower(on, immediate);
+    options.gi?.setPowerState?.(on, immediate);
+    if (!immediate) interactions?.emitInteraction({
+      type: "door-slam", surface: "metal", position: handle, floorY: breakerTarget.y,
+      intensity: .75, actorId: bp.id, local: true,
+    });
+    if (immediate) updatePower(0, 0);
+  }
+  setPowerState(false, true);
 
   return {
     ruin,
@@ -1242,7 +1414,22 @@ export async function buildSoloWorld(scene, renderer, interactions) {
     medkit,
     playableShellBounds,
     ballast,
-    ballastLevel: () => ruin.electric.level("residence-" + ballastIndex),
+    ballastLevel: () => points[ballastIndex].intensity / mains[ballastIndex],
+    archRoot,
+    wetPuddles,
+    windowGlass,
+    crtScreen,
+    breakerLever,
+    breakerTarget,
+    get powerOn() { return powerOn; },
+    setPowerState,
+    updatePower,
+    prepareMonitor(foreground) {
+      omitFromMonitor.push(foreground);
+      crt.prepare(omitFromMonitor);
+    },
+    updateMonitor(time, camera) { crt.update(time, camera, omitFromMonitor); },
+    get monitorFrames() { return crt.frame; },
     // Rich spatial metadata exposed for Audio, Infected, and Gameplay modules
     zones: house.ROOM_ZONES,
     portals: house.DOORWAY_PORTALS,
@@ -1280,7 +1467,7 @@ export async function buildSoloWorld(scene, renderer, interactions) {
       return quartersLight(position, yaw, pitch, points, leaf.rotation.y, sliceWindows);
     },
     updateShadows,
-    setPlanarReflection: water.setPlanarReflection,
+    setPlanarReflection(enabled) { water?.setPlanarReflection(enabled); },
     setShadowSize(size) {
       size = Math.min(size / 2, 2048);
       if (moon.shadow.mapSize.x === size) return;

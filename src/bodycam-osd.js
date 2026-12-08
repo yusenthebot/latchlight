@@ -1,3 +1,40 @@
+export function utcStamp(now = new Date()) {
+  const iso = now.toISOString();
+  return { iso, label: iso.slice(0, 19).replace("T", " ") + "Z" };
+}
+
+export function setTimestamp(element) {
+  const { iso, label } = utcStamp();
+  element.dateTime = iso;
+  element.textContent = label;
+}
+
+export function recorderScreen(mode, elapsed) {
+  if (mode === "win" || mode === "fail") {
+    return {
+      subtitle: ["证据录像 // 01 号", "EVIDENCE TAPE // BWC A104"],
+      title: mode === "win" ? ["● 记录停止 // 录像已归档 - 01 号", "● REC STOPPED // FOOTAGE ARCHIVED — UNIT 01"]
+        : ["● 信号中断 - 01 号", "● SIGNAL LOST — UNIT 01"],
+      description: ["记录时长 " + elapsed, "DURATION " + elapsed],
+      action: ["[再玩一次]", "[PLAY AGAIN]"],
+    };
+  }
+  if (mode === "pause") {
+    return {
+      subtitle: ["随身记录仪 // 01 号", "AXON-CLASS BWC // UNIT 01"],
+      title: ["记录暂停", "RECORDING PAUSED"],
+      description: ["ESC / P 继续记录", "ESC / P TO RESUME"],
+      action: ["[继续记录]", "[RESUME RECORDING]"],
+    };
+  }
+  return {
+    subtitle: ["AXON-CLASS BWC // UNIT 01", "AXON-CLASS BWC // UNIT 01"],
+    title: ["夜班宿舍", "NIGHT QUARTERS"],
+    description: ["", ""],
+    action: ["点击或按回车开始记录", "CLICK / PRESS ENTER TO RECORD"],
+  };
+}
+
 export function mountBodycamOsd() {
   const line = document.querySelector?.(".camline");
   if (!line || line.querySelector(".bodycam-stamp")) return;
@@ -5,7 +42,7 @@ export function mountBodycamOsd() {
   stamp.className = "bodycam-stamp";
   const device = document.createElement("span");
   device.className = "bodycam-device";
-  device.textContent = "UNIT 01  •  CAM A104";
+  device.textContent = "UNIT 01 · CAM A104";
   const telemetry = document.createElement("span");
   telemetry.className = "bodycam-telemetry";
   telemetry.setAttribute("aria-hidden", "true");
@@ -23,9 +60,7 @@ export function mountBodycamOsd() {
     if (line.hidden) return;
     const second = Math.floor(now / 1000);
     if (second !== previous) {
-      const iso = new Date().toISOString();
-      stamp.dateTime = iso;
-      stamp.textContent = iso.slice(0, 10) + "  " + iso.slice(11, 19) + "Z";
+      setTimestamp(stamp);
       const elapsed = clock.textContent.split(":").reduce((seconds, part) => seconds * 60 + Number(part), 0);
       telemetry.style.setProperty("--charge", Math.max(.16, 1 - elapsed / 1800));
       previous = second;
