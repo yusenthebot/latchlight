@@ -1832,33 +1832,6 @@
     }
   },
   {
-    "title": "Round 3 Hero Infected - Upstairs Staffer",
-    "titleZh": "第三轮高精度感染者主角 - 楼上夜班人员",
-    "creators": "MakeHuman / MPFB2 contributors (CC0); jartur69, onlytheghosts, toigo (MakeHuman CC0 skins/garments); Poly Haven (Denim Fabric 04, Cotton Jersey, Brown Leather - CC0); Carnegie Mellon University Graphics Lab Motion Capture Database (mocap.cs.cmu.edu); Quaternius Universal Animation Library (CC0); Latchlight contributors",
-    "license": "CC0 1.0 / Open Use (CMU Mocap) / MIT",
-    "notes": "Upstairs anatomical hero character built headlessly in Blender 5.2 using MPFB2 v2.0.18 quad topology, MakeHuman CC0 photographic male skin (onlytheghosts_old_eurasian_male), fitted MakeHuman CC0 garments and footwear with sculpted cloth folds, Poly Haven 2K CC0 fabric and leather PBR detail maps, native 31-bone cmu_mb rig, real CMU Graphics Lab optical motion capture clips (137_15, 139_01, 105_16, 105_24, 144_17, 105_59, 140_01), and Quaternius CC0 reaction/collapse clips (Hit_Head, Hit_Chest, Death01). Baked to 2K WebP PBR maps.",
-    "notesZh": "在 Blender 5.2 无头管线中基于 MPFB2 v2.0.18 真实人体拓扑、MakeHuman CC0 实拍皮肤与服装、Poly Haven CC0 织物与皮革贴图、31 骨 cmu_mb 骨架、CMU 光学动捕 BVH 及 Quaternius CC0 受击倒地动作制作的楼上感染者主角，导出为 2K WebP PBR GLB。",
-    "source": [
-      "https://extensions.blender.org/add-ons/mpfb/",
-      "https://files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
-      "https://files2.makehumancommunity.org/asset_packs/skins02/skins02_cc0.zip",
-      "https://files2.makehumancommunity.org/asset_packs/shoes01/shoes01_cc0.zip",
-      "https://files2.makehumancommunity.org/asset_packs/eyebrows01/eyebrows01_cc0.zip",
-      "https://polyhaven.com/a/denim_fabric_04",
-      "https://polyhaven.com/a/cotton_jersey",
-      "https://polyhaven.com/a/brown_leather",
-      "https://polyhaven.com/license",
-      "http://mocap.cs.cmu.edu/",
-      "https://github.com/una-dinosauria/cmu-mocap",
-      "https://quaternius.com/packs/universalanimationlibrary.html",
-      "https://github.com/J-Ponzo/gltf-universal-animation-library",
-      "https://creativecommons.org/publicdomain/zero/1.0/"
-    ],
-    "files": {
-      "infected/hero_upstairs.glb": "145b5255cae5f073784989b18b69a6d25f03c70ee82b353cdfce17143389ef25"
-    }
-  },
-  {
     "title": "Milestone M2 Hero #1 - Downstairs Photogrammetry Infected Custodian (Ten24 Official Sample Scan)",
     "titleZh": "M2 里程碑一号主角 - 楼下影棚摄影测量感染者值班员（Ten24 官方扫描）",
     "creators": "Ten24 / 3DScanStore (Official Sample Scan, commercial & personal use allowed with credit); Carnegie Mellon University Graphics Lab Motion Capture Database (mocap.cs.cmu.edu); Quaternius Universal Animation Library (CC0); Latchlight contributors",
@@ -1876,6 +1849,28 @@
     ],
     "files": {
       "infected/hero_downstairs.glb": "eb55c0c602f747cdf665e934bdc30ddb6b9b548923d2a6eb5c158874a75d2ab8"
+    }
+  },
+  {
+    "title": "Milestone M2 Hero #2 Infected - Upstairs Staffer (TRELLIS.2-4B AI-3D + Ten24 Photogrammetry Hybrid)",
+    "titleZh": "M2 里程碑二号感染者主角 - 楼上夜班人员（TRELLIS.2-4B AI-3D + Ten24 摄影测量混合管线）",
+    "creators": "Microsoft Research (TRELLIS.2-4B, MIT); gtrg55 / Pedro Naugusto (trellis2-mlx Apple Silicon port, MIT); Ten24 / 3DScanStore (Official Sample Scan, commercial & personal use allowed with credit); Carnegie Mellon University Graphics Lab Motion Capture Database (mocap.cs.cmu.edu); Quaternius Universal Animation Library (CC0); Latchlight contributors",
+    "license": "MIT / Ten24 Sample Scan License (Commercial & Personal with Credit) / Open Use (CMU Mocap) / CC0 1.0",
+    "notes": "Upstairs staff infected hero (1.68 m, 45,593 tris, 6.52 MB WebP PBR GLB, zero MakeHuman/MPFB2) built via Path-C hybrid pipeline in Blender 5.2 LTS: TRELLIS.2-4B (MIT, 1024^3 O-Voxel MLX) neck-down body/smock/trousers/boots/10 splayed fingers seamlessly grafted with a resculpted gaunt female Ten24 Studio Photogrammetry SubD-2 quad head & neck. Includes beard-healed 2K photogrammetry head skin PBR maps, repaired 2K body PBR maps, 8 separated materials (Hero_Skin, Hero_Limbs_Skin, Hero_Eye, Hero_Teeth, Hero_Hair, Hero_Cloth_Smock, Hero_Cloth_Trousers, Hero_Boots), separate glossy wet corneal eyes, traced 20-edge lip seam with dark wet oral cavity and stained dental arches, 3-layer alpha-mapped shoulder-length matted hair cards, 16 exact FACS morph targets, a 31-bone cmu_mb humanoid rig, and 10 retargeted CMU optical mocap and Quaternius CC0 clips.",
+    "notesZh": "在 Blender 5.2 LTS 无头混合管线中制作的楼上夜班感染者主角（1.68 米，45,593 三角面，6.52 MB WebP PBR GLB）：躯体、罩衫、长裤、靴子与十指源自微软 MIT 许可 TRELLIS.2-4B（MLX 1024^3 O-Voxel），头颈嫁接 Ten24 官方商业许可影棚摄影测量 SubD-2 网格并重塑为清瘦中年女性面孔，配备去胡茬 2K 皮肤贴图、湿润角膜眼球、20 边唇缝口腔与染渍齿列、三层透明发片长发、16 组 FACS 形态键、31 骨 cmu_mb 骨架及 10 组 CMU/Quaternius 光学动捕动画。",
+    "source": [
+      "https://github.com/microsoft/TRELLIS.2",
+      "https://huggingface.co/microsoft/TRELLIS.2-4B",
+      "https://github.com/gtrg55/trellis2-mlx",
+      "https://ten24.info/sample-scan/",
+      "http://mocap.cs.cmu.edu/",
+      "https://github.com/una-dinosauria/cmu-mocap",
+      "https://quaternius.com/packs/universalanimationlibrary.html",
+      "https://github.com/J-Ponzo/gltf-universal-animation-library",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "infected/hero_upstairs.glb": "32fd936e259790597daf50d58c9fcd5448ec561103db3fd90e37f4741cc7c894"
     }
   },
   {
