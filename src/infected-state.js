@@ -5,6 +5,20 @@ export const deathBlendSeconds = .13;
 export const mateFallPause = .58;
 export const mateFallDuration = .86;
 
+// A threshold gets one listening beat per approach. Sight can shorten the
+// hold, while an unseen sound source keeps the body tucked against the jamb.
+export function advanceThresholdPeek(peek, dt, atThreshold, visible) {
+  if (!atThreshold) {
+    peek.used = peek.holding = false;
+    peek.age = 0;
+  } else if (!peek.used) {
+    peek.age += dt;
+    peek.holding = peek.age < (visible ? .42 : .68);
+    peek.used = !peek.holding;
+  }
+  return peek.holding;
+}
+
 export function measuredGait(speed) {
   return speed > 1.55 ? "run" : speed > 0.12 ? "walk" : "idle";
 }

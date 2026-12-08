@@ -2,7 +2,7 @@
 // Keep only the loaded part of that step fixed; the push-off belongs to the clip.
 import { MathUtils, Vector3 } from "three/webgpu";
 
-export function stridePlant(feet) {
+export function stridePlant(feet, terrain) {
   const anchor = {x: 0, y: 0, z: 0, rotation: [0, 0, 0, 1]};
   const previous = new Vector3();
   let lastClip = "", lastPhase = 0, lastYaw = 0, support = null;
@@ -51,6 +51,15 @@ export function stridePlant(feet) {
       anchor.y = ankle.y;
       anchor.z = ankle.z;
       foot.orientation.toArray(anchor.rotation);
+      if (terrain) {
+        const tread = terrain.surfaceAt(ankle.x,ankle.z,y);
+        if (Math.abs(tread-y) < .38) {
+          anchor.y = MathUtils.clamp(ankle.y,tread+.067,tread+.139);
+          const change = Math.abs(anchor.y-ankle.y);
+          if (change > .001 && change < .14) foot.pin(anchor,1);
+          else anchor.y = ankle.y;
+        }
+      }
       return;
     }
     // A corrected root or unexpected change of ground must release the shoe

@@ -12,11 +12,12 @@ import { fallGround } from "./fall-ground.js";
 import { residentPose } from "./resident-pose.js";
 import { fireDoorArmBarrier } from "./solo-alert.js";
 import { residentCharacter } from "./resident-character.js";
-import { applyInfectedComplexion, finishResidenceSkin } from "./infected-complexion.js";
+import { applyInfectedComplexion, blendPorterComplexion, finishResidenceSkin } from "./infected-complexion.js";
 import { loadNightShiftWardrobe, loadYardWardrobe, fitGrinderGoggles, fitNightShiftWardrobe } from "./infected-wardrobe.js";
 import { infectedFootprint } from "./infected-footprint.js";
 import { legContact } from "./leg-contact.js";
 import { infectedHeight } from "./stance.js";
+import { LUNGE_CATCH_PLANT } from "./resident-lunge.js";
 import { trackSkinBounds } from "./skin-bounds.js";
 import * as T from "three/webgpu";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -69,6 +70,7 @@ export async function loadInfected(withShunter = false) {
         if (mat.normalMap) mat.normalScale.setScalar(0.9);
       });
       await applyInfectedComplexion(model.scene, index);
+      blendPorterComplexion(model.scene.getObjectByName("DoorPorterFace"));
       return {
         outfit: cloth,
         goggles: goggles?.scene,
@@ -144,7 +146,7 @@ export function makeInfected(
   const head = named(/^Head$/, /HumanHead$/),
     spine = named(/^Spine3$/, /HumanSpine2$/),
     hips = named(/^Hips$/, /HumanPelvis$/);
-  const character= residence && head && spine ? residentCharacter(head,spine,i) : null;
+  const character= residence && head && spine ? residentCharacter(head,spine,i,doorPorter) : null;
   if (dressing) fitListenerDressing(dressing, head);
   if (respirator && head) {
     root.updateMatrixWorld(true);
@@ -274,7 +276,7 @@ export function makeInfected(
     named(/^LeftShoulder$/, /LArmCollarbone$/), named(/^RightShoulder$/, /RArmCollarbone$/),
   ], named(/HumanHeadJaw$/));
   const corner = cornerStep(feet);
-  const stride = stridePlant(feet);
+  const stride = stridePlant(feet,residence ? terrain : null);
   const soles = volumes.filter(v => v.part === "leg" && v.end?.name.endsWith("Foot")).map(v => v.end);
   const solePoint = new T.Vector3();
   let footprint;
@@ -332,12 +334,16 @@ export function makeInfected(
     armBlend = new T.Quaternion();
   const jambWrist=doorPorter && named(/^RightHand$/), jambFinger=doorPorter && named(/^RightHandMiddle2$/);
   const alongJamb=new T.Vector3(1,-.22,-.09).normalize();
+  const jambHand = doorPorter && roomHands.find(hand => hand.side === "right");
+  const jambUpper = doorPorter && gestureArms.find(arm => arm.sign === -1 && !arm.forearm);
+  const jambElbow = new T.Vector3(-.44,-.88,.15).normalize();
   function alignJambHand(grip) {
     if (!jambFinger) return;
     jambWrist.getWorldPosition(armStart);
     jambFinger.getWorldPosition(armDir).sub(armStart).normalize();
     armTurn.setFromUnitVectors(armDir,alongJamb);
-    armBlend.identity().slerp(armTurn,grip);
+    const angle = Math.acos(T.MathUtils.clamp(armDir.dot(alongJamb),-1,1));
+    armBlend.identity().slerp(armTurn,grip*Math.min(1,.70/Math.max(.001,angle)));
     jambWrist.parent.getWorldQuaternion(armParent);
     armTurn.copy(armParent).invert().multiply(armBlend).multiply(armParent);
     jambWrist.quaternion.premultiply(armTurn);
@@ -365,11 +371,15 @@ export function makeInfected(
     jamb.chain.pin(handTarget,1,null,wall);
   }
   function atJamb(target,door) {
-    return target.set(door.gripX,root.position.y+1.17+.12*door.peek,door.gripZ);
+    return target.set(door.gripX,root.position.y+.99+.06*door.peek,door.gripZ);
   }
   const recoveryPose = residence && terrain ? residentPose(root,body,hips,spine,head,feet,roomHands,terrain) : null;
   const pounceArm = new T.Vector3(), pounceFeet = new Map();
+  for (const side of feet.keys()) pounceFeet.set(side,new T.Vector3());
+  const pounceFloor = (x,z) => terrain.surfaceAt(x,z,root.position.y)+.078;
   const doorHeel = new T.Vector3(), doorLanding = new T.Vector3();
+  const catchAnchor = new T.Vector3();
+  let catchPinned = false;
   let lastDoorPhase = Infinity;
   let armsRaised = false;
   function aimArm(arm, direction, weight) {
@@ -390,10 +400,10 @@ export function makeInfected(
     const lead = asset.index===0 ? "left" : "right";
     const sin=Math.sin(root.rotation.y), cos=Math.cos(root.rotation.y);
     for (const [side,foot] of feet) {
-      if (!pounceFeet.has(side)) pounceFeet.set(side,new T.Vector3());
       pounceFeet.get(side).copy(foot.capture());
     }
     const phase=door?.phase;
+    if (!lunge.missed || lunge.phase < LUNGE_CATCH_PLANT) catchPinned = false;
     if (door && phase < lastDoorPhase) doorHeel.copy(pounceFeet.get("right"));
     body.position.y -= .225*load+.17*launch+.25*catchStep+.12*(door?.stagger ?? 0);
     gait.pounce(lunge,lead==="left" ? 1 : -1);
@@ -427,12 +437,25 @@ export function makeInfected(
           lift=.14*T.MathUtils.smoothstep(phase,.41,.57)*(1-T.MathUtils.smoothstep(phase,.64,.83));
         }
       }
-      const y=floor+Math.max(.068,natural)+lift;
-      foot.apply(true,dx,y-point.y,dz,false,(x,z)=>terrain.surfaceAt(x,z,root.position.y)+.078);
+      let y=floor+Math.max(.068,natural)+lift;
+      if (!front && lunge.missed && lunge.phase >= LUNGE_CATCH_PLANT) {
+        if (!catchPinned) {
+          catchAnchor.set(point.x+dx,floor+Math.max(.068,natural),point.z+dz);
+          catchPinned = true;
+        }
+        // Hold the catch shoe over its tread while the torso drifts. Release
+        // the anchor by the end of the clip so the next stride can start cleanly.
+        const release = T.MathUtils.smoothstep(lunge.phase,.94,1);
+        dx = T.MathUtils.lerp(catchAnchor.x-point.x,dx,release);
+        dz = T.MathUtils.lerp(catchAnchor.z-point.z,dz,release);
+        y = T.MathUtils.lerp(catchAnchor.y,y,release);
+      }
+      foot.apply(true,dx,y-point.y,dz,false,pounceFloor);
     }
     const reachLoad=.85*reach*(1-.42*injury);
     const catchLoad=.57*catchStep;
     const fold=(1-forward)*Math.max(launch,.8*load,catchStep);
+    const gripLoad=door ? door.grip*(1-T.MathUtils.smoothstep(phase,.12,.31)) : 0;
     for (const arm of gestureArms) {
       const guarded=(character?.armLoad(arm.sign) ?? 0)*(.19+.61*load);
       const open=arm.sign*(arm.forearm ? -.12*reach+.32*catchStep : .21+.23*catchStep);
@@ -442,7 +465,12 @@ export function makeInfected(
         T.MathUtils.lerp(.92-.54*catchStep,.28,fold)).normalize();
       pounceArm.lerp(arm.soreDir,guarded).normalize();
       const weight=Math.min(.98,reachLoad+catchLoad+.31*load+.77*fold);
-      aimArm(arm,pounceArm,weight);
+      // The door target already solves the right elbow. Applying independent
+      // forearm aim as well would rotate its bend behind the shoulder.
+      const free = door && arm.sign === -1 && arm.forearm ? 1-door.strength : 1;
+      const brace = arm === jambUpper ? gripLoad : 0;
+      if (brace) pounceArm.lerp(jambElbow,brace).normalize();
+      if (free > 0) aimArm(arm,pounceArm,Math.max(weight,brace*.88)*free);
     }
     if (door) {
       lastDoorPhase=phase;
@@ -466,8 +494,8 @@ export function makeInfected(
           weight=Math.max(weight,clutch,door.grip);
         }
         if (door.stagger) {
-          const spread=leading ? .34 : -.47, ahead=leading ? .28 : .13;
-          offHand.set(root.position.x+spread*cos+ahead*sin,root.position.y+(leading ? .90 : .70),
+          const spread=leading ? .31 : -.34, ahead=leading ? .28 : .24;
+          offHand.set(root.position.x+spread*cos+ahead*sin,root.position.y+(leading ? .90 : .81),
             root.position.z-spread*sin+ahead*cos);
           handTarget.lerp(offHand,door.stagger);
           weight=Math.max(weight,door.stagger*.9);
@@ -475,7 +503,7 @@ export function makeInfected(
         if (!weight) continue;
         hand.chain.capture();
         hand.chain.pin(handTarget,forward*weight*(1-.40*injury),null,door.insideJamb);
-        if (!leading && door.grip) alignJambHand(door.grip);
+        if (!leading && gripLoad) alignJambHand(gripLoad);
       }
     }
   }
@@ -485,7 +513,11 @@ export function makeInfected(
   const clips = infectedClips(actions);
   const gaitActions = [actions.walk, actions.run].filter(Boolean);
   const handActions = [...gaitActions, actions.attack].filter(Boolean);
-  let swipeProgress = 0;
+  let swipeProgress = 0, stepSink;
+  function plantSole(foot, take, weight, kind = "stride") {
+    const bone = soles[foot];
+    if (bone) stepSink?.(solePoint.setFromMatrixPosition(bone.matrixWorld), take, weight, kind);
+  }
   let key = "",
     flinch = 0,
     localBalanceAge = Infinity,
@@ -534,6 +566,7 @@ export function makeInfected(
   }
   function reset() {
     lastDoorPhase=Infinity;
+    catchPinned=false;
     recoveryPose?.reset();
     face?.reset();
     character?.reset();
@@ -595,7 +628,7 @@ export function makeInfected(
     }
     localBalanceAge = part === "torso" || part === "head" ? 0 : Infinity;
   }
-  if (asset.wardrobe) fitNightShiftWardrobe(asset.wardrobe, body, asset.index, i, caller, shunter ? asset.yardWardrobe : null);
+  if (asset.wardrobe) fitNightShiftWardrobe(asset.wardrobe, body, asset.index, i, caller, shunter ? asset.yardWardrobe : null,doorPorter);
   const ground = fallGround(root, body, asset.index, terrain);
   const updateBounds = [];
   root.updateMatrixWorld(true);
@@ -729,7 +762,8 @@ export function makeInfected(
     clips.sample(key, poseTime, state.clipBlend);
     mixer.update(state.down && collapse === 1 ? 0 : dt);
     ribcage.pose(inhale);
-    if (eyes) eyes.pose(character ? {...state,gaze:character.eyeOffset(),noiseSide:0} : state);
+    if (character) eyes?.pose(state,character.eyeOffset(),0,true);
+    else eyes?.pose(state);
     if (!base) base = [new T.Quaternion(), new T.Quaternion()];
     base[0].copy(spine.quaternion);
     base[1].copy(head.quaternion);
@@ -883,7 +917,7 @@ export function makeInfected(
     if (door && door.cover && !residentRecovery && !state.attacking && !groundStep && !bracing) {
       loadedKnees = true;
       for (const foot of feet.values()) foot.capture();
-      body.position.y -= .30*door.crouch;
+      body.position.y -= .19*door.crouch;
       for (const foot of feet.values()) foot.apply(true);
     } else if (!residentRecovery && roomRest && !state.down && !state.attacking && !groundStep && !bracing) {
       const {kind, attention} = roomRest;
@@ -918,6 +952,13 @@ export function makeInfected(
       body.position.y -= (.31 + .045*(i % 3)) * load;
       if (loadedKnees) for (const foot of feet.values()) foot.apply(true);
       gait.riseFromCover(load,load*.46);
+    } else if (mobile && !residentRecovery && !state.attacking && !groundStep && !bracing && Math.abs(state.strideLoad ?? 0) > .01) {
+      const load = state.strideLoad * (1-flinch) * (1-T.MathUtils.smoothstep(state.speed,.18,.95));
+      loadedKnees = state.speed < .18;
+      if (loadedKnees) for (const foot of feet.values()) foot.capture();
+      body.position.y -= .068*Math.abs(load);
+      gait.gather(load);
+      if (loadedKnees) for (const foot of feet.values()) foot.apply(true);
     } else if (!residentRecovery && state.yardLurker && !state.down && !state.attacking && !groundStep && !bracing) {
       const age = state.stirAge ?? 0, delay = .24 + .14 * (i % 3);
       const load = state.sleeping ? 1-T.MathUtils.smootherstep(age,delay,delay+1.05)
@@ -945,11 +986,14 @@ export function makeInfected(
     if (door && !residentRecovery && !state.down) gait.atFireDoor(door);
     if (residence && terrain && state.residentLunge && !state.down && !residentRecovery)
       posePounce(state.residentLunge,door);
-    else lastDoorPhase=Infinity;
-    if (door?.grip>.001 && !residentRecovery && !state.down && !state.attacking) {
-      const hand=roomHands.find(h=>h.side==="right");
-      hand.chain.capture();
-      hand.chain.pin(atJamb(handTarget,door),door.grip,null,door.insideJamb);
+    else {
+      lastDoorPhase=Infinity;
+      catchPinned=false;
+    }
+    if (jambHand && door?.grip>.001 && !residentRecovery && !state.down && !state.attacking) {
+      aimArm(jambUpper,jambElbow,door.grip*.88);
+      jambHand.chain.capture();
+      jambHand.chain.pin(atJamb(handTarget,door),door.grip,null,door.insideJamb);
       alignJambHand(door.grip);
     }
     if (door && !residentRecovery && !state.down) gait.trackDoorTarget(door);
@@ -1025,6 +1069,7 @@ export function makeInfected(
         h.pos.lerp(distal.setFromMatrixPosition(h.end.matrixWorld), 0.5);
     }
     footprint?.update();
+    stepSink = onStep;
     if (key === "attack") {
       // Phase is the authored clip clock, even when solo stretches the swipe.
       // A seek hydrates the current pose silently. Crossed contacts stay spent
@@ -1036,16 +1081,19 @@ export function makeInfected(
       if (onStep && dt > 0 && swipeProgress < swipePlantPhase && phase >= swipePlantPhase &&
           advance <= Math.min(.18,(dt+.04)/state.attackLength)) {
         const lead = asset.index === 1 ? 1 : 0;
-        plantSole(lead,2*(i%3)+lead,.34);
+        plantSole(lead,2*(i%3)+lead,.34,"strike");
+      }
+      if (onStep && state.residentLunge && state.swipeMissed && dt > 0 &&
+          swipeProgress < LUNGE_CATCH_PLANT && phase >= LUNGE_CATCH_PLANT &&
+          advance > 0 && advance <= .19) {
+        const catchFoot = asset.index === 1 ? 0 : 1;
+        plantSole(catchFoot,2*(i%3)+catchFoot,.92,"catch");
       }
       swipeProgress = Math.max(swipeProgress,phase);
     }
     gait.footfall(key, phase, mobile && (!residentRecovery || residentRecovery.age < .22) &&
       !state.hydrate && !groundStep && !bracing, onStep && plantSole);
-    function plantSole(foot, take, weight) {
-      const bone = soles[foot];
-      if (bone) onStep(solePoint.setFromMatrixPosition(bone.matrixWorld), take, weight);
-    }
+    stepSink = undefined;
     return landing;
   }
   reset();

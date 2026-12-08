@@ -25,9 +25,13 @@ import { chestMount } from "./chest-mount.js";
 import { createSoloTrigger } from "./solo-trigger.js";
 import { createLungeShove } from "./resident-lunge.js";
 import { meterExposure } from "./quarters-light.js";
+import { fireDoorCrack, leanClearance } from "./near-wall.js";
+import { tacticalPace, tacticalStance } from "./stance.js";
 const vest=chestMount();
 const trigger = createSoloTrigger();
 const contactPush = createLungeShove();
+const stance = tacticalStance();
+const clearLean = leanClearance();
 let sensitivityMeter, shotExposure, resolution;
 const shoulderSpring = spring(26, 17),
   chestSpring = spring(16, 11),
@@ -41,7 +45,50 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(76, 1, 0.055, 65);
 const player = { ...START },
   keys = new Set(),
-  ray = new T.Raycaster();
+  ray = new T.Raycaster(),
+  center = new T.Vector2(),
+  bodyEye = new T.Vector3();
+const moveOptions = {doorOpen:false,jump:0,units:null};
+const paceOptions = {crouch:false,aim:false,sprint:false,retreat:false,listening:false};
+const springs = [shoulderSpring,chestSpring,rollSpring];
+const clockHud = $("#clock"), transitionHud = $("#transition"), damageHud = $("#damage"),
+  hitHud = $("#hitmark"), promptHud = $("#prompt");
+const navKeys = new Set(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space"]);
+const timedKeys = new Set(["KeyW","KeyA","KeyS","KeyD","KeyQ","KeyE","KeyV","KeyX","KeyZ","KeyI","KeyC",
+  "KeyR","KeyF","KeyL","ShiftLeft","ShiftRight", ...navKeys]);
+const perf = window.__LATCHLIGHT_PERF__ = {
+  frameTimeAvgMs:null, frameTimeP95Ms:null, fps:null, drawCalls:0, rendererBackend:null,
+  inputToFrameLatencyMs:null, loadTimeMs:null, samples:0,
+};
+const frameHistory = new Float32Array(120), frameSort = new Float32Array(frameHistory.length);
+let frameCursor = 0, frameCount = 0, frameSum = 0, nextPerfUpdate = 0, inputAt = null;
+function noteInput(e) {
+  const now = performance.now();
+  const time = e.timeStamp > 0 && e.timeStamp <= now ? e.timeStamp : now;
+  inputAt = inputAt === null ? time : Math.min(inputAt,time);
+}
+function samplePerf(delta, drawCalls) {
+  const now = performance.now();
+  if (inputAt !== null) {
+    perf.inputToFrameLatencyMs = now - inputAt;
+    inputAt = null;
+  }
+  perf.drawCalls = drawCalls;
+  if (delta <= 0) return;
+  frameSum += delta - frameHistory[frameCursor];
+  frameHistory[frameCursor] = delta;
+  frameCursor = (frameCursor + 1) % frameHistory.length;
+  frameCount = Math.min(frameHistory.length,frameCount + 1);
+  if (now < nextPerfUpdate && frameCount > 1) return;
+  nextPerfUpdate = now + 250;
+  const sorted = frameSort.subarray(0,frameCount);
+  sorted.set(frameHistory.subarray(0,frameCount));
+  sorted.sort();
+  perf.samples = frameCount;
+  perf.frameTimeAvgMs = frameSum / frameCount;
+  perf.frameTimeP95Ms = sorted[Math.ceil(frameCount*.95)-1];
+  perf.fps = 1000 / perf.frameTimeAvgMs;
+}
 let renderer,
   pipeline,
   world,
@@ -84,8 +131,24 @@ const clock = (t) =>
   String(Math.floor(t / 60)).padStart(2, "0") +
   ":" +
   String(Math.floor(t % 60)).padStart(2, "0");
-let lampOn = true, doorOpen = false, medTaken = false, radioHeld = false, tuning = 0;
+let lampOn = true, doorOpen = false, doorUnbolted = false, medTaken = false, radioHeld = false, tuning = 0;
 let height = 0, lift = 0, grounded = true;
+let actualLean = 0, eInteracting = false, nextHUD = 0;
+let setCrack, cracked = false, crackAngle = 0;
+const closeDoorCopy = ["E  合上防火门", "E  Pull fire door shut"];
+const crackDoorCopy = ["防火门 · I + E  推开门缝 / 合上", "Fire door · I + E  Crack / shut"];
+const openCrackedCopy = ["E  推开防火门", "E  Push fire door open"];
+const inspectCopy = {
+  door:["防火门 · 还能从两侧拉合","Fire door · Can be pulled shut from either side"],
+  "close-door":["防火门 · 门闩已松开","Fire door · Latch released"],
+  kit:["急救包 · 补充受损护甲","First aid · Restores damaged armor"],
+  radio:["值班电台 · 接应频道","Duty radio · Extraction frequency"],
+};
+function movePlayer(x,z) {
+  moveOptions.doorOpen = doorOpen;
+  moveOptions.jump = height;
+  moveHouse(player,x,z,moveOptions);
+}
 function surface() {
   return player.y >= RISE-.02 ? "timber" : player.y > .02 ? "stairs" : "concrete";
 }
@@ -113,17 +176,45 @@ function closeTo(target) {
 }
 function actionTarget() {
   if (!doorOpen && closeTo(DOOR)) return "door";
+  if (doorUnbolted && closeTo(RADIO)) return "radio";
   if (!medTaken && closeTo(world?.medkit)) return "kit";
-  if (doorOpen && closeTo(RADIO)) return "radio";
+  if (doorOpen && closeTo(DOOR) && clearDoorSwing()) return "close-door";
   return "";
 }
-function interact() {
-  const target = actionTarget();
+function clearDoorSwing() {
+  if (Math.abs(player.z-DOOR.z) < DOOR.d/2+.28) return false;
+  for (const unit of combat.units) {
+    const p = unit.root.position;
+    if (unit.hp && Math.abs(p.y-DOOR.y) < .75 && Math.abs(p.z-DOOR.z) < DOOR.d/2+.28 &&
+        Math.abs(p.x-DOOR.x) < DOOR.w/2+.23) return false;
+  }
+  return true;
+}
+function interact(target) {
   if (target === "door") {
-    doorOpen = audio.doorOpen = true;
+    if (keys.has("KeyI") && setCrack) {
+      cracked = !cracked;
+      if (cracked) {
+        crackAngle = 0;
+        combat.crackDoor?.(player);
+      } else {
+        world.setDoor(false);
+        combat.closeDoor?.(player);
+      }
+      audio.doorLatch();
+      return;
+    }
+    cracked = false;
+    doorUnbolted = doorOpen = audio.doorOpen = true;
     world.setDoor(true);
     audio.doorLatch();
     combat.openDoor(player);
+    updateMission();
+  } else if (target === "close-door") {
+    doorOpen = audio.doorOpen = false;
+    world.setDoor(false);
+    audio.doorLatch();
+    combat.closeDoor?.(player);
   } else if (target === "kit" && armor < 100) {
     armor = Math.min(100,armor+45);
     medTaken = true;
@@ -144,6 +235,8 @@ function state(next) {
   mode = next;
   document.body.dataset.mode = next;
   if (next !== "play") {
+    inputAt = null;
+    eInteracting = false;
     trigger.clear();
     pendingPull = false;
   }
@@ -161,8 +254,10 @@ function renderMenu() {
 }
 function updateMission() {
   if (!combat) return;
-  copy($("#mission"), ...quartersObjective(doorOpen));
-  copy($("#channels"), "护甲 " + armor, "Armor " + armor);
+  copy($("#mission"), ...quartersObjective(doorUnbolted));
+  const tired = Math.floor(stance.stamina * 10) * 10;
+  copy($("#channels"), "护甲 " + armor + (tired < 100 ? " · 体力 " + tired + "%" : ""),
+    "Armor " + armor + (tired < 100 ? " · Stamina " + tired + "%" : ""));
 }
 function updateRounds() {
   const name=LOADOUT[slot].name, capacity=LOADOUT[slot].capacity;
@@ -178,7 +273,9 @@ function reset() {
   lampOn = true;
   height = lift = tuning = 0;
   grounded = true;
-  medTaken = radioHeld = doorOpen = audio.doorOpen = false;
+  medTaken = radioHeld = doorUnbolted = doorOpen = audio.doorOpen = eInteracting = false;
+  cracked = false;
+  crackAngle = 0;
   world?.setDoor(false);
   world?.takeMedkit(false);
   Object.assign(player, START);
@@ -192,10 +289,13 @@ function reset() {
   cameraImpulse = burstLift = 0;
   trigger.reset();
   contactPush.reset();
+  stance.reset();
+  actualLean = 0;
+  nextHUD = noticeUntil = 0;
   fallbackUsed = pendingPull = false;
   if (shotExposure) shotExposure.value = 1;
   crouch = 0;
-  for (const axis of [shoulderSpring, chestSpring, rollSpring]) axis.reset();
+  for (const axis of springs) axis.reset();
   hitUntil = 0;
   aim = drag = false;
   reserve = LOADOUT.map((w) => w.capacity);
@@ -226,6 +326,10 @@ async function begin() {
   if (!world || mode === "play") return;
   if (mode === "win" || mode === "fail" || mode === "ready") reset();
   state("play");
+  frameHistory.fill(0);
+  frameCursor = frameCount = frameSum = nextPerfUpdate = 0;
+  perf.samples = 0;
+  perf.inputToFrameLatencyMs = null;
   lockedFallback = false;
   last = performance.now();
   audio.start().catch(() => message("浏览器未启用声音", "Browser audio unavailable"));
@@ -313,17 +417,19 @@ $("#sound").onclick = (e) => {
   e.currentTarget.setAttribute("aria-pressed", enabled);
 };
 addEventListener("keydown", (e) => {
+  if (e.code === "Enter" && !e.repeat && (mode === "win" || mode === "fail") &&
+      !e.target.closest?.("button,input,select,a")) {
+    e.preventDefault();
+    begin();
+    return;
+  }
   if (mode !== "play") return;
   if (e.code === "Escape" || e.code === "KeyP") {
     pause();
     return;
   }
-  if (
-    ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(
-      e.code,
-    )
-  )
-    e.preventDefault();
+  if (navKeys.has(e.code)) e.preventDefault();
+  if (!e.repeat && timedKeys.has(e.code)) noteInput(e);
   keys.add(e.code);
   if (!e.repeat && e.code === "KeyL") lampOn = !lampOn;
   if (!e.repeat && e.code === "Digit1") equip(0);
@@ -346,9 +452,21 @@ addEventListener("keydown", (e) => {
     rig.refill(refill);
     aim = false;
   }
-  if (e.code === "KeyE" && !e.repeat) interact();
+  if (e.code === "KeyE" && !e.repeat) {
+    const target = actionTarget();
+    eInteracting = !!target;
+    interact(target);
+  }
+  if (e.code === "KeyZ" && !e.repeat) {
+    const side = keys.has("KeyA") || keys.has("KeyQ") ? -1 : 1;
+    if (stance.evade(side,grounded,keys.has("KeyX") || radioHeld || !!refill)) {
+      audio.step(.92,surface());
+      combat.hear(player,5.2);
+      rollSpring.impulse(-side * 2.8);
+    }
+  }
   if (e.code === "KeyF" && !e.repeat) pullTrigger("key");
-  if (e.code === "Space" && !e.repeat && grounded && !keys.has("KeyC")) {
+  if (e.code === "Space" && !e.repeat && grounded && !keys.has("KeyC") && !keys.has("KeyX") && !stance.dodge) {
     grounded = false;
     lift = 4.35;
     aim = false;
@@ -358,7 +476,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => {
   keys.delete(e.code);
   if (e.code === "KeyF") trigger.release("key");
-  if (e.code === "KeyE") radioHeld = false;
+  if (e.code === "KeyE") radioHeld = eInteracting = false;
 });
 addEventListener("blur", pause);
 document.addEventListener("visibilitychange", () => {
@@ -384,6 +502,7 @@ function pullTrigger(source) {
 }
 canvas.addEventListener("mousedown", (e) => {
   if (mode !== "play") return;
+  noteInput(e);
   if (e.button === 2) aim = true;
   if (e.button === 0) {
     drag = true;
@@ -409,6 +528,7 @@ document.addEventListener("mousemove", (e) => {
     return;
   if (document.pointerLockElement && performance.now() - lockStarted < 120)
     return;
+  if (e.movementX || e.movementY) noteInput(e);
   dragged += Math.abs(e.movementX) + Math.abs(e.movementY);
   const sensitivity = (aim ? 0.0012 : 0.00205) * lookScale();
   yaw -= e.movementX * sensitivity;
@@ -416,6 +536,7 @@ document.addEventListener("mousemove", (e) => {
   sway = T.MathUtils.clamp(sway + e.movementX * 0.14, -12, 12);
   tilt = T.MathUtils.clamp(tilt + e.movementY * 0.12, -10, 10);
 });
+const rigPose = {};
 function cameraPose(dt, moving = false) {
   const damp = 1 - Math.exp(-dt * 9);
   travel = T.MathUtils.lerp(travel, moving ? 1 : 0, damp);
@@ -430,23 +551,29 @@ function cameraPose(dt, moving = false) {
   // The footfalls occur at integer half-cycles. The short compression belongs
   // on the contact frame, with a slower lift as weight passes over the foot.
   const heel = Math.pow((Math.cos(walk*2)+1)*.5,5);
-  const bob =
+  const bob = (1-.92*stance.focus) * (
     travel * (.017*stride - .025*heel + .005) +
-    Math.sin(simTime * 1.35) * 0.005;
+    Math.sin(simTime * 1.35) * 0.005);
   const lateral = (Math.sin(walk)*travel*.030 - mount.side)*motion;
   const sn=Math.sin(yaw), cs=Math.cos(yaw);
-  camera.position.set(
+  bodyEye.set(
     player.x + cs*lateral - sn*mount.forward*motion,
     player.y + height + 1.55 - crouch * 0.51 + motion * (bob-.2*snap),
     player.z - sn*lateral - cs*mount.forward*motion,
   );
+  actualLean = Math.abs(stance.lean) > .002 ? clearLean(bodyEye,yaw,stance.lean*.34,world) : 0;
+  camera.position.copy(bodyEye);
+  camera.position.x += cs * actualLean;
+  camera.position.z -= sn * actualLean;
+  // Combat uses the physical stance, independent of camera-only movement.
+  bodyEye.set(player.x,bodyEye.y,player.z);
   camera.rotation.order = "YXZ";
   camera.rotation.set(
     pitch + motion * (mount.pitch + snap + liftBack + chestSpring.value * .057 + travel * (stride*.005-.004*heel)),
     yaw + motion * (mount.yaw + Math.sin(walk)*travel*.006),
-    motion * (mount.roll + Math.sin(walk)*.014*travel - sway*.00045 + rollSpring.value*.018),
+    motion * (mount.roll + Math.sin(walk)*.014*travel - sway*.00045 + rollSpring.value*.018 - actualLean*.20),
   );
-  const fov = aim ? 60 : 82;
+  const fov = aim ? 60 : keys.has("KeyI") && actionTarget() ? 72 : 82;
   if (Math.abs(camera.fov - fov) > 0.02) {
     camera.fov = T.MathUtils.lerp(camera.fov, fov, 1 - Math.exp(-dt * 12));
     camera.updateProjectionMatrix();
@@ -459,28 +586,23 @@ function cameraPose(dt, moving = false) {
     const response = age === Infinity ? 0 : (1-Math.exp(-age*45))*Math.exp(-age*6);
     shotExposure.value = 1 - response * Math.min(.35, .17 + burstLift*3 + cameraImpulse);
   }
-  rig?.update({
-    dt,
-    moving,
-    aim,
-    phase: walk,
-    crouch,
-    sprint:
-      moving &&
-      !aim &&
-      crouch < 0.5 &&
-      (keys.has("ShiftLeft") || keys.has("ShiftRight")),
-    bodyRise: motion * lift,
-    vestYaw: motion*mount.yaw,
-    vestPitch: motion*mount.pitch,
-    operating: radioHeld,
-    turn: sway,
-    tilt,
-    kick,
-    yaw,
-    light,
-    dip: refill ? Math.sin((Math.PI * refill) / LOADOUT[slot].refill) : 0,
-  });
+  rigPose.dt = dt;
+  rigPose.moving = moving;
+  rigPose.aim = aim;
+  rigPose.phase = walk;
+  rigPose.crouch = crouch;
+  rigPose.sprint = moving && !aim && crouch < .5 && paceOptions.sprint && !paceOptions.retreat;
+  rigPose.bodyRise = motion * lift;
+  rigPose.vestYaw = motion*mount.yaw;
+  rigPose.vestPitch = motion*mount.pitch;
+  rigPose.operating = radioHeld;
+  rigPose.turn = sway;
+  rigPose.tilt = tilt;
+  rigPose.kick = kick;
+  rigPose.yaw = yaw;
+  rigPose.light = light;
+  rigPose.dip = refill ? Math.sin(Math.PI * refill / LOADOUT[slot].refill) : 0;
+  rig?.update(rigPose);
 }
 function shoot() {
   const gun = LOADOUT[slot];
@@ -505,7 +627,7 @@ function shoot() {
   flash.fire(worldMuzzle, slot, shotDirection,pulse);
   rig.eject(camera, world.ruin);
   combat.muzzleSmoke(worldMuzzle, shotDirection, slot ? 1.12 : 0.76);
-  ray.setFromCamera(new T.Vector2(), camera);
+  ray.setFromCamera(center, camera);
   combat.launch(
     ray.ray.origin,
     ray.ray.direction,
@@ -553,10 +675,12 @@ async function run() {
     audio.prepare().catch((e) => console.warn("声音预加载", e)),
   ]));
   world = loadedWorld;
+  setCrack = fireDoorCrack(world,DOOR);
   prepareHouseRoutes();
   rig = loadedRig;
   rig.setEnvironment(world.colliders, camera, world.nearbyWalls);
   combat = await boot.wait(createEncounter(scene, world, audio, maps));
+  moveOptions.units = combat.units;
   startupStage = "graphics";
   const lens = createLens(renderer, scene, camera, rig, true);
   resolution=quartersResolution(scale=>{
@@ -568,6 +692,7 @@ async function run() {
   pipeline = lens.pipeline;
   const seed = lens.seed;
   const backend = renderer.backend.isWebGPUBackend ? "WebGPU" : "WebGL 2";
+  perf.rendererBackend = backend;
   $("#backend").textContent = backend + " / r" + T.REVISION;
   $("#quality").addEventListener("change", resize);
   resize();
@@ -605,6 +730,7 @@ async function run() {
     showSessionDeviceLoss("重新载入后从宿舍门厅开始单人行动。", "Reload to restart the solo mission at the quarters entrance.");
   });
   state("ready");
+  perf.loadTimeMs = performance.now();
   document.body.dataset.solo = "";
   start.disabled = false;
   renderMenu();
@@ -612,7 +738,9 @@ async function run() {
   copy($("#plan"), "宿舍平面图", "Quarters floor plan", "ariaLabel");
   copy($("#channels"), "护甲", "Armor", "ariaLabel");
   copy($("#fire-key"), "左键 / F", "LMB / F");
-  for (const [key,zh,en] of [["Shift","疾跑","Sprint"],["Space","跳跃","Jump"],["E","交互","Interact"],["B","步枪单发 / 连发","Rifle fire mode"]]) {
+  for (const [key,zh,en] of [["Shift","疾跑","Sprint"],["Space","跳跃","Jump"],["E","交互","Interact"],
+    ["X","屏息听声","Hold breath"],["Q / E / V","侧探（V 在交互处向右）","Lean (V also leans right)"],
+    ["Z + A / D","侧闪","Sidestep"],["I","近看","Inspect"],["B","步枪单发 / 连发","Rifle fire mode"]]) {
     const hint = document.createElement("span"), button = document.createElement("kbd"), label = document.createElement("span");
     button.textContent = key;
     copy(label,zh,en); hint.append(button," ",label); $("#controls").append(hint);
@@ -621,6 +749,15 @@ async function run() {
     if (mapOpen) drawHouseMap($("#plan"), player, yaw, doorOpen, english());
   });
   const shouldDraw = menuFrames();
+  function confirmHit(dead) {
+    hits++;
+    hitUntil = simTime + (dead ? .14 : .09);
+    hitHud.dataset.finish = dead ? "1" : "0";
+    if (dead) {
+      eliminated++;
+      updateMission();
+    }
+  }
   renderer.setAnimationLoop(() => {
     rig.scene.visible = mode === "play";
     const now = performance.now(),
@@ -628,12 +765,14 @@ async function run() {
       dt = Math.min(delta, 0.08);
     last = now;
     simTime += dt;
-    if (now > noticeUntil) $("#transition").textContent = "";
+    if (noticeUntil && now > noticeUntil) {
+      transitionHud.textContent = "";
+      noticeUntil = 0;
+    }
     if (mode === "play") {
       elapsed += delta;
       const duck = keys.has("KeyC");
       crouch += (Number(duck) - crouch) * (1 - Math.exp(-dt * 10));
-      audio.listener(player.x, player.z, yaw, camera.position.y);
       if (refill) {
         refill = Math.max(0, refill - dt);
         if (!refill) {
@@ -650,7 +789,9 @@ async function run() {
         pendingPull = false;
         shoot();
       }
-      updateRounds();
+      const listening = keys.has("KeyX") && grounded;
+      const peek = Number(keys.has("KeyV") || (keys.has("KeyE") && !eInteracting)) - Number(keys.has("KeyQ"));
+      const step = stance.advance(dt,listening,peek);
       let dx = Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
         dz = Number(keys.has("KeyS")) - Number(keys.has("KeyW"));
       yaw +=
@@ -665,29 +806,24 @@ async function run() {
         -1.36,
         1.36,
       );
-      const length = Math.hypot(dx, dz),
-        speed =
-          crouch > 0.5
-            ? 1.02
-            : aim
-              ? 1.35
-              : keys.has("ShiftLeft") || keys.has("ShiftRight")
-                ? 3.55
-                : 2.28;
+      const length = Math.hypot(dx,dz);
+      paceOptions.crouch = crouch > .5;
+      paceOptions.aim = aim;
+      paceOptions.sprint = keys.has("ShiftLeft") || keys.has("ShiftRight");
+      paceOptions.retreat = dz > 0;
+      paceOptions.listening = listening;
+      const speed = tacticalPace(paceOptions);
+      const sin = Math.sin(yaw), cos = Math.cos(yaw);
       let moved = false;
       advanceJump(dt);
-      contactPush.advance(dt,(x,z)=>moveHouse(player,x,z,{doorOpen,jump:height,units:combat.units}));
-      if (length) {
+      contactPush.advance(dt,movePlayer);
+      if (step) movePlayer(step*cos,-step*sin);
+      if (length && speed && !step) {
         dx /= length;
         dz /= length;
         const x = player.x,
           z = player.z;
-        moveHouse(
-          player,
-          (dx * Math.cos(yaw) + dz * Math.sin(yaw)) * speed * dt,
-          (-dx * Math.sin(yaw) + dz * Math.cos(yaw)) * speed * dt,
-          {doorOpen,jump:height,units:combat.units},
-        );
+        movePlayer((dx*cos+dz*sin)*speed*dt,(-dx*sin+dz*cos)*speed*dt);
         const dist = Math.hypot(x - player.x, z - player.z);
         moved = dist > 0.0001;
         const stride = strideLength(speed, crouch > 0.5);
@@ -702,46 +838,42 @@ async function run() {
           );
         }
       }
-      for (const axis of [shoulderSpring, chestSpring, rollSpring])
-        axis.advance(dt);
+      for (const axis of springs) axis.advance(dt);
       kick = shoulderSpring.value;
 
       audio.motion(dt, moved && speed > 3, player.x, player.z, player.y);
+      if (audio.setListenFocus) audio.setListenFocus(stance.focus);
+      else if (stance.focus > .005 && audio.air?.gain && audio.ctx) {
+        const breath = .09 + (1 + Math.sin(audio.breathPhase || 0)) * .26 * (audio.strain || 0);
+        audio.air.gain.setTargetAtTime(breath*(1-.89*stance.focus),audio.ctx.currentTime,.043);
+      }
       sway *= Math.exp(-dt * 9);
       tilt *= Math.exp(-dt * 9);
 
       cameraPose(dt, moved && grounded);
-      $("#clock").textContent = clock(elapsed);
-      combat.tick(
-        dt,
-        elapsed,
-        camera.position,
-        yaw,
-        (dead) => {
-          hits++;
-          hitUntil = simTime + (dead ? 0.14 : 0.09);
-          $("#hitmark").dataset.finish = dead ? "1" : "0";
-
-          if (dead) {
-            eliminated++;
-            updateMission();
-          }
-        },
-        hurt,
-        player,
-      );
+      audio.listener(camera.position.x, camera.position.z, yaw, camera.position.y);
+      combat.tick(dt,elapsed,camera.position,yaw,confirmHit,hurt,player,bodyEye);
       if (mode === "play") {
-        updateMission();
         damageTint = Math.max(0, damageTint - dt * 1.7);
-        $("#damage").style.opacity = damageTint;
-        updatePlace();
-        const target = actionTarget();
-        if (target !== "radio") radioHeld = false;
+        if (damageHud.style.opacity !== String(damageTint)) damageHud.style.opacity = damageTint;
+        if (radioHeld && actionTarget() !== "radio") radioHeld = false;
         const receiving = radioHeld && keys.has("KeyE");
         tuning = receiving ? tuning + dt : 0;
-        copy($("#prompt"), ...quartersPrompt(target, armor, tuning));
+        if (now >= nextHUD) {
+          nextHUD = now + 90;
+          clockHud.textContent = clock(elapsed);
+          updateRounds();
+          updateMission();
+          updatePlace();
+          const target = actionTarget();
+          const prompt = keys.has("KeyI") && target === "door" && setCrack ? crackDoorCopy :
+            keys.has("KeyI") && inspectCopy[target] ? inspectCopy[target] :
+            target === "close-door" ? closeDoorCopy : target === "door" && cracked ? openCrackedCopy :
+              quartersPrompt(target, armor, tuning);
+          copy(promptHud,...prompt);
+          if (mapOpen) drawHouseMap($("#plan"), player, yaw, doorOpen, english());
+        }
         if (tuning >= 1.8) finish();
-        if (mapOpen) drawHouseMap($("#plan"), player, yaw, doorOpen, english());
       }
     } else if (mode === "fail" && damageTint > 0) {
       damageTint = Math.max(0, damageTint - dt * 2.5);
@@ -754,9 +886,13 @@ async function run() {
       camera.rotation.y = 0.012 + motion * Math.sin(simTime * 0.14) * 0.028;
       camera.rotation.x = -0.04 + motion * Math.sin(simTime * 0.19) * 0.008;
     }
-    $("#hitmark").style.opacity = hitUntil > simTime ? "1" : "0";
+    hitHud.style.opacity = hitUntil > simTime ? "1" : "0";
     if (mode === "play") {
       world.updateShadows(simTime,false,player);
+      if (cracked) {
+        crackAngle = T.MathUtils.damp(crackAngle,-.36,12,dt);
+        setCrack(crackAngle);
+      }
       world.ruin.update(dt, elapsed, audio, camera.position);
     }
     lamp.update(mode === "play" ? camera.position : null, camera.rotation.y, camera.rotation.x-.016, lampOn, simTime);
@@ -766,6 +902,7 @@ async function run() {
     if (!shouldDraw(now, sceneMoving, document.hidden)) return;
     if(mode==="play") resolution.sample(delta);
     pipeline.render();
+    if (mode === "play") samplePerf(delta*1000,renderer.info?.render?.drawCalls ?? 0);
   });
 }
 run().catch(error => {

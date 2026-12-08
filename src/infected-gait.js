@@ -149,6 +149,12 @@ export function infectedGait(id, spine, head, armBones, residence = false, doorN
     spine.rotateOnAxis(torso.roll,guard*.06*load);
     head.rotateOnAxis(skull.pitch,.15*load);
   }
+  function gather(load) {
+    spine.rotateOnAxis(torso.roll,-.16*load);
+    spine.rotateOnAxis(torso.pitch,.12*Math.abs(load));
+    head.rotateOnAxis(skull.roll,.074*load);
+    head.rotateOnAxis(skull.pitch,-.062*Math.abs(load));
+  }
   function pounce({load,launch,reach,catchStep,forward}, side) {
     spine.rotateOnAxis(torso.pitch,.34*load+forward*.41*launch+.31*catchStep);
     spine.rotateOnAxis(torso.twist,side*(.14*load-.095*launch));
@@ -222,11 +228,11 @@ export function infectedGait(id, spine, head, armBones, residence = false, doorN
     const rebound=door.stagger;
     // Keep a side to the wall. The neck unwinds to the sound before the
     // chest can square up; the free shoulder passes the jaw on the rebound.
-    spine.rotateOnAxis(torso.pitch,.40*cover+.10*hook+.31*rebound);
+    spine.rotateOnAxis(torso.pitch,.25*cover+.10*hook+.31*rebound);
     spine.rotateOnAxis(torso.roll,.27*cover-.24*hook+.39*rebound);
     spine.rotateOnAxis(torso.twist,-.37*cover+.41*hook-.31*rebound);
     head.rotateOnAxis(skull.roll,-.14*cover+.16*peek-.21*hook+.19*rebound);
-    head.rotateOnAxis(skull.pitch,-.20*cover-.10*peek-.17*hook+.14*rebound);
+    head.rotateOnAxis(skull.pitch,-.23*cover-.22*peek-.17*hook+.14*rebound);
   }
   const eyePoint = new Vector3(), beam = new Vector3();
   const skullFrame = new Quaternion(), correction = new Quaternion(), blend = new Quaternion();
@@ -357,5 +363,5 @@ export function infectedGait(id, spine, head, armBones, residence = false, doorN
     tracking = false;
     take = id % 3;
   }
-  return { phaseOffset, cadence, pose, carryWeight, takeImpact, missRecovery, checkStride, pounce, catchBalance, slipShoulder, bank, pivot, throughHatch, atFireDoor, trackDoorTarget, noticeFall, turnToNoise, riseFromCover, waitInRoom, listen, restore, footfall, reset };
+  return { phaseOffset, cadence, pose, carryWeight, takeImpact, missRecovery, checkStride, gather, pounce, catchBalance, slipShoulder, bank, pivot, throughHatch, atFireDoor, trackDoorTarget, noticeFall, turnToNoise, riseFromCover, waitInRoom, listen, restore, footfall, reset };
 }
