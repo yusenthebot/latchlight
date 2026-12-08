@@ -195,3 +195,73 @@ test("感染者连中两发只呼痛一次，另一名感染者可以同时出�
   audio.infectedHurt(first, 1);
   assert.equal(takes.length, 5);
 });
+
+test("M2 foot contacts rotate five distinct recordings per material and keep delayed gear", async () => {
+  const { bootBanks, commercialFiles, layeredFootTakes } = await import("../src/acoustics-foley.js");
+  const { HouseAudio } = await import("../src/solo-field.js");
+  const audio = new HouseAudio();
+  for (const file of [...commercialFiles, "cc0-foley/cloth-a.wav"]) {
+    assert.ok(readFileSync(new URL("../assets/audio/" + file, import.meta.url)).length > 44, file);
+    audio.samples.set(file, {});
+  }
+  for (const [surface, bank] of Object.entries(bootBanks)) {
+    assert.equal(bank.length, 5);
+    const takes = Array.from({ length: 10 }, () =>
+      layeredFootTakes({ surface, intensity: .82, local: true }, bank => audio.drawTake(bank)));
+    const contacts = takes.map(layers => layers[0].name);
+    assert.ok(contacts.every((name, i) => i === 0 || name !== contacts[i - 1]));
+    assert.equal(new Set(contacts.slice(0, 5)).size, 5);
+    assert.equal(new Set(contacts.slice(5)).size, 5);
+    assert.ok(takes.every(layers => layers.some(layer => layer.close && layer.delay >= .04)));
+  }
+});
+
+test("M2 audio follows both visible wet cores and distinguishes creep, walk, sprint and landing", async () => {
+  const { houseFootGait } = await import("../src/acoustics-foley.js");
+  const { houseFootSurface } = await import("../src/solo-field.js");
+  const surface = (x, z, floorY = 0, material = "tile") =>
+    houseFootSurface({ position: { x, y: floorY + .065, z }, floorY, surface: material });
+  assert.equal(surface(-2.35, -.78), "wet");
+  assert.equal(surface(.68, .88), "wet");
+  assert.equal(surface(3.9, .5, 1.2), "metal");
+  assert.equal(surface(-4, .88, 2.94, "wood"), "wood");
+  assert.equal(surface(.68, .88, 0, "debris"), "debris");
+  assert.deepEqual([.36, .82, 1.22, .62, .13].map(intensity => houseFootGait({ local: true, intensity })),
+    ["creep", "walk", "sprint", "land", "land"]);
+  assert.equal(houseFootGait({ local: false, intensity: 1.22 }), "resident");
+});
+
+test("M2 hit layers distinguish torso, skull, glancing glass and a stair collapse", async () => {
+  const { commercialFiles } = await import("../src/acoustics-foley.js");
+  const { HouseAudio } = await import("../src/solo-field.js");
+  const audio = new HouseAudio();
+  const played = [];
+  audio.ctx = { currentTime: 1 };
+  audio.sample = (name, _volume, _pitch, delay, _pan, cutoff, _channel, ...args) =>
+    played.push({ name, delay, cutoff, path: args[3] });
+  for (const name of commercialFiles) audio.samples.set(name, {});
+  const point = { x: 1.1, y: 1.14, z: -1 };
+  const skin = /flesh-(slap|tear)-?/;
+  audio.houseImpact(point, "torso", false, true);
+  assert.equal(played.length, 0);
+  audio.houseImpact(point, "torso", false);
+  assert.equal(played.length, 3);
+  assert.match(played[0].name, skin);
+  assert.ok(played[1].cutoff <= 660 && played[1].path.lowShelf > 0);
+  assert.ok(played[2].delay > played[1].delay);
+  played.length = 0;
+  audio.houseImpact({ ...point, y: 1.66 }, "head", true, false, { ruptured: true });
+  assert.match(played[1].name, /bone-[ab]/);
+  assert.ok(played[1].cutoff > 5000);
+  assert.ok(played.some(({ name }) => name === "infected-hurt-alt.wav"));
+  played.length = 0;
+  audio.glass(point, .38);
+  audio.surface("glass", point);
+  assert.deepEqual(played.map(({ name }) => name), ["cc0-foley/pane-break.wav", "cc0-foley/glass-settle.wav"]);
+  const stair = audio.contactTakes({
+    type: "infected-stumble", intensity: 1, position: { x: 4, y: 1, z: .5 },
+  }, {});
+  const thumps = stair.filter(({ name }) => name.includes("body-drop-"));
+  assert.equal(thumps.length, 2);
+  assert.ok(thumps[1].delay > .09);
+});

@@ -66,6 +66,43 @@ These edits use Freesound high-quality previews released under [CC0 1.0](https:/
 - `corridor-ir.wav` · LewisEmmott5 / Freesound. [Small Corridor IR](https://freesound.org/people/LewisEmmott5/sounds/732030/)
 - `stair-ir.wav` · djericmark / Freesound. [GARAGE 0.78s CORRIDOR-STAIRS IR REVERB](https://freesound.org/people/djericmark/sounds/732132/)
 
+### M2 boot and combat recordings / M2 靴步与战斗拟音
+
+All edits below use CC0 1.0 source recordings. The file register links each HQ preview and records the exact SHA-256 of each shipped WAV. 下列素材均由 CC0 1.0 实录剪辑，文件清单逐项记录原始预览与交付 WAV 的 SHA-256。
+
+- `boot-drive-a.wav`, `boot-drive-b.wav`, `boot-drive-c.wav` · amsaenz03 / Freesound. [Boots Heavy Steps Concrete Jogging and Stops_PSE_FTS_kbvAd](https://freesound.org/people/amsaenz03/sounds/788231/)
+- `boot-tile-a.wav`, `boot-tile-b.wav`, `boot-tile-c.wav`, `boot-tile-d.wav`, `boot-tile-e.wav` · jtnewlin13 / Freesound. [Footsteps on Tile](https://freesound.org/people/jtnewlin13/sounds/349865/)
+- `boot-concrete-a.wav`, `boot-concrete-b.wav`, `boot-concrete-c.wav`, `boot-concrete-d.wav` · SoftDistortionFX / Freesound. [Concrete Footsteps](https://freesound.org/people/SoftDistortionFX/sounds/465299/)
+- `boot-concrete-e.wav` · jtnewlin13 / Freesound. [Footsteps on Tile (smooth concrete alternate)](https://freesound.org/people/jtnewlin13/sounds/349865/)
+- `boot-wet-a.wav`, `boot-wet-b.wav`, `boot-wet-c.wav`, `boot-wet-d.wav` · ChristopherJngs / Freesound. [Splashing Footsteps Shallow Water](https://freesound.org/people/ChristopherJngs/sounds/861369/)
+- `boot-wet-e.wav` · launemax / Freesound. [footsteps in a water puddle](https://freesound.org/people/launemax/sounds/249911/)
+- `boot-metal-a.wav`, `boot-metal-b.wav`, `boot-metal-c.wav`, `boot-metal-d.wav`, `boot-metal-e.wav` · IENBA / Freesound. [Footsteps on Metal (stair contacts)](https://freesound.org/people/IENBA/sounds/698697/)
+- `boot-wood-a.wav`, `boot-wood-b.wav`, `boot-wood-c.wav` · Fission9 / Freesound. [Hiking Boot Footsteps on Wooden Planks](https://freesound.org/people/Fission9/sounds/521589/)
+- `boot-wood-d.wav`, `boot-wood-e.wav` · taure / Freesound. [Walking_Wood.mp3](https://freesound.org/people/taure/sounds/362777/)
+- `boot-debris-a.wav` · BlondPanda / Freesound. [Glass Shards Crunching 10](https://freesound.org/people/BlondPanda/sounds/778603/)
+- `boot-debris-b.wav` · BlondPanda / Freesound. [Glass_Shards_Crunching_08](https://freesound.org/people/BlondPanda/sounds/778601/)
+- `boot-debris-c.wav` · BlondPanda / Freesound. [Glass_Shards_Crunching_07](https://freesound.org/people/BlondPanda/sounds/778600/)
+- `boot-debris-d.wav`, `glass-settle.wav` · BlondPanda / Freesound. [Glass_Shards_Crunching_05](https://freesound.org/people/BlondPanda/sounds/778598/)
+- `boot-debris-e.wav` · Soup_UnderScore / Freesound. [Heavy Boots Crushing Glass on Tiled Floor SFX](https://freesound.org/people/Soup_UnderScore/sounds/708023/)
+- `stone-hit-a.wav` · dslrguide / Freesound. [Concrete Hit](https://freesound.org/people/dslrguide/sounds/321477/)
+- `stone-hit-b.wav` · dslrguide / Freesound. [Concrete Hit 2](https://freesound.org/people/dslrguide/sounds/321478/)
+- `stone-grit.wav` · loganzsound / Freesound. [Concrete Breaks Several Denoised](https://freesound.org/people/loganzsound/sounds/843339/)
+- `steel-hit-a.wav` · Stereo Surgeon / Freesound. [Metal Sheet Hit](https://freesound.org/people/Stereo%20Surgeon/sounds/262516/)
+- `steel-hit-b.wav` · Mihacappy / Freesound. [metcollide1.wav](https://freesound.org/people/Mihacappy/sounds/825197/)
+- `steel-ring.wav` · Mihacappy / Freesound. [ting2.wav](https://freesound.org/people/Mihacappy/sounds/828150/)
+- `wood-split-a.wav`, `wood-split-b.wav` · loganzsound / Freesound. [wood_tear](https://freesound.org/people/loganzsound/sounds/774268/)
+- `pane-break.wav` · loganzsound / Freesound. [Glass break hammer](https://freesound.org/people/loganzsound/sounds/784151/)
+- `flesh-slap-a.wav` · magnuswaker / Freesound. [Meat Slap 2](https://freesound.org/people/magnuswaker/sounds/540076/)
+- `flesh-slap-b.wav`, `flesh-wet-a.wav`, `flesh-wet-b.wav` · Eneasz / Freesound. [wet slop plop.wav](https://freesound.org/people/Eneasz/sounds/194456/)
+- `flesh-tear.wav` · ValentinPetiteau / Freesound. [Clothes - fabric - tear - rip - bedsheet - close.wav](https://freesound.org/people/ValentinPetiteau/sounds/627626/)
+- `bone-a.wav`, `bone-b.wav` · breadparticles / Freesound. [celery crunching](https://freesound.org/people/breadparticles/sounds/584395/)
+- `body-drop-a.wav`, `body-drop-b.wav` · Vrymaa / Freesound. [Body - Fall, heavy dangerous](https://freesound.org/people/Vrymaa/sounds/734629/)
+- `breaker-throw-a.wav`, `breaker-throw-b.wav` · kyles / Freesound. [switch breaker flip on off click close various.wav](https://freesound.org/people/kyles/sounds/629932/)
+- `brass-floor-a.wav`, `brass-floor-b.wav`, `brass-floor-c.wav`, `brass-floor-roll.wav` · Nox_Sound / Freesound. [Object_Bullet_Shell_Concrete.wav](https://freesound.org/people/Nox_Sound/sounds/490309/)
+- `rifle-action-a.wav`, `rifle-action-b.wav` · fennelliott / Freesound. [gun bolt.wav](https://freesound.org/people/fennelliott/sounds/347360/)
+- `pistol-action-a.wav`, `pistol-action-b.wav` · Stoniac / Freesound. [Glock17_Slide](https://freesound.org/people/Stoniac/sounds/842731/)
+- `window-rain.wav` · cinnxi / Freesound. [Heavy Rain Indoors - Window closed](https://freesound.org/people/cinnxi/sounds/854720/)
+
 ## Fonts / 字体
 
 Barlow Semi Condensed Semibold by Jeremy Tribby and the Barlow Project Authors is distributed unchanged under SIL OFL 1.1. It appears in the interface and on original facility signs. 界面及设施标牌采用 Jeremy Tribby 与 Barlow 项目作者的原版字体，随游戏附上完整许可。[Font and authors](https://github.com/google/fonts/tree/main/ofl/barlowsemicondensed) · [SIL Open Font License](assets/type/OFL.txt)

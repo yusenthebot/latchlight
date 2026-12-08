@@ -1881,5 +1881,484 @@
       "level/lightmap-poweron.webp": "6636548ffd4b22fc29e3f945eb05886a71c249ab1c80fce45d9c91fd9cb4c210",
       "level/night-quarters-arch.glb": "7551c7a0a4ee530b1e18825db452beef29ba0fd74671842aeb2ee15787e62db6"
     }
+  },
+  {
+    "title": "Boots Heavy Steps Concrete Jogging and Stops_PSE_FTS_kbvAd",
+    "creators": "amsaenz03 / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/amsaenz03/sounds/788231/",
+      "https://cdn.freesound.org/previews/788/788231_16382061-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-drive-a.wav": "ff6bd51322c387db5d0b91210c328ac33c9aeca9764925722eb3952206792be8",
+      "audio/cc0-foley/boot-drive-b.wav": "9352138e0c73bda7e61abf437f0c21cca45aef8ff3d9bc6475aa07272480f2fe",
+      "audio/cc0-foley/boot-drive-c.wav": "5bd1c46bce6c645e03083fee30d0a6824dd180a349db219db6fe67c123baed02"
+    }
+  },
+  {
+    "title": "Footsteps on Tile",
+    "creators": "jtnewlin13 / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/jtnewlin13/sounds/349865/",
+      "https://cdn.freesound.org/previews/349/349865_5765365-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-tile-a.wav": "ff91205892a5f2737bef71f2de10d77f95277c66c5ec1bfd186c363f490351da",
+      "audio/cc0-foley/boot-tile-b.wav": "5c41f3d27d64bb0cf4b2b4d7750534e70ae8a3fc78207f34a2d97e0287031ef5",
+      "audio/cc0-foley/boot-tile-c.wav": "abfeb3c335bc6d66a7fedaa65dff769c6437af2f1e89c44a5d1b53cc918e9fe4",
+      "audio/cc0-foley/boot-tile-d.wav": "f6a184987be28d423c67429b1e2eddeb61e4d4350cfd2538319c615dfa03f3dd",
+      "audio/cc0-foley/boot-tile-e.wav": "4bce2203e3f916e727836891f14aa0256803b5126845a8b885aeb3d58aa06d09"
+    }
+  },
+  {
+    "title": "Concrete Footsteps",
+    "creators": "SoftDistortionFX / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/SoftDistortionFX/sounds/465299/",
+      "https://cdn.freesound.org/previews/465/465299_5993580-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-concrete-a.wav": "64878e58b69df1ee54e9678eba5f2b0d77521e7f4d7493dcff32e550d3a4c7b5",
+      "audio/cc0-foley/boot-concrete-b.wav": "b6953effdfd41f1659eaac8a0c231fb703eb44eb929153667c5469a16c2ccbad",
+      "audio/cc0-foley/boot-concrete-c.wav": "eaaf09e3c5df2d5ca593a54348515cd0f8f3100f17239dd5d7f505aa8424ff1a",
+      "audio/cc0-foley/boot-concrete-d.wav": "7bb91624898790a5a36610feeca1b16e8c78602059547c288036b2311457cdde"
+    }
+  },
+  {
+    "title": "Footsteps on Tile (smooth concrete alternate)",
+    "creators": "jtnewlin13 / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/jtnewlin13/sounds/349865/",
+      "https://cdn.freesound.org/previews/349/349865_5765365-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-concrete-e.wav": "69886c220293a178478edca15a6577b9606de505084e2abc6cc9bf20255c03b6"
+    }
+  },
+  {
+    "title": "Splashing Footsteps Shallow Water",
+    "creators": "ChristopherJngs / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/ChristopherJngs/sounds/861369/",
+      "https://cdn.freesound.org/previews/861/861369_8154783-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-wet-a.wav": "d74fd939dc77d00ec93961fd4b7b2a15d616506564e719cdb0799e8a97db2fa7",
+      "audio/cc0-foley/boot-wet-b.wav": "4abb9886e51fb47cddfb2f1d535ee565f80a46b81f023c580c91e880ae1ef27f",
+      "audio/cc0-foley/boot-wet-c.wav": "28efcef6d80479b7f14ce759421ea7893abb753dc60a59956762bb883e2d1aa5",
+      "audio/cc0-foley/boot-wet-d.wav": "5b23a55583140745aa66aca6893c14044dc67f0a4ebd96eccad02a5c5807c3b0"
+    }
+  },
+  {
+    "title": "footsteps in a water puddle",
+    "creators": "launemax / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/launemax/sounds/249911/",
+      "https://cdn.freesound.org/previews/249/249911_389377-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-wet-e.wav": "7d987725edeaca522a3b504ff02f50ac6ba0078a30abd65aed0e8e24659ec2af"
+    }
+  },
+  {
+    "title": "Footsteps on Metal (stair contacts)",
+    "creators": "IENBA / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/IENBA/sounds/698697/",
+      "https://cdn.freesound.org/previews/698/698697_9616576-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-metal-a.wav": "e8ffb2a57b9f1f8639d6d9b7cb191f002a35d7871adbd1c3fec6fd04a27065ca",
+      "audio/cc0-foley/boot-metal-b.wav": "f048c814319b79d10b82c2de45ea8261f8ba2f65374a9169874c4bfc688b3539",
+      "audio/cc0-foley/boot-metal-c.wav": "fa69bf1160443642422385525c3071c08e5c2cf63df32412779d44c62445964d",
+      "audio/cc0-foley/boot-metal-d.wav": "733c0223bc3c156c0c07cf85ad643f7707513de60b8809a0fb627880dbe71ef8",
+      "audio/cc0-foley/boot-metal-e.wav": "8b3e30df83e89b5d331b8217bb940471e8d763e7d1d7fc4ae58c70b95649812e"
+    }
+  },
+  {
+    "title": "Hiking Boot Footsteps on Wooden Planks",
+    "creators": "Fission9 / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/Fission9/sounds/521589/",
+      "https://cdn.freesound.org/previews/521/521589_9395330-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-wood-a.wav": "83f2050006d2b2ff19a2f37bceecfa4ea4b3e1d3b9ee0d39d4cf4b7ce97e7139",
+      "audio/cc0-foley/boot-wood-b.wav": "8601352732efdbe2f109b6a7ad3abe6a85195a9b38bd700318f7a94e238c98d7",
+      "audio/cc0-foley/boot-wood-c.wav": "e79ba5314ca6c08cd385ae7fb7672becc2c2ef6a15e39a4563ba3a6daa537435"
+    }
+  },
+  {
+    "title": "Walking_Wood.mp3",
+    "creators": "taure / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/taure/sounds/362777/",
+      "https://cdn.freesound.org/previews/362/362777_2940947-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-wood-d.wav": "4a3a87b04a83e39a4ef4bd2da8e8764c5948bcd23ba600612e821af7bd88292e",
+      "audio/cc0-foley/boot-wood-e.wav": "35a5adcaa31b1785acb4b1cd3fb7655302ee25601d3bcaaf616e0bcd564d61ff"
+    }
+  },
+  {
+    "title": "Glass Shards Crunching 10",
+    "creators": "BlondPanda / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/BlondPanda/sounds/778603/",
+      "https://cdn.freesound.org/previews/778/778603_8927049-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-debris-a.wav": "7af790f2d3f2382bc027da9b8611250b1574c148c479c85ac99ee67a74bada89"
+    }
+  },
+  {
+    "title": "Glass_Shards_Crunching_08",
+    "creators": "BlondPanda / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/BlondPanda/sounds/778601/",
+      "https://cdn.freesound.org/previews/778/778601_8927049-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-debris-b.wav": "104cc8969a32109267f7cadccc840749bee950ea318288b6306215f3a8154059"
+    }
+  },
+  {
+    "title": "Glass_Shards_Crunching_07",
+    "creators": "BlondPanda / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/BlondPanda/sounds/778600/",
+      "https://cdn.freesound.org/previews/778/778600_8927049-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-debris-c.wav": "c186f3daf1e1e74796d9f323a52c1ea57a5b6b6fc9cb1d4fa90528e0eb727be3"
+    }
+  },
+  {
+    "title": "Glass_Shards_Crunching_05",
+    "creators": "BlondPanda / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/BlondPanda/sounds/778598/",
+      "https://cdn.freesound.org/previews/778/778598_8927049-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-debris-d.wav": "a484c4c9b4e0aacfc52ef70857f55ca437cb347d77609a992d01542b501a4eca",
+      "audio/cc0-foley/glass-settle.wav": "4df0ac8f91fa3eb5403565461cfbef8c3672ef1db8e75aab17ab850748244e7e"
+    }
+  },
+  {
+    "title": "Heavy Boots Crushing Glass on Tiled Floor SFX",
+    "creators": "Soup_UnderScore / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/Soup_UnderScore/sounds/708023/",
+      "https://cdn.freesound.org/previews/708/708023_14714083-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/boot-debris-e.wav": "2137da2524f682ad0816c83a465756ae0259549c8200f6ef5acd09966e2538d1"
+    }
+  },
+  {
+    "title": "Concrete Hit",
+    "creators": "dslrguide / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/dslrguide/sounds/321477/",
+      "https://cdn.freesound.org/previews/321/321477_5485024-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/stone-hit-a.wav": "c1f01a4c5c679f1a524d1bf0a47e955dc21141702fa11cd7ec1f96a2d01ccd52"
+    }
+  },
+  {
+    "title": "Concrete Hit 2",
+    "creators": "dslrguide / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/dslrguide/sounds/321478/",
+      "https://cdn.freesound.org/previews/321/321478_5485024-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/stone-hit-b.wav": "0888e84493d0b0ec1f3da3b4b52b20ba85dc96cbd40ddceab3bca2054d8c2add"
+    }
+  },
+  {
+    "title": "Concrete Breaks Several Denoised",
+    "creators": "loganzsound / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/loganzsound/sounds/843339/",
+      "https://cdn.freesound.org/previews/843/843339_16682330-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/stone-grit.wav": "7c4f0cb76a2788c0af3ab848062464a5588246f72e6664065c9c6aa86b40ffb1"
+    }
+  },
+  {
+    "title": "Metal Sheet Hit",
+    "creators": "Stereo Surgeon / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/Stereo%20Surgeon/sounds/262516/",
+      "https://cdn.freesound.org/previews/262/262516_2297168-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/steel-hit-a.wav": "cd0fe534c3cf32635e35f879fe4388943977b6a04fa94c4a5ff355ab1f2accd4"
+    }
+  },
+  {
+    "title": "metcollide1.wav",
+    "creators": "Mihacappy / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/Mihacappy/sounds/825197/",
+      "https://cdn.freesound.org/previews/825/825197_10594370-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/steel-hit-b.wav": "e39ae438ac2ae35c335504e74bd95b81b8f31de5b14a1071aabbc85b8f1be30f"
+    }
+  },
+  {
+    "title": "ting2.wav",
+    "creators": "Mihacappy / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/Mihacappy/sounds/828150/",
+      "https://cdn.freesound.org/previews/828/828150_10594370-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/steel-ring.wav": "d5575a44db7e353009cb782711a9fa31b8496dc7ef89708210d3b7d60221eb24"
+    }
+  },
+  {
+    "title": "wood_tear",
+    "creators": "loganzsound / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/loganzsound/sounds/774268/",
+      "https://cdn.freesound.org/previews/774/774268_16682330-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/wood-split-a.wav": "291ea08f59b8b0f5474119b16fb22e90fa1d18c4901d742a81c958d4dc7298c9",
+      "audio/cc0-foley/wood-split-b.wav": "7655c163b3f239b757b462207a87e19bb8166bebb59fbe4dff5179893e846e8e"
+    }
+  },
+  {
+    "title": "Glass break hammer",
+    "creators": "loganzsound / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/loganzsound/sounds/784151/",
+      "https://cdn.freesound.org/previews/784/784151_16682330-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/pane-break.wav": "775052c8057c1c5741dec48c914ba4f678d593c62c415ca5778d2c1a86d6f6cc"
+    }
+  },
+  {
+    "title": "Meat Slap 2",
+    "creators": "magnuswaker / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/magnuswaker/sounds/540076/",
+      "https://cdn.freesound.org/previews/540/540076_11537497-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/flesh-slap-a.wav": "11e77d57af8fc720d2015ca9d9c025df9f6e2818e33895c5290648109b71dc77"
+    }
+  },
+  {
+    "title": "wet slop plop.wav",
+    "creators": "Eneasz / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/Eneasz/sounds/194456/",
+      "https://cdn.freesound.org/previews/194/194456_2103700-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/flesh-slap-b.wav": "71e55cb66fa4fd43d00675cac1b552cf9fb2a6af9ae846aa9bfa441f186185b4",
+      "audio/cc0-foley/flesh-wet-a.wav": "7a319d1e1d65c08984f69fbf0b4e8f3a3870545f527443b99f91cccb0664f82b",
+      "audio/cc0-foley/flesh-wet-b.wav": "7454118281248d27cf6973307f0fa8f253ee2f8e096324cff9b423b123df2802"
+    }
+  },
+  {
+    "title": "Clothes - fabric - tear - rip - bedsheet - close.wav",
+    "creators": "ValentinPetiteau / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/ValentinPetiteau/sounds/627626/",
+      "https://cdn.freesound.org/previews/627/627626_10443988-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/flesh-tear.wav": "d217fb874be64084bd73a2ea64369969d1ddd5cbbaa90fc32fa67c268ddcc022"
+    }
+  },
+  {
+    "title": "celery crunching",
+    "creators": "breadparticles / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/breadparticles/sounds/584395/",
+      "https://cdn.freesound.org/previews/584/584395_9246516-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/bone-a.wav": "63d3e11cadc4c3c1c44bfb114fe1c4d56584574a8d89569bffc7990d73da4586",
+      "audio/cc0-foley/bone-b.wav": "22be8b76753202dbc527267d25abb05723cf74f85a9e21521f2e15599a272e83"
+    }
+  },
+  {
+    "title": "Body - Fall, heavy dangerous",
+    "creators": "Vrymaa / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/Vrymaa/sounds/734629/",
+      "https://cdn.freesound.org/previews/734/734629_13973196-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/body-drop-a.wav": "e2060d014bbdfa3c572dedceecddb15f1dcc7e4002b0d419447eaa837e74afea",
+      "audio/cc0-foley/body-drop-b.wav": "a29b605efb8b0d1cb3cb4fcd07e50c8c76f0a80687c3c618ea9d4fa99ea45aac"
+    }
+  },
+  {
+    "title": "switch breaker flip on off click close various.wav",
+    "creators": "kyles / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/kyles/sounds/629932/",
+      "https://cdn.freesound.org/previews/629/629932_612689-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/breaker-throw-a.wav": "245c1e7c6e0ca0ce5f53829da8110442e708fecd3b67e89add5851677fb5cab4",
+      "audio/cc0-foley/breaker-throw-b.wav": "bd53f636b48f9738bc293fc5aace0f6b8ebfc678aec663cbd79c743c4e5ef957"
+    }
+  },
+  {
+    "title": "Object_Bullet_Shell_Concrete.wav",
+    "creators": "Nox_Sound / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/Nox_Sound/sounds/490309/",
+      "https://cdn.freesound.org/previews/490/490309_9250976-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/brass-floor-a.wav": "44947f9025c40b6c7c1ec79ae89854574ae2b8c2234d5f7e5f219bbdc7838d1d",
+      "audio/cc0-foley/brass-floor-b.wav": "6ebccf41581a763d2e11285b1881767acb6ba7bd8008cd401d76d2e6b54f9e51",
+      "audio/cc0-foley/brass-floor-c.wav": "e4addbc5392a44b62e9d870be91e7827c92cbbe1a6ac966ef06a482115e2ae94",
+      "audio/cc0-foley/brass-floor-roll.wav": "33b1fc4004c0b25ba23bff56c161169ec6ac23ec5e440c5ee1ca912339cf1b38"
+    }
+  },
+  {
+    "title": "gun bolt.wav",
+    "creators": "fennelliott / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/fennelliott/sounds/347360/",
+      "https://cdn.freesound.org/previews/347/347360_6207707-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/rifle-action-a.wav": "2416e90cc51c436ab9f0f643d92933fa13a2f7f07358446e391a99967a383ade",
+      "audio/cc0-foley/rifle-action-b.wav": "034897aeb9d37960786b00951189be12f9de084d1c0516f0da4c19fce5b54b42"
+    }
+  },
+  {
+    "title": "Glock17_Slide",
+    "creators": "Stoniac / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/Stoniac/sounds/842731/",
+      "https://cdn.freesound.org/previews/842/842731_15508415-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/pistol-action-a.wav": "e57cf7002ff3dc1b2d689391dc7390395f9ff1513e9e7e88a81dda4a149baab2",
+      "audio/cc0-foley/pistol-action-b.wav": "949c29d8a8161bd81356af437478d01a691f9d891be7b611a2537d519f2b13d5"
+    }
+  },
+  {
+    "title": "Heavy Rain Indoors - Window closed",
+    "creators": "cinnxi / Freesound",
+    "license": "CC0 1.0",
+    "notes": "Recorded sound trimmed and mastered for in-game playback from the HQ preview.",
+    "source": [
+      "https://freesound.org/people/cinnxi/sounds/854720/",
+      "https://cdn.freesound.org/previews/854/854720_14328669-hq.ogg",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "audio/cc0-foley/window-rain.wav": "187b8baf25b30e90b67a50a4ad3857323727670fcf8b0aa450ec0eb99c780685"
+    }
   }
 ]

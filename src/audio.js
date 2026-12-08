@@ -281,6 +281,21 @@ export class FieldAudio {
       g.linearRampToValueAtTime(0, startAt + length);
       end = src.connect(envelope);
     }
+    const toneNodes = [];
+    if (indoor?.highpass || indoor?.lowShelf) {
+      for (const [type, frequency, boost] of [
+        ["highpass", indoor.highpass, 0], ["lowshelf", indoor.lowShelf ? 135 : 0, indoor.lowShelf],
+      ]) {
+        if (!frequency) continue;
+        const tone = this.ctx.createBiquadFilter();
+        tone.type = type;
+        tone.frequency.value = frequency;
+        tone.gain.value = boost;
+        tone.Q.value = .707;
+        toneNodes.push(tone);
+        end = end.connect(tone);
+      }
+    }
     if (indoor?.position && this.ctx.createPanner) {
       path = spatialPath(this.ctx, end, { ...indoor, cutoff }, this.indoorSend);
       path.connect(gain);
@@ -327,6 +342,7 @@ export class FieldAudio {
     if (slice !== undefined) src.start(startAt, offset, slice);
     else src.start(startAt, offset);
     const disconnect = () => {
+      for (const node of toneNodes) node.disconnect();
       path?.disconnect();
       for (const node of [src, envelope, filter, spatial, gain, reflectionSend]) node?.disconnect();
     };
@@ -462,6 +478,9 @@ export class FieldAudio {
       unsubscribe();
     };
   }
+  contactTakes(event, mix) {
+    return indoorContactTakes(event, mix, name => this.samples.has(name));
+  }
   playInteraction(event) {
     const { type, local, position, floorY } = event;
     if (type === "ballast-hum") {
@@ -478,16 +497,16 @@ export class FieldAudio {
       : this.indoorPlacement(position, position.y, floorY);
     if (mix.range > 24) return;
     const result = { ...mix, volume: 0, duration: 0 };
-    for (const take of indoorContactTakes(event, mix, name => this.samples.has(name))) {
+    for (const take of this.contactTakes(event, mix)) {
       // Ceiling hardware radiates on the receiving side of the slab.
       const path = take.radiated ? { ...mix, modes: [], reverb: .26 } : mix;
       const cutoff = take.radiated ? take.cutoff : Math.min(mix.cutoff, take.cutoff);
       const delay = take.delay + Math.min(.065, (mix.range ?? 0) / 343);
-      const dryLevel = nearFoot ? .37 : 1;
+      const dryLevel = nearFoot ? (take.layered ? .76 : .37) : 1;
       const close = bodycam || (local && take.close);
       this.sample(take.name, dryLevel * mix.volume * take.level, take.pitch, delay, mix.pan,
         cutoff, "effects", null, undefined, undefined, { ...path, offset: take.offset,
-          duration: take.duration, close, nearFoot: nearFoot && !close });
+          duration: take.duration, highpass: take.highpass, lowShelf: take.lowShelf, close, nearFoot: nearFoot && !close });
       const clip = this.samples.get(take.name);
       if (clip) {
         result.volume = Math.max(result.volume, dryLevel * mix.volume * take.level);
@@ -1013,7 +1032,8 @@ export class FieldAudio {
     return this.sample(name, mix.volume, pitch, delay, mix.pan, mix.cutoff, channel,
       follow, undefined, onEnded, this.indoor ? mix : undefined);
   }
-  infected(point, action, pitch = 0.9 + Math.random() * 0.2, delay = 0, name = voice[action]) {
+  infected(point, action, pitch = 0.9 + Math.random() * 0.2, delay = 0, name = voice[action],
+    { weight = action === "breath" ? .48 : .75, ceiling } = {}) {
     const now = this.ctx?.currentTime ?? 0;
     const active = this.infectedVoices.get(point);
     if (active && active.until > now) {
@@ -1024,7 +1044,7 @@ export class FieldAudio {
     const release = () => {
       if (this.infectedVoices.get(point) === take) this.infectedVoices.delete(point);
     };
-    const stop = this.voiceTake("infected", point, name, action === "breath" ? 0.48 : 0.75, pitch, { delay, onEnded: release });
+    const stop = this.voiceTake("infected", point, name, weight, pitch, { delay, ceiling, onEnded: release });
     if (!stop) return;
     active?.stop();
     take = { action, until: now + delay + this.samples.get(name).duration / pitch, stop };
