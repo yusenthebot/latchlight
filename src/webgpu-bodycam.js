@@ -9,6 +9,12 @@ export function bodycamBackend(renderer) {
   return renderer.backend.isWebGPUBackend ? "webgpu" : "webgl2";
 }
 
+export function bodycamContactMode(backend) {
+  // The half-resolution GTAO path uses depth gather. Keep the WebGL fallback
+  // on native shadow maps where that sampling path is not available.
+  return backend === "webgpu" ? "gtao" : "shadow-maps";
+}
+
 export function frameSummary(values) {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);

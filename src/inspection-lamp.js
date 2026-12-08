@@ -1,6 +1,7 @@
 // The inspector's shoulder light follows the wearer's look, independently of the weapon.
 import * as T from "three/webgpu";
 
+import { flashlightCookie } from "./flashlight-cookie.js";
 import { lampAngle, lampRange, setBeamDirection, setShoulderOrigin } from "./shoulder-beam.js";
 
 // Ease the inverse-square falloff only within reach of the inspection lamp.
@@ -8,14 +9,9 @@ import { lampAngle, lampRange, setBeamDirection, setShoulderOrigin } from "./sho
 class InspectionBeamNode extends T.SpotLightNode {
   getSpotAttenuation(builder, angleCosine) {
     let cone = super.getSpotAttenuation(builder, angleCosine);
-    if(this.light.userData.quartersBeam) {
-      // A shallow reflector and a slightly off-centre LED leave a tighter
-      // oval hot spot on the surface. The field and spill share its one shadow.
-      const uv=this.getLightCoord(builder).xy.sub(T.TSL.vec2(.515,.485)).mul(T.TSL.vec2(2.02,2.28));
-      const spread=angleCosine.oneMinus();
-      const core=uv.dot(uv).mul(-6.1).exp().mul(.80);
-      const spill=spread.mul(-11).exp().mul(.20);
-      cone=core.add(spill).mul(T.TSL.smoothstep(Math.cos(.65),Math.cos(.49),angleCosine));
+    if (this.light.userData.quartersBeam) {
+      const uv = this.getLightCoord(builder).xy.mul(2).sub(1);
+      cone = flashlightCookie(angleCosine, uv, this.light.angle, T.TSL);
     }
     const ray = this.getLightVector(builder);
     const squaredRange = ray.dot(ray).max(.01);

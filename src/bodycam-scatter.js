@@ -2,7 +2,7 @@ import { TSL, Vector3 } from "three/webgpu";
 import { shoulderOptics } from "./shoulder-beam.js";
 
 export function createBodycamScatter(camera, lamp, steps) {
-  const { Fn, If, Loop, float, getViewPosition, uniform, vec3 } = TSL;
+  const { dot, Fn, If, Loop, float, fract, getViewPosition, screenCoordinate, uniform, vec2, vec3 } = TSL;
   const origin = uniform(new Vector3()), forward = uniform(new Vector3());
   const projection = uniform(camera.projectionMatrixInverse);
   const reach = uniform(0);
@@ -13,18 +13,23 @@ export function createBodycamScatter(camera, lamp, steps) {
     // central wall probe truncates the illuminated volume along its own axis.
     If(reach.greaterThan(.60), () => {
       const view = getViewPosition(uv, depth, projection).toVar();
-      const segment = view.length().min(7).div(steps).toVar();
+      const path = view.length().min(7).toVar();
+      const segment = path.div(steps).toVar();
       const ray = view.normalize().mul(segment).toVar();
+      const pixel = screenCoordinate.xy.floor();
+      const phase = fract(dot(pixel, vec2(.75487766, .56984029))).mul(.70).add(.15);
       Loop(steps, ({ i }) => {
-        const sample = ray.mul(float(i).add(.5)).sub(origin).toVar();
+        const sample = ray.mul(float(i).add(phase)).sub(origin).toVar();
         const axis = sample.dot(forward).toVar();
-        const squared = sample.dot(sample);
-        const radial = squared.sub(axis.mul(axis)).max(0).div(axis.mul(axis).max(.04));
-        const beam = radial.smoothstep(0, edge).oneMinus();
-        const gate = axis.smoothstep(.30, .63).mul(axis.smoothstep(reach.sub(.27), reach).oneMinus());
-        fog.addAssign(beam.mul(gate).div(squared.mul(.68).add(1)));
+        const squared = sample.dot(sample).toVar();
+        const angularSquared = squared.sub(axis.mul(axis)).max(0).div(axis.mul(axis).max(.04));
+        const spill = angularSquared.smoothstep(edge * .31, edge).oneMinus();
+        const core = angularSquared.mul(-26).exp().mul(.64).add(.36);
+        const gate = axis.smoothstep(.25, .56)
+          .mul(axis.smoothstep(reach.sub(.24), reach).oneMinus());
+        fog.addAssign(core.mul(spill).mul(gate).div(squared.mul(.56).add(1)));
       });
-      fog.mulAssign(segment.mul(.017));
+      fog.mulAssign(segment.mul(.030));
     });
     return vec3(.80, .90, 1).mul(fog);
   });

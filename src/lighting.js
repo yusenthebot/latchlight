@@ -3,19 +3,20 @@ import { yardLights } from "./yard-lights.js";
 import * as T from "three/webgpu";
 import { BAYS, BRIDGE, CABLE_SHOP, LIFT, PUMP_ROOM, clearRoofZ, bayLampColors } from "./annex.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { flashlightCookie } from "./flashlight-cookie.js";
 import { createBeamMotes, createParticles } from "./particles.js";
 import { shoulderReturn } from "./quarters-bounce.js";
 import { lampRange, setBeamDirection, setShoulderOrigin, shoulderOptics, shoulderReturnEnergy } from "./shoulder-beam.js";
 
 class BodycamBeamNode extends T.SpotLightNode {
   getSpotAttenuation(builder, cosine) {
-    const { core, halo, cutoff, near } = shoulderOptics;
-    const kernel = angle => cosine.sub(1).div(1 - Math.cos(angle)).exp();
-    const edge = cosine.smoothstep(Math.cos(cutoff), Math.cos(halo));
+    const { cutoff, near } = shoulderOptics;
+    const uv = this.getLightCoord(builder).xy.mul(2).sub(1);
     const offset = this.getLightVector(builder);
-    const distance = offset.dot(offset);
-    return kernel(core).mul(.77).add(kernel(halo).mul(.23)).mul(edge)
-      .mul(distance.div(distance.add(near)));
+    const distance = offset.dot(offset).toVar();
+    const closeProtection = distance.smoothstep(.20, 2.6).oneMinus().mul(1.5);
+    return flashlightCookie(cosine, uv, cutoff, T.TSL)
+      .mul(distance.div(distance.add(near).add(closeProtection)));
   }
 }
 class BodycamBeamLight extends T.SpotLight {}

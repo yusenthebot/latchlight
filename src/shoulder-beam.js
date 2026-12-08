@@ -1,18 +1,17 @@
-// Shared by the visible light and the host's check for illumination.
+import { reflectorLevel } from "./flashlight-cookie.js";
+
 export const lampRange = 14;
 export const lampAngle = 0.36;
 export const shoulderOptics = Object.freeze({
   core: .135, halo: .27, cutoff: .39, candela: 112, near: .86, color: 0xe7f0ff,
 });
 
-// Smooth, compact spill outside a Gaussian central reflector. Both lobes use
-// one shadow map, so a railing can't occlude one lobe and leak the other.
+// Dust uses the radial envelope of the projected surface beam.
 export function shoulderBeamLevel(cosine) {
-  const {core, halo, cutoff} = shoulderOptics;
-  const coreWeight = Math.exp((cosine - 1) / (1 - Math.cos(core)));
-  const haloWeight = Math.exp((cosine - 1) / (1 - Math.cos(halo)));
-  const edge = Math.max(0, Math.min(1, (cosine - Math.cos(cutoff)) / (Math.cos(halo) - Math.cos(cutoff))));
-  return (.77 * coreWeight + .23 * haloWeight) * edge * edge * (3 - 2 * edge);
+  if (cosine >= 1) return 1;
+  if (cosine <= Math.cos(shoulderOptics.cutoff)) return 0;
+  const radius = Math.sqrt(1 - cosine * cosine) / (cosine * Math.tan(shoulderOptics.cutoff));
+  return reflectorLevel(radius);
 }
 
 export function shoulderReturnEnergy(distance, albedo, incidence) {

@@ -1,8 +1,11 @@
 import * as T from "three/webgpu";
-import { adaptBodycamGain, createExposureMeter } from "./bodycam-exposure.js";
+import { ao } from "three/addons/tsl/display/GTAONode.js";
+import { bloom } from "three/addons/tsl/display/BloomNode.js";
+import { addBodycamNoise, bodycamGrade, cameraLuma, extractHalation, gradeBodycam, lensGlass } from "./bodycam-grade.js";
+import { adaptBodycamGain, createExposureMeter, sensorIsoForGain } from "./bodycam-exposure.js";
 import { createBodycamScatter } from "./bodycam-scatter.js";
 import { motionScale, updateBodycamOsd } from "./camera-preferences.js";
-import { bodycamBackend, createFrameMetrics } from "./webgpu-bodycam.js";
+import { bodycamBackend, bodycamContactMode, createFrameMetrics } from "./webgpu-bodycam.js";
 
 const distortion = { centerScale: .859, barrel: .126, chromatic: .005 };
 
@@ -21,17 +24,28 @@ export function bodycamWarp({ x, y }, aspect, channel = 0) {
 
 export function createLens(renderer, scene, camera, rig, quarters = false) {
   if (!quarters) return createRoomLens(renderer, scene, camera, rig);
-  const { dot, exp, floor, fract, mix, pass, renderOutput, screenCoordinate, screenUV, smoothstep,
+  const { dot, exp, floor, pass, renderOutput, screenCoordinate, screenUV, smoothstep,
     uniform, vec2, vec3, vec4 } = T.TSL;
   const passNode = pass(scene, camera, { samples: 0 });
   const color = passNode.getTextureNode("output");
   const front = pass(rig.scene, rig.camera).getTextureNode("output");
+  const depth = passNode.getTextureNode("depth");
+  const backend = bodycamBackend(renderer);
+  const contactMode = bodycamContactMode(backend);
+  const contact = contactMode === "gtao" ? ao(depth, null, camera) : null;
+  if (contact) {
+    contact.resolutionScale = .5;
+    contact.samples.value = 9;
+    contact.radius.value = .36;
+    contact.thickness.value = .18;
+    contact.scale.value = 1.25;
+  }
   const query = new URLSearchParams(location.search);
   const lamp = scene.getObjectByName("Bodycam shoulder LED");
-  const scatterSteps = lamp ? (bodycamBackend(renderer) === "webgpu" && query.get("gpuScatter") === "1" ? 12 : 6) : 0;
+  const scatterSteps = lamp ? (backend === "webgpu" && query.get("gpuScatter") === "1" ? 12 : 6) : 0;
   const scatter = lamp ? createBodycamScatter(camera, lamp, scatterSteps) : null;
   const seed = uniform(0), exposure = uniform(1), shotExposure = uniform(1);
-  const gain = uniform(1), rowShift = uniform(new T.Vector2());
+  const gain = uniform(1), iso = uniform(sensorIsoForGain(1)), rowShift = uniform(new T.Vector2());
   const aspect = uniform(1.6);
   const center = screenUV.sub(.5);
   const radialPoint = center.mul(vec2(2, aspect.reciprocal().mul(2)));
@@ -49,31 +63,37 @@ export function createLens(renderer, scene, camera, rig, quarters = false) {
     const hands = front.sample(at);
     return world.mul(hands.a.oneMinus()).add(hands.rgb);
   };
-  const luma = vec3(.2126, .7152, .0722);
   const sensorGain = gain.mul(shotExposure);
-  const hot = offset => {
-    const at = uv.add(offset);
-    return composite(color.sample(at).rgb, at).mul(sensorGain).sub(1.15).clamp(0, 4);
-  };
-  const spread = vec2(.0038, .0058);
-  const flare = hot(spread).add(hot(spread.negate())).mul(vec3(.048, .039, .030));
-  const air = scatter ? scatter.render(uv, passNode.getTextureNode("depth").sample(uv).r) : vec3(0);
-  const linear = composite(background.add(air), uv).mul(sensorGain).add(flare);
-  const peak = linear.r.max(linear.g).max(linear.b);
-  const clipped = mix(mix(vec3(dot(linear, luma)), linear, .88), vec3(4.6), smoothstep(2.2, 5.8, peak)).min(4.6);
+  // Bloom extracts from the unwarped HDR render targets. Its five blur
+  // textures live in a separate pass, with one result sampled by the lens.
+  const halation = bloom(vec4(composite(color.sample(screenUV).rgb, screenUV), 1),
+    bodycamGrade.bloomStrength, bodycamGrade.bloomRadius, bodycamGrade.bloomThreshold);
+  halation.setResolutionScale(1 / 3);
+  halation.smoothWidth.value = bodycamGrade.bloomKnee;
+  halation.highPassFn = extractHalation;
+  halation.bloomTintColors[3].set(.84, .77, .71);
+  halation.bloomTintColors[4].set(.59, .55, .52);
+  const glare = lensGlass(halation.getTextureNode().sample(uv).rgb, center, radius);
+  const air = scatter ? scatter.render(uv, depth.sample(uv).r) : vec3(0);
+  let world = background;
+  if (contact) {
+    const occlusion = contact.getTextureNode().sample(uv).r.oneMinus().saturate();
+    const reflected = dot(background, cameraLuma);
+    const contactStrength = smoothstep(.22, 1.15, reflected).mul(-.35).add(.61);
+    world = background.mul(occlusion.mul(contactStrength).oneMinus());
+  }
+  const linear = composite(world.add(air), uv).mul(sensorGain).add(glare.mul(shotExposure));
   const vignette = exp(radius.mul(-.45)).mul(smoothstep(.42, 1, radius).mul(-.26).add(1));
-  const display = renderOutput(vec4(clipped.mul(vignette), 1), renderer.toneMapping, renderer.outputColorSpace);
-  const pixel = floor(screenCoordinate.xy);
-  const noise = fract(fract(dot(pixel, vec2(.06711056, .00583715)).add(seed.mul(.123))).mul(52.9829189)).sub(.5);
-  const rowNoise = fract(pixel.y.mul(.75487767).add(seed.mul(.56984))).sub(.5);
-  const signal = dot(display.rgb, luma);
-  const shadows = smoothstep(.012, .10, signal).mul(smoothstep(.14, .58, signal).oneMinus());
-  const grain = noise.add(rowNoise.mul(.15)).mul(shadows).mul(gain.mul(.019).add(.008));
-  const pipeline = new T.RenderPipeline(renderer, vec4(display.rgb.add(grain).saturate(), 1));
+  const corrected = gradeBodycam(linear).mul(vignette);
+  const display = renderOutput(vec4(corrected, 1), renderer.toneMapping, renderer.outputColorSpace);
+  const sensor = addBodycamNoise(display.rgb, floor(screenCoordinate.xy), seed, iso);
+  const pipeline = new T.RenderPipeline(renderer, vec4(sensor, 1));
   pipeline.outputColorTransform = false;
   const meter = createExposureMeter(renderer, passNode.renderTarget.texture);
-  const metrics = createFrameMetrics(renderer, query.get("renderStats") === "1",
-    () => ({ gain: gain.value, scatterSteps, worldScale: passNode.getResolutionScale(), ...meter.stats() }));
+  const metrics = createFrameMetrics(renderer, query.get("renderStats") === "1", () => ({
+    gain: gain.value, iso: Math.round(iso.value), contactMode, scatterSteps,
+    worldScale: passNode.getResolutionScale(), ...meter.stats(),
+  }));
   const render = pipeline.render.bind(pipeline), dispose = pipeline.dispose.bind(pipeline);
   let last, yaw = camera.rotation.y, pitch = camera.rotation.x;
   pipeline.render = () => {
@@ -89,6 +109,7 @@ export function createLens(renderer, scene, camera, rig, quarters = false) {
     last = now;
     aspect.value = Math.max(1, camera.aspect);
     gain.value = active ? adaptBodycamGain(gain.value, meter.desired(now, exposure.value), dt) : exposure.value;
+    iso.value = sensorIsoForGain(gain.value);
     scatter?.update();
     render();
     if (active && shotExposure.value > .97) meter.sample(now);
@@ -98,6 +119,8 @@ export function createLens(renderer, scene, camera, rig, quarters = false) {
   pipeline.dispose = () => {
     metrics.dispose();
     meter.dispose();
+    contact?.dispose();
+    halation.dispose();
     passNode.dispose();
     front.passNode.dispose();
     dispose();
