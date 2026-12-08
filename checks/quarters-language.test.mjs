@@ -71,8 +71,7 @@ test("live switches retain route parameters and update the existing screen, noti
 test("both languages cover the playable rules, statistics and every fixture state", () => {
   const menus=["ready","pause","fail","win"].map(mode=>recorderScreen(mode,"01:34"));
   const captions=[...menus.flatMap(screen=>[screen.title,screen.action]),quartersObjective(false),quartersObjective(true),
-    quartersPrompt("door",100,0),quartersPrompt("kit",65,0),quartersPrompt("kit",100,0),
-    quartersPrompt("radio",72,0),quartersPrompt("radio",72,.91),
+    quartersPrompt("door",100),quartersPrompt("kit",65),quartersPrompt("kit",100),quartersPrompt("radio",72),
     quartersFireMode(false),quartersFireMode(true)];
   for (const [zh,en] of captions) {
     assert.match(zh,/\p{Script=Han}/u);
@@ -83,8 +82,8 @@ test("both languages cover the playable rules, statistics and every fixture stat
   assert.match(menus[2].title[1],/SIGNAL LOST/);
   assert.match(menus[3].title[1],/REC STOPPED \/\/ FOOTAGE ARCHIVED/);
   assert.match(menus[3].description[1],/01:34/);
-  assert.deepEqual(quartersPrompt("none",100,0),["",""]);
-  assert.deepEqual(quartersPrompt("radio",72,.91),["正在发报 50%","Transmitting 50%"]);
+  assert.deepEqual(quartersPrompt("none",100),["",""]);
+  assert.deepEqual(quartersPrompt("radio",72),["[E] 长按调谐值班电台","[E] TUNE DUTY RADIO · HOLD"]);
 });
 
 test("the map names the actual room and marks the latch, east stairs or radio in the selected language", () => {

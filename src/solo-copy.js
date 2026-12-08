@@ -41,12 +41,9 @@ export const quartersObjective = doorOpen => doorOpen ? radio : shut;
 
 const none = ["", ""], door = ["E　拉开门闩", "E  Unbolt door"];
 const kit = ["E　使用急救包", "E  Use first-aid kit"], full = ["急救包 · 无需包扎", "First-aid kit · No treatment needed"];
-const transmit = ["按住 E　呼叫接应", "Hold E to call for extraction"];
-export function quartersPrompt(target, armor, tuning) {
+const transmit = ["[E] 长按调谐值班电台", "[E] TUNE DUTY RADIO · HOLD"];
+export function quartersPrompt(target, armor) {
   if (target === "door") return door;
   if (target === "kit") return armor < 100 ? kit : full;
-  if (target !== "radio") return none;
-  if (!tuning) return transmit;
-  const percent = Math.min(100, Math.floor(tuning / 1.8 * 100));
-  return [`正在发报 ${percent}%`, `Transmitting ${percent}%`];
+  return target === "radio" ? transmit : none;
 }

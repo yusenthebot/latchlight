@@ -196,6 +196,7 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
     get playerDamage() { return playerDamage; },
     debugState: () => units.map(actor => ({
       id: actor.id, role: actor.spec.role, fallback: actor.fallback, hp: actor.hp,
+      calledToGallery: actor.calledToGallery, reachedGallery: actor.reachedGallery,
       state: actor.behavior, clip: actor.clip, phase: actor.phase, speed: actor.speed,
       position: actor.root.position.toArray(), landed: actor.landed, trauma: { ...actor.trauma },
       ragdoll: actor.ragdoll && {
@@ -205,6 +206,8 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
     })),
     hear: director.hear, hearInteraction: director.hearInteraction,
     openDoor: director.openDoor, crackDoor: director.crackDoor, closeDoor: director.closeDoor,
+    prepareScare: director.prepareScare, scare: director.scare,
+    stairEncounter: director.stairEncounter, pursue: director.pursue,
     muzzleSmoke: discharge.fire, prepareImpactFrames,
   };
 }

@@ -9,14 +9,14 @@ export function setTimestamp(element) {
   element.textContent = label;
 }
 
-export function recorderScreen(mode, elapsed) {
+export function recorderScreen(mode, elapsed, shots = 0, neutralized = 0) {
   if (mode === "win" || mode === "fail") {
     return {
       subtitle: ["证据录像 // 01 号", "EVIDENCE TAPE // BWC A104"],
       title: mode === "win" ? ["● 记录停止 // 录像已归档 - 01 号", "● REC STOPPED // FOOTAGE ARCHIVED — UNIT 01"]
         : ["● 信号中断 - 01 号", "● SIGNAL LOST — UNIT 01"],
-      description: ["记录时长 " + elapsed, "DURATION " + elapsed],
-      action: ["[再玩一次]", "[PLAY AGAIN]"],
+      description: [`记录时长 ${elapsed} · 开火 ${shots} · 击倒 ${neutralized}`, `DURATION ${elapsed} · SHOTS ${shots} · THREATS DOWN ${neutralized}`],
+      action: ["[重放]", "[REPLAY]"],
     };
   }
   if (mode === "pause") {

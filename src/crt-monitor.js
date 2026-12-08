@@ -24,6 +24,7 @@ export function createCrtMonitor(renderer, scene, screen) {
 
   const { dot, mix, texture, uniform, uv, vec3 } = T.TSL;
   const signal = uniform(0);
+  const interference = uniform(0), field = uniform(0);
   const screenUv = uv();
   const feedUv = labels.flipY ? screenUv.flipY() : screenUv;
   const pixels = texture(target.texture, feedUv).rgb;
@@ -36,10 +37,14 @@ export function createCrtMonitor(renderer, scene, screen) {
   const tint = vec3(.86, 1, .94);
   const standby = mix(.020, .004, radius.smoothstep(.08, .72));
   const material = new T.MeshBasicNodeMaterial({ map: labels, toneMapped: false });
-  material.colorNode = mix(tint.mul(standby), mix(tint.mul(phosphor), stamp.rgb, stamp.a), signal);
+  const noise = dot(feedUv, T.TSL.vec2(383.37, 921.71)).add(field).sin().mul(43758.55).fract();
+  const tracking = feedUv.y.add(field.mul(.17)).fract().sub(.5).abs().smoothstep(.005, .055).oneMinus();
+  const snow = noise.mul(.44).add(tracking.mul(.47));
+  const picture = mix(phosphor.mul(interference.mul(.28).add(1)), snow, interference.mul(tracking.mul(.49).add(.085)));
+  material.colorNode = mix(tint.mul(standby), mix(tint.mul(picture), stamp.rgb, stamp.a), signal);
   screen.material = material;
 
-  let powered = false, nextFrame = 0, frame = 0, stampTime = "";
+  let powered = false, nextFrame = 0, frame = 0, stampTime = "", burst = 0;
 
   function paintLabels() {
     const utc = new Date().toISOString().slice(11, 19) + "Z";
@@ -70,6 +75,14 @@ export function createCrtMonitor(renderer, scene, screen) {
 
   return {
     get frame() { return frame; },
+    get interference() { return burst > 0; },
+    disturb() { burst = .29; },
+    advance(dt) {
+      if (!burst) return;
+      burst = Math.max(0, burst - dt);
+      field.value = Math.floor(burst * 68);
+      interference.value = Math.min(1, burst * 8);
+    },
     prepare(omit) {
       paintLabels();
       renderFeed(omit);
@@ -80,6 +93,7 @@ export function createCrtMonitor(renderer, scene, screen) {
       nextFrame = 0;
       if (!on) {
         frame = 0;
+        burst = interference.value = 0;
         signal.value = 0;
       }
     },

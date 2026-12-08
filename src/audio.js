@@ -134,6 +134,20 @@ function locatorChirp(ctx) {
   }
   return buffer;
 }
+
+function receiverBurst(ctx) {
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .37), ctx.sampleRate);
+  const pcm = buffer.getChannelData(0);
+  let filtered = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    const t = i / ctx.sampleRate;
+    const noise = Math.random() * 2 - 1;
+    filtered += .19 * (noise - filtered);
+    const edge = Math.min(1, t * 510) * Math.pow(1 - i / pcm.length, 1.6);
+    pcm[i] = (noise - filtered) * edge * (.48 + .43 * Math.sin(t * 189) ** 2);
+  }
+  return buffer;
+}
 // The bypass opens with a short blast and settles into wet, turbulent pipe noise.
 function pumpVent(ctx) {
   const clip = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 1.9), ctx.sampleRate);
@@ -557,6 +571,7 @@ export class FieldAudio {
       this.samples.set("dispatch-bell", dispatchBell(ctx));
       this.samples.set("crew-locator", locatorChirp(ctx));
       this.samples.set("sleeve-brush", sleeveBrush(ctx));
+      this.samples.set("receiver-static", receiverBurst(ctx));
       this.out = ctx.createGain();
       this.out.gain.value = 0;
       this.out.connect(ctx.destination);
@@ -908,6 +923,19 @@ export class FieldAudio {
   distressAlert() {
     this.tone(890, 635, 0.13, 0.064);
     this.tone(635, 465, 0.18, 0.055, "sine", 0.16);
+  }
+  receiverCue(cue, point) {
+    const mix = this.indoorPlacement(point, point.y, point.floorY);
+    const staticCue = cue !== "lock" && cue !== "resume";
+    if (staticCue) {
+      const gain = cue === "crt" ? .40 : cue === "blocked" ? .32 : cue === "carrier" ? .045 : .16;
+      this.sample("receiver-static", gain * mix.volume, cue === "crt" ? 1.18 : 1, cue === "end" ? .065 : 0,
+        mix.pan, Math.min(mix.cutoff, 4050), "effects", null, undefined, undefined, { ...mix, highpass: 590 });
+    }
+    if (cue === "crt" || cue === "blocked" || cue === "interference") return;
+    const level = cue === "carrier" ? .032 : .059;
+    this.sample("crew-locator", level * mix.volume, cue === "end" ? .59 : .76, 0, mix.pan,
+      Math.min(mix.cutoff, 2450), "effects", null, undefined, undefined, mix);
   }
   swipeContact(point, ownSide) {
     const local = ownSide !== undefined;

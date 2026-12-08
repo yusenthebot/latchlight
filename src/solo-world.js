@@ -1164,6 +1164,38 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
     }
     rod([radio.x - 0.21, ry + 0.3, radio.z - 0.05], [radio.x - 0.29, ry + 0.84, radio.z - 0.12], 0.007, brass);
   }
+  const radioProp = archRoot?.getObjectByName("Hero_DutyRadio");
+  // Blender authoring coordinate (.200, .180, .100) is the TUNE cap center.
+  const radioTunePoint = radioProp?.localToWorld(new T.Vector3(.200, .100, -.180)) ??
+    new T.Vector3(-4.542395, house.RADIO.y + .93, 4.493731);
+  let radioPilot;
+  radioProp?.traverse(object => {
+    if (object.material?.name === "Mat_Radio_RedLED") radioPilot = object.material;
+  });
+  if (radioPilot) {
+    // The original jewel's maps tint both the surface and emission red.
+    radioPilot.map = radioPilot.emissiveMap = null;
+  } else {
+    radioPilot = standard(0x6f421a, { emissive: 0xd98122, emissiveIntensity: .7 });
+    const radio = house.RADIO;
+    box(radio.x + .063, radio.y + 1.065, radio.z - .46, .01, .015, .015, radioPilot, { collide: false });
+  }
+  const amberPilot = new T.Color(0xf39c39), greenPilot = new T.Color(0x65d491);
+  const radioSpeaker = { x: house.RADIO.x, y: house.RADIO.y + 1.02, z: house.RADIO.z - .26, floorY: house.RADIO.y };
+  const monitorCenter = new T.Box3().setFromObject(crtScreen).getCenter(new T.Vector3());
+  const monitorSpeaker = { x: monitorCenter.x, y: monitorCenter.y, z: monitorCenter.z, floorY: 0 };
+  const cartShove = new T.Vector3(-.99, 0, -.14);
+  const cartContact = new T.Vector3();
+  const cartContactOffset = new T.Vector3(.20, .63, .08);
+
+  function setRadioPilot(phase, age = 0) {
+    const transmitting = phase === "transmitting" || phase === "blocked";
+    const pulse = .5 + .5 * Math.sin(age * (phase === "blocked" ? 17 : 6));
+    radioPilot.color.copy(transmitting ? greenPilot : amberPilot);
+    radioPilot.emissive.copy(transmitting ? greenPilot : amberPilot);
+    radioPilot.emissiveIntensity = transmitting ? .56 + pulse * 2.85 : phase === "tuning" ? 1.66 : .55;
+  }
+  setRadioPilot("idle");
 
   // Removable First-Aid Kit on Side Room west counter
   const medkit = { x: -4.78, y: 0, z: -0.45 },
@@ -1460,6 +1492,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   const omitFromMonitor = [crtScreen, ...wetPuddles];
 
   function updatePower(dt, time, audio, eye) {
+    crt.advance(dt);
     const previousAge = age;
     age += dt;
     throwAt = Math.min(1, throwAt + dt / .14);
@@ -1541,6 +1574,22 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
     },
     updateMonitor(time, camera) { crt.update(time, camera, omitFromMonitor); },
     get monitorFrames() { return crt.frame; },
+    get monitorInterference() { return crt.interference; },
+    radioSpeaker,
+    radioTunePoint,
+    monitorSpeaker,
+    setRadioPilot,
+    playCrtScare(actorId) {
+      crt.disturb();
+      const cart = physics.cart;
+      cartContact.copy(cart.position).add(cartContactOffset);
+      cart.impulse(cartContact, cartShove, 4.45, actorId);
+    },
+    forceFireDoor(actorId) {
+      if (doorPhysics.target !== 0) return;
+      doorPhysics.setTarget(openAngle);
+      doorPhysics.contact("door-latch", .96, actorId);
+    },
     // Rich spatial metadata exposed for Audio, Infected, and Gameplay modules
     zones: house.ROOM_ZONES,
     portals: house.DOORWAY_PORTALS,

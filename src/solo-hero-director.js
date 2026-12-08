@@ -1,13 +1,17 @@
 import { MathUtils, Ray, Vector3 } from "three/webgpu";
 import { houseSoundRoute } from "./acoustics-indoor.js";
 import { houseActorGround } from "./solo-actor-ground.js";
-import { DOOR, RISE, houseNext } from "./solo-layout.js";
+import { DOOR, RADIO, RISE, houseNext } from "./solo-layout.js";
 import { moveHero, recordHeroTrauma } from "./solo-hero-physics.js";
 
 const { clamp, damp, smoothstep } = MathUtils;
 const landing = new Vector3(2.82, RISE, -3.77);
+const stairTop = new Vector3(4.07, RISE, -3.36);
 const doorPeek = new Vector3(.87, 0, -2.11);
 const doorStrike = new Vector3(1.26, 0, -1.97);
+const cameraMark = new Vector3(1.53, 0, -2.16);
+const cameraWatch = new Vector3(.23, 2.45, -4.44);
+const receiver = new Vector3(RADIO.x + 1.05, RISE, RADIO.z - .65);
 const patrol = [
   new Vector3(2.84, RISE, -4.10),
   new Vector3(.86, RISE, -4.23),
@@ -22,7 +26,10 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
   const target = new Vector3(), heading = new Vector3(), previous = new Vector3();
   const impact = new Vector3(), attackRay = new Ray();
   const guard = { hp: 1, root: { position: player } };
-  let doorIntent, playerKnown;
+  const collapses = [];
+  let doorIntent, playerKnown, scareAge, stairEngaged, staffAtStairs;
+  const custodian = units.find(actor => actor.spec.role === "hero_downstairs");
+  const staff = units.find(actor => actor.spec.role === "hero_upstairs");
 
   function foley(actor, type, point, intensity, contactSurface, contactKind) {
     const floorY = houseActorGround.surfaceAt(point.x, point.z, actor.root.position.y);
@@ -34,9 +41,13 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
   }
 
   function reset() {
+    collapses.length = 0;
     ragdolls.reset();
     doorIntent = "closed";
     playerKnown = false;
+    scareAge = -1;
+    stairEngaged = false;
+    staffAtStairs = false;
     for (const actor of units) {
       actor.reset();
       const downstairs = actor.spec.role === "hero_downstairs";
@@ -44,7 +55,7 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
         behavior: downstairs ? "behind-door" : "patrol",
         downstairs, visible: false, glare: false, alert: 0, listen: 0, hold: 0, retreat: 0,
         recovery: 0, cool: 0, notice: 0, sense: 0, breath: downstairs ? .9 : 2.25,
-        patrolIndex: 0, crossedDoor: false, lunge: null,
+        patrolIndex: 0, crossedDoor: false, lunge: null, calledToGallery: false, reachedGallery: false,
         motion: new Vector3(), goal: new Vector3(), remembered: new Vector3(), look: new Vector3(),
       });
     }
@@ -119,7 +130,7 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
     }
   }
 
-  function approach(actor, goal, pace, dt, options, direct = false) {
+  function approach(actor, goal, pace, dt, options, direct = false, turnRate = 2.35) {
     const p = actor.root.position;
     const next = direct ? goal : houseNext(p, goal, world.doorPassable);
     heading.set(0, 0, 0);
@@ -128,7 +139,7 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
     if (distance > .025) {
       const yaw = Math.atan2(heading.x, heading.z);
       const error = angleDiff(actor.root.rotation.y, yaw);
-      actor.root.rotation.y += clamp(error, -2.35 * dt, 2.35 * dt);
+      actor.root.rotation.y += clamp(error, -turnRate * dt, turnRate * dt);
       heading.multiplyScalar(Math.min(pace * Math.max(.14, Math.cos(error)), distance / dt) / distance);
     }
     actor.motion.x = damp(actor.motion.x, heading.x, 10, dt);
@@ -236,7 +247,8 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
     if (injury.dead) {
       actor.behavior = "collapse";
       if (injury.part === "head") actor.impulse(contact, direction, "hit_head", .50);
-      actor.die(ragdolls, contact, direction, rifle ? 29 : 21);
+      actor.hp = 0;
+      collapses.push({ actor, contact, direction, strength: rifle ? 29 : 21 });
       stop(actor);
     } else actor.impulse(contact, direction, injury.clip);
     return injury;
@@ -246,6 +258,7 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
     if (!(dt > 0)) return [];
     player.copy(floor);
     playerKnown = true;
+    if (scareAge >= 0) scareAge += dt;
     const damage = [];
     levelGI?.advance?.(dt);
     ragdolls.advance(dt, foley, (actor, point) => {
@@ -256,12 +269,36 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
       if (!actor.ragdoll.impacted) foley(actor, "infected-stumble", point, .85);
       onLand?.(actor, point);
     });
+    // The hit frame already projects entry, exit and airborne effects.
+    // Allocate the captured pose's Rapier bodies on the next tick, after
+    // the physics step so joint setup still happens on a separate tick.
+    const collapse = collapses.shift();
+    if (collapse) {
+      collapse.actor.die(ragdolls, collapse.contact, collapse.direction, collapse.strength);
+    }
     for (const actor of units) {
       const p = actor.root.position;
       const options = units.filter(peer => peer !== actor);
       options.push(guard);
       if (!actor.hp) {
         actor.illuminateCorpse(dt);
+        continue;
+      }
+      if (actor === custodian && scareAge >= 0 && scareAge < 1.5 && doorIntent === "closed") {
+        actor.behavior = "cctv-pass";
+        if (scareAge < .36) {
+          approach(actor, cameraMark, 2.36, dt, options, true, 7);
+        } else if (scareAge < .97) {
+          stop(actor);
+          const bearing = Math.atan2(cameraWatch.x - p.x, cameraWatch.z - p.z);
+          actor.root.rotation.y += clamp(angleDiff(actor.root.rotation.y, bearing), -11 * dt, 11 * dt);
+        } else {
+          const { x, y, z } = actor.spec;
+          approach(actor, actor.goal.set(x, y, z), 1.7, dt, options, true);
+        }
+        if (scareAge >= .39 && scareAge < .93)
+          present(actor, dt, "lunge_reach", { rate: actor.duration("lunge_reach") / .54 });
+        else present(actor, dt, actor.speed > .12 ? "stalk_limp" : "idle_sway");
         continue;
       }
       for (const timer of ["alert", "listen", "hold", "retreat", "recovery", "cool", "notice", "breath"])
@@ -296,7 +333,19 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
       const shut = world.physics?.door?.latched ?? doorIntent === "closed";
       let goal = null;
       let pace = .84;
-      if (inside && !actor.crossedDoor && doorIntent === "open" && (world.doorOpening ?? 1) < .85) {
+      if (actor.calledToGallery) {
+        actor.behavior = "carrier-pursuit";
+        actor.reachedGallery ||= p.y >= RISE - .02 && p.x < -2.05;
+        actor.look.copy(viewer);
+        if ((actor.visible || actor.glare) && sameFloor && distance < 1.34 && !actor.cool) {
+          startLunge(actor, player, false);
+        } else if (!sameFloor || distance >= .87 || !actor.visible) {
+          goal = actor.reachedGallery ? player : receiver;
+          pace = actor.downstairs ? 2.22 : 1.78;
+        }
+        if (actor.downstairs && p.y < .2 && p.z > DOOR.z && goal && !world.doorPassable)
+          world.forceFireDoor(actor.id);
+      } else if (inside && !actor.crossedDoor && doorIntent === "open" && (world.doorOpening ?? 1) < .85) {
         actor.behavior = "clear-door";
         const beyondSweep = DOOR.z - DOOR.w - .34;
         if (p.z > beyondSweep && p.x > DOOR.x - DOOR.w / 2 - .22)
@@ -313,6 +362,16 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
         actor.behavior = "behind-door";
         goal = p.distanceTo(actor.goal.set(actor.spec.x, actor.spec.y, actor.spec.z)) > .10 ? actor.goal : null;
         pace = .43;
+      } else if (actor === staff && stairEngaged && player.y >= .42) {
+        actor.behavior = "stair-stalk";
+        staffAtStairs ||= p.distanceTo(stairTop) < .43;
+        actor.look.copy(viewer);
+        if ((actor.visible || actor.glare) && sameFloor && distance < 1.28 && !actor.cool) {
+          startLunge(actor, player, false);
+        } else if (!sameFloor || distance >= .88 || !actor.visible) {
+          goal = staffAtStairs ? player : stairTop;
+          pace = 1.02;
+        }
       } else if (!actor.downstairs && actor.notice > 0 && !actor.visible) {
         actor.behavior = actor.listen || p.distanceTo(landing) < .21 ? "listen" : "rail";
         if (actor.behavior === "rail") goal = landing;
@@ -363,9 +422,24 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
   reset();
   return {
     reset, tick, hear, hearInteraction, hit,
+    prepareScare() {
+      if (custodian.hp && doorIntent === "closed") scareAge = 0;
+    },
+    scare() {
+      if (!custodian.hp || scareAge < 0 || doorIntent !== "closed") return;
+      world.playCrtScare(custodian.id);
+    },
+    stairEncounter() { stairEngaged = true; },
+    pursue(actors) {
+      for (const actor of actors) {
+        actor.calledToGallery = true;
+        actor.alert = 5.8;
+        actor.listen = actor.hold = actor.notice = 0;
+      }
+    },
     openDoor(point) {
       doorIntent = "open";
-      const actor = units[0];
+      const actor = custodian;
       actor.alert = Math.max(actor.alert, 3.4);
       actor.hold = .32;
       actor.remembered.copy(point);

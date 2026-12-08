@@ -86,22 +86,22 @@ test("shouldering the opening fire door preserves its full-open target", () => {
   assert.ok(door.opening > .95);
 });
 
-test("cart blocks a shoulder step, rolls, slews and scrapes along the real corridor wall", () => {
+test("cart blocks a shoulder step, rolls, slews and scrapes along the real vestibule wall", () => {
   const { physics, bus, events } = rig();
   const mesh = block(.48, .88, .86);
   mesh.position.set(CORRIDOR_CART.x, 0, CORRIDOR_CART.z);
   const body = physics.bindCart(mesh);
-  const foot = point(1.05, 0, .37);
+  const foot = point(CORRIDOR_CART.x - .56, 0, CORRIDOR_CART.z + .19);
   const attempt = physics.playerMove(foot, .18, 0, .05);
   assert.equal(attempt.x, 0);
-  const wall = WALLS.find(solid => solid.id === "return-wall");
+  const wall = WALLS.find(solid => solid.id === "stair-north-seal");
   assert(wall);
   physics.hit(mesh, point(body.position.x, .45, body.position.z - .28), point(1, 0, -.6), 2.9);
   const startY = body.yaw;
-  tick(physics, 28);
+  tick(physics, 175);
   const scrape = events.find(event => event.type === "cart-scrape");
   assert(scrape);
-  assert(bus.hear(point(1.55, 1, .2), scrape));
+  assert(bus.hear(point(CORRIDOR_CART.x, 1, CORRIDOR_CART.z), scrape));
   assert.equal(scrape.actorId, "player");
   assert(events.some(event => event.type === "cart-roll"));
   assert(events.some(event => event.type === "cart-squeak"));
@@ -146,9 +146,9 @@ test("the bound cart also moves the authored movement collision and its shelf dr
   const original = { ...authored };
   try {
     const cart = bindUtilityCart(physics, root, cloth);
-    const player = point(1.54, 0, .95);
+    const player = point(CORRIDOR_CART.x - .07, 0, CORRIDOR_CART.z + .77);
     moveHouse(player, 0, -.30);
-    assert(player.z > .79, "the cart blocks the initial crossing");
+    assert(player.z > CORRIDOR_CART.z + .61, "the cart blocks the initial crossing");
     cart.impulse(cart.position, point(0, 0, -1), 3.1);
     tick(physics, 125);
     assert(cart.position.z < CORRIDOR_CART.z - .68);

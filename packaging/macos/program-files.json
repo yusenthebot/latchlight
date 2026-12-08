@@ -66,6 +66,7 @@
   "src/solo-blood-marks.js",
   "src/solo-blood-v2.js",
   "src/solo-copy.js",
+  "src/solo-director-acts.js",
   "src/solo-field.js",
   "src/solo-hero-actor.js",
   "src/solo-hero-director.js",

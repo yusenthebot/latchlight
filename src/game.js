@@ -15,6 +15,7 @@ import { createRainExterior } from "./rain-exterior.js";
 import { START, DOOR, RADIO, BREAKER_PANEL, HURDLE, RISE, jumpClearance, onHurdle, moveHouse, nearHouse, prepareHouseRoutes } from "./solo-layout.js";
 import { createViewModel } from "./viewmodel.js";
 import { createEncounter } from "./encounter.js";
+import { createSoloActs } from "./solo-director-acts.js";
 import { HouseAudio, canReachFixture } from "./solo-field.js";
 import { LOADOUT } from "./loadout.js";
 import { drawHouseMap } from "./solo-map.js";
@@ -59,7 +60,7 @@ const moveOptions = {doorOpen:false,jump:0,units:null};
 const paceOptions = {crouch:false,aim:false,sprint:false,retreat:false,listening:false};
 const springs = [shoulderSpring,chestSpring,rollSpring];
 const clockHud = $("#clock"), transitionHud = $("#transition"), damageHud = $("#damage"),
-  hitHud = $("#hitmark"), promptHud = $("#prompt");
+  hitHud = $("#hitmark"), promptHud = $("#prompt"), radioHud = $("#radio-status");
 const magHud = document.createElement("span"), exertionHud = document.createElement("div");
 magHud.className = "bodycam-mag";
 exertionHud.className = "bodycam-exertion";
@@ -110,7 +111,7 @@ let renderer,
   hits = 0,
   yaw = 0.025,
   pitch = -0.025;
-let combat,
+let combat, acts,
   slot = 0,
   rounds = 8,
   reserve = [8, 24],
@@ -144,8 +145,8 @@ const clock = (t) =>
   ":" +
   String(Math.floor(t % 60)).padStart(2, "0");
 let lampOn = true, doorOpen = false, doorUnbolted = false, medTaken = false;
-let radioHeld = false, radioContacted = false, tuning = 0;
-const radioKnob = new T.Vector3(), radioLean = new T.Vector3(), radioDirection = new T.Vector3();
+let radioHeld = false, radioContacted = false;
+const radioLean = new T.Vector3(), radioDirection = new T.Vector3();
 const radioLeanRay = new T.Raycaster(), radioLeanHits = [];
 let radioReachBlend = 0;
 let height = 0, lift = 0, grounded = true;
@@ -225,14 +226,17 @@ function closeTo(target, aimY, aperture = .82) {
 }
 function actionTarget() {
   if (closeTo(world?.breakerTarget, world?.breakerTarget.aimY, .91)) return "breaker";
-  if (!doorOpen && closeTo(DOOR)) return "door";
-  if (doorUnbolted && closeTo(RADIO, RADIO.y + 1.05, .77)) return "radio";
+  if (acts.act >= 2 && !doorOpen && closeTo(DOOR)) return "door";
+  if (doorUnbolted && acts.act >= 2 && (acts.radio === "idle" || radioHeld) &&
+      Math.hypot(player.x - world.radioTunePoint.x, player.z - world.radioTunePoint.z) < .69 &&
+      closeTo(RADIO, RADIO.y + 1.05, .77)) return "radio";
   if (!medTaken && closeTo(world?.medkit)) return "kit";
   if (doorOpen && closeTo(DOOR) && clearDoorSwing()) return "close-door";
   return "";
 }
-function clearDoorSwing() {
+function clearDoorSwing(closing = true) {
   if (Math.abs(player.z-DOOR.z) < DOOR.d/2+.28) return false;
+  if (!closing) return true;
   for (const unit of combat.units) {
     const p = unit.root.position;
     if (unit.hp && Math.abs(p.y-DOOR.y) < .75 && Math.abs(p.z-DOOR.z) < DOOR.d/2+.28 &&
@@ -246,7 +250,7 @@ function interact(target) {
     rig.triggerInteraction("breaker", point => lever.localToWorld(point.set(.055, .155, .062)),
       () => world.setPowerState(!world.powerOn), world.powerOn ? -1 : 1);
   } else if (target === "door") {
-    if (!clearDoorSwing()) return;
+    if (!clearDoorSwing(false)) return;
     swingDoor(keys.has("KeyI") ? "crack" : "open");
   } else if (target === "close-door") {
     swingDoor("close");
@@ -256,17 +260,12 @@ function interact(target) {
     world.takeMedkit(true);
     audio.gear();
     message("伤口已包扎", "First aid applied");
-  } else if (target === "radio" && trigger.state === "ready") {
+  } else if (target === "radio" && trigger.state === "ready" && acts.beginTune()) {
     radioHeld = true;
     radioContacted = false;
     trigger.transition("radio",weaponTime);
     aim = false;
-    const radio = world.archRoot?.getObjectByName("Hero_DutyRadio");
-    // m1_hero_props places the TUNE cap at Blender (.200, .180, .100).
-    const dial = point => radio?.localToWorld(point.set(.200, .100, -.180))
-      ?? point.set(-4.542395, RADIO.y + .93, 4.493731);
-    dial(radioKnob);
-    rig.triggerInteraction("radio", dial, () => {
+    rig.triggerInteraction("radio", world.radioTunePoint, () => {
       radioContacted = true;
       audio.latch();
     });
@@ -276,7 +275,7 @@ function swingDoor(action) {
   const toward = Math.sign(player.z - DOOR.z) || 1;
   const hinge = scene.getObjectByName("Fire door hinge");
   rig.triggerInteraction("door", point => hinge.localToWorld(point.set(-.81, 1.08, toward * DOOR.d * .5)), () => {
-    if (!clearDoorSwing()) return;
+    if (!clearDoorSwing(action === "close" || action === "crack" && cracked)) return;
     if (action === "crack") {
       cracked = !cracked;
       if (cracked) {
@@ -326,7 +325,7 @@ function renderMenu() {
   archiveTime.hidden = !archive;
   $("#reset").hidden = mode !== "pause";
   if (archive) setTimestamp(archiveTime);
-  const screen = recorderScreen(mode, clock(elapsed));
+  const screen = recorderScreen(mode, clock(elapsed), shots, eliminated);
   copy($("#subtitle"), ...screen.subtitle);
   copy($("#title"), ...screen.title);
   copy($("#description"), ...screen.description);
@@ -334,7 +333,8 @@ function renderMenu() {
 }
 function updateMission() {
   if (!combat) return;
-  copy($("#mission"), ...quartersObjective(doorUnbolted));
+  const mission = acts.act === 1 ? ["恢复总闸供电", "Restore power at the main breaker"] : quartersObjective(doorUnbolted);
+  copy($("#mission"), ...mission);
   const tired = Math.floor(stance.stamina * 10) * 10;
   copy($("#channels"), "护甲 " + armor + (tired < 100 ? " · 体力 " + tired + "%" : ""),
     "Armor " + armor + (tired < 100 ? " · Stamina " + tired + "%" : ""));
@@ -358,7 +358,7 @@ function updatePlace() {
 }
 function reset() {
   lampOn = true;
-  height = lift = tuning = 0;
+  height = lift = 0;
   radioReachBlend = 0;
   radioLean.set(0, 0, 0);
   grounded = true;
@@ -368,6 +368,9 @@ function reset() {
   world?.setDoor(false, true);
   world?.ruin.reset();
   world?.setPowerState(false, true);
+  world?.setRadioPilot("idle");
+  acts?.reset();
+  radioHud.textContent = "";
   if (world) interactions.emitInteraction({
     type: "ballast-hum", surface: "metal", position: world.ballast, floorY: world.ballast.floorY, intensity: 0,
   });
@@ -453,7 +456,7 @@ function useDragControls() {
 function releaseRadio(toCombat = false) {
   if (!radioHeld && trigger.state !== "radio") return;
   radioHeld = radioContacted = false;
-  tuning = 0;
+  acts.cancelTune();
   rig.cancelInteraction();
   if (toCombat) {
     trigger.transition("ready",weaponTime);
@@ -478,13 +481,12 @@ function pause(pointerLost = false) {
   $("#transition").textContent = "";
 }
 function finish() {
-  if (actionTarget() !== "radio" || mode !== "play") return;
-  audio.tone(820,1020,.09,.08);
+  if (mode !== "play" || acts.radio !== "archived" || combat.aliveCount() !== 0) return;
   state("win");
   mapOpen = false;
   $("#mapbox").hidden = true;
   keys.clear();
-  audio.active(false);
+  audio.active(false, .18);
   if (document.pointerLockElement) document.exitPointerLock();
   renderMenu();
   $("#transition").textContent = "";
@@ -492,8 +494,7 @@ function finish() {
 function equip(index) {
   if (slot === index || mode !== "play") return;
   inhibitTrigger();
-  radioHeld = radioContacted = false;
-  tuning = 0;
+  releaseRadio(true);
   reserve[slot] = rounds;
   slot = index;
   rounds = reserve[index];
@@ -570,8 +571,6 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyR" && !e.repeat) {
     if (rounds < LOADOUT[slot].capacity && ["ready","fire"].includes(trigger.state)) {
       inhibitTrigger();
-      radioHeld = radioContacted = false;
-      tuning = 0;
       refill = LOADOUT[slot].refill;
       trigger.transition("reload",weaponTime,refill);
       audio.gear();
@@ -708,7 +707,7 @@ function cameraPose(dt, moving = false) {
   if (radioReachBlend > 0) {
     // Lean the recorder with the torso while leaving player collision at the
     // feet. Stop short of any fixture between the lens and the dial.
-    const distance = radioDirection.subVectors(radioKnob, camera.position).length();
+    const distance = radioDirection.subVectors(world.radioTunePoint, camera.position).length();
     if (distance > .24) {
       radioDirection.multiplyScalar(1 / distance);
       radioLeanRay.set(camera.position, radioDirection);
@@ -879,6 +878,8 @@ async function run() {
   const normal = new T.Vector3(), impactPoint = new T.Vector3();
   interactions.subscribe(event => {
     const { type, position, surface, intensity } = event;
+    if (type === "door-latch" && event.actorId === "downstairs_custodian")
+      doorOpen = audio.doorOpen = true;
     if (intensity > 0) {
       impactPoint.copy(position);
       if ((type === "door-latch" || type === "door-slam") && event.actorId !== BREAKER_PANEL.id) {
@@ -895,6 +896,17 @@ async function run() {
   prepareHouseRoutes();
   rig = loadedRig;
   combat = await boot.wait(createEncounter(scene, world, audio, maps, interactions));
+  acts = createSoloActs({
+    prepareScare: combat.prepareScare,
+    scare() {
+      combat.scare();
+      if (world.monitorInterference) audio.receiverCue("crt", world.monitorSpeaker);
+    },
+    stairEncounter: combat.stairEncounter,
+    pursue: combat.pursue,
+    radioCue: cue => audio.receiverCue(cue, world.radioSpeaker),
+    archive: finish,
+  });
   rig.setEnvironment(world.colliders, camera, world.nearbyWalls);
   moveOptions.units = combat.units;
   startupStage = "graphics";
@@ -1106,6 +1118,8 @@ async function run() {
       audio.setListenMode(listening);
       audio.setListenFocus(stance.focus);
       audio.motion(dt, moved && pace > 3, player.x, player.z, player.y);
+      if (world.powerOn) acts.powerOn();
+      acts.advanceEncounter(dt, world.powerOn, player.y >= .42);
       combat.tick(dt,elapsed,camera.position,yaw,confirmHit,hurt,player,bodyEye);
       if (mode === "play") {
         damageTint = Math.max(0, damageTint - dt * 1.7);
@@ -1120,25 +1134,31 @@ async function run() {
         }
         if (radioHeld && actionTarget() !== "radio") releaseRadio();
         const receiving = radioHeld && radioContacted && keys.has("KeyE");
-        tuning = receiving ? tuning + dt : 0;
+        if (acts.act === 3) {
+          acts.advanceRadio(delta, receiving, combat.living());
+          if (radioHeld && acts.radio !== "tuning") releaseRadio();
+          world.setRadioPilot(acts.radio, acts.pulseAge);
+        }
         if (now >= nextHUD) {
           nextHUD = now + 90;
           clockHud.textContent = clock(elapsed);
           updateRounds();
           updateMission();
           updatePlace();
+          const seconds = String(Math.ceil(acts.remaining - 1e-8)).padStart(2, "0");
+          const status = acts.radio === "blocked" ? ["信号受阻 · 区域内有感染者", "SIGNAL BLOCKED · HOSTILE IN SECTOR"] :
+            acts.radio === "transmitting" ? [`发报 ${seconds}s`, `TX ${seconds}s`] : ["", ""];
+          copy(radioHud, ...status);
           const target = actionTarget();
           const prompt = target === "breaker" ? ["[E] 扳动总闸", "[E] THROW MAIN BREAKER"] :
             keys.has("KeyI") && target === "door" ? crackDoorCopy :
             keys.has("KeyI") && inspectCopy[target] ? inspectCopy[target] :
             target === "close-door" ? closeDoorCopy : target === "door" && cracked ? openCrackedCopy :
               target === "door" ? ["[E] 拉开防火门门闩", "[E] UNBOLT FIRE DOOR"] :
-              target === "radio" && !tuning ? ["[E] 长按调谐值班电台", "[E] TUNE DUTY RADIO · HOLD"] :
-              quartersPrompt(target, armor, tuning);
+              quartersPrompt(target, armor);
           copy(promptHud,...prompt);
           if (mapOpen) drawHouseMap($("#plan"), player, yaw, doorOpen, english());
         }
-        if (tuning >= 1.8) finish();
       }
     } else if (mode === "fail" && damageTint > 0) {
       damageTint = Math.max(0, damageTint - dt * 2.5);

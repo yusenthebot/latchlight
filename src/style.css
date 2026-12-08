@@ -168,6 +168,9 @@ body[data-mode="play"] #hud { display: block; }
 #transition { top: 15%; }
 #sound-captions { bottom: 8%; opacity: .8; }
 #action-prompt:has(#prompt:empty), #transition:empty { display: none; }
+#radio-status { display: none; position: absolute; top: calc(var(--pad) + 42px); right: var(--pad); padding: 4px 8px;
+  background: #0c0e0eb8; border: 1px solid var(--line); color: var(--muted); letter-spacing: .08em; }
+[data-bodycam-hud="1"] #radio-status:not(:empty) { display: block; }
 
 .site, #rounds, #channels, .cross, #hitmark { visibility: hidden; }
 [data-bodycam-hud="1"] :is(.site, #rounds, #channels, .cross, #hitmark) { visibility: visible; }

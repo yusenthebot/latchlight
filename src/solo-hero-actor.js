@@ -434,8 +434,8 @@ export function createHeroActor(spec, asset, fallback = false, levelGI) {
     id: spec.id, spec, root, body, fallback, meshes, volumes, hands, head,
     applyBloodSoak: soak.stamp,
     ragdollRig: rig, ragdollBone, refreshVolumes,
-    get clip() { return actor.ragdoll ? "collapse_death" : state; },
-    get phase() { return actor.ragdoll ? Math.min(1, actor.ragdoll.age) :
+    get clip() { return actor.hp === 0 ? "collapse_death" : state; },
+    get phase() { return actor.hp === 0 ? Math.min(1, actor.ragdoll?.age ?? 0) :
       (action?.time ?? 0) / (action?.getClip().duration || 1); },
     duration(next) { return actions[next].getClip().duration; },
     reset() {

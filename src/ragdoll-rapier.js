@@ -1,5 +1,5 @@
 import Rapier from "../node_modules/@dimforge/rapier3d-compat/dist/rapier.mjs";
-import { MathUtils, Matrix4, Quaternion, Vector3 } from "three/webgpu";
+import { MathUtils, Matrix4, Mesh, Quaternion, Vector3 } from "three/webgpu";
 import { houseActorGround } from "./solo-actor-ground.js";
 import { DOOR, FLOORS, FURNITURE, STAIRS, WALLS } from "./solo-layout.js";
 
@@ -192,29 +192,30 @@ export function createRagdollRig(root, find, meshes = []) {
     function sample(curling) {
       // Each pass has a fixed pose. Compose a skin transform once for each
       // sampled bone instead of multiplying the same matrices per vertex.
-      const skinMatrices = new Map();
+      const skinners = new Map();
       for (const [shape, samples] of palms) {
         const points = hulls.get(shape), hand = shape.frameBone;
         const origin = hand.getWorldPosition(new Vector3());
         const inverse = hand.getWorldQuaternion(new Quaternion()).invert();
         let next = curling ? samples.length * 3 : 0;
         for (const [mesh, index] of samples) {
-          if (!skinMatrices.has(mesh)) skinMatrices.set(mesh, mesh.morphTargetInfluences?.some(Boolean) ? null : []);
-          const matrices = skinMatrices.get(mesh);
-          if (matrices) {
-            const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
-            const { skeleton } = mesh;
-            point.fromBufferAttribute(position, index).applyMatrix4(mesh.bindMatrix);
-            skinned.set(0, 0, 0);
-            for (let joint = 0; joint < 4; joint++) {
-              const weight = skinWeight.getComponent(index, joint);
-              if (weight === 0) continue;
-              const bone = skinIndex.getComponent(index, joint);
-              matrices[bone] ??= new Matrix4().multiplyMatrices(skeleton.bones[bone].matrixWorld, skeleton.boneInverses[bone]);
-              skinned.addScaledVector(weighted.copy(point).applyMatrix4(matrices[bone]), weight);
-            }
-            point.copy(skinned).applyMatrix4(mesh.bindMatrixInverse);
-          } else mesh.getVertexPosition(index, point);
+          if (!skinners.has(mesh)) skinners.set(mesh, { matrices: [], morphing: mesh.morphTargetInfluences?.some(Boolean) });
+          const { matrices, morphing } = skinners.get(mesh);
+          const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+          const { skeleton } = mesh;
+          // Use the current facial morphs while sharing the bone matrices with the rest of this palm.
+          if (morphing) Mesh.prototype.getVertexPosition.call(mesh, index, point);
+          else point.fromBufferAttribute(position, index);
+          point.applyMatrix4(mesh.bindMatrix);
+          skinned.set(0, 0, 0);
+          for (let joint = 0; joint < 4; joint++) {
+            const weight = skinWeight.getComponent(index, joint);
+            if (weight === 0) continue;
+            const bone = skinIndex.getComponent(index, joint);
+            matrices[bone] ??= new Matrix4().multiplyMatrices(skeleton.bones[bone].matrixWorld, skeleton.boneInverses[bone]);
+            skinned.addScaledVector(weighted.copy(point).applyMatrix4(matrices[bone]), weight);
+          }
+          point.copy(skinned).applyMatrix4(mesh.bindMatrixInverse);
           point.applyMatrix4(mesh.matrixWorld);
           point.sub(origin).applyQuaternion(inverse);
           points[next++] = point.x;

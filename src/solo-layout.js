@@ -68,9 +68,9 @@ export const BREAKER_PANEL = {
 
 export const CORRIDOR_CART = {
   id: "corridor-utility-cart",
-  x: 1.61,
+  x: 1.45,
   y: 0,
-  z: 0.18,
+  z: -2.84,
   w: 0.48,
   h: 0.88,
   d: 0.86,

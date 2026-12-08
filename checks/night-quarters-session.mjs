@@ -12,12 +12,15 @@ const profile = process.env.LATCHLIGHT_HOUSE_PROFILE;
 const combatCapture = process.env.LATCHLIGHT_HOUSE_COMBAT_CAPTURE;
 const visualCapture = process.env.LATCHLIGHT_HOUSE_SCREENSHOTS;
 const tapeCapture = process.env.LATCHLIGHT_M1_SCREENSHOTS;
+const actCapture = process.env.LATCHLIGHT_M4_SCREENSHOTS;
+const zeroKill = process.env.LATCHLIGHT_M4_ZERO_KILL === "1";
 const audioReport = process.env.LATCHLIGHT_M2_AUDIO_REPORT;
 const m3Audit = process.env.LATCHLIGHT_M3_AUDIT === "1";
 const climbBudget = process.env.LATCHLIGHT_M3_CLIMB_BUDGET === "1";
 const combatPhaseProfile = climbBudget || process.env.LATCHLIGHT_M3_COMBAT_PHASES === "1";
 const uncapped = process.env.LATCHLIGHT_UNCAPPED === "1";
 if (tapeCapture) mkdirSync(tapeCapture, { recursive: true });
+if (actCapture) mkdirSync(actCapture, { recursive: true });
 const upperFrameLimit = Number(process.env.LATCHLIGHT_HOUSE_MAX_UPPER_FRAME_MS);
 const language=process.env.LATCHLIGHT_HOUSE_LANG==="en" ? "en" : "zh";
 const probe=createServer();
@@ -40,7 +43,7 @@ try {
   assert.ok(reachable,"Night Quarters server did not start. "+startupLog);
   browser=await chromium.launch({channel:"chrome",headless:true,args:["--headless=new","--no-proxy-server",
     ...(uncapped?["--disable-frame-rate-limit","--disable-gpu-vsync"]:[])]});
-  const native1080p = visualCapture || film || tapeCapture || audioReport || m3Audit;
+  const native1080p = visualCapture || film || tapeCapture || actCapture || audioReport || m3Audit || zeroKill;
   const retinaProfile = profile && !combatCapture && !visualCapture && !tapeCapture && !audioReport && !m3Audit;
   const page=await browser.newPage({
     deviceScaleFactor: retinaProfile ? 2 : 1,
@@ -184,7 +187,7 @@ try {
     const response=await route.fetch();
     let source=await response.text();
     for(const [marker,name] of [["beforeImpulse?.(injury);","woundEmit"],
-      ["actor.die(ragdolls, contact, direction, rifle ? 29 : 21);","ragdollSpawn"]]){
+      ["collapse.actor.die(ragdolls, collapse.contact, collapse.direction, collapse.strength);","ragdollSpawn"]]){
       assert(source.includes(marker));
       source=source.replace(marker,`const start_${name}=performance.now(); ${marker}
       window.m3CombatPhases.${name}=performance.now()-start_${name};`);
@@ -260,12 +263,20 @@ try {
       };
       const samples=[];
       const m2Audio = { cues: [], impacts: [] };
+      const actEvents=[];
+      window.actEvents=actEvents;
       window.m2Audio = m2Audio;
       window.m2AudioStatus = () => ({ failed: audio.commercialFailures,
         running: audio.ctx?.state === "running" });
       interactions.subscribe(event => {
         if (${Boolean(audioReport)} && mode === "play" && event.contactKind) m2Audio.impacts.push(event);
+        if (mode === "play" && event.type.startsWith("cart-")) actEvents.push({type:event.type,actor:event.actorId});
       });
+      const receiverCue=audio.receiverCue.bind(audio);
+      audio.receiverCue=(cue,point)=>{
+        actEvents.push({type:cue,elapsed});
+        receiverCue(cue,point);
+      };
       const report=audio.report.bind(audio), muzzleFlash=flash.fire.bind(flash);
       const shoulderKick=shoulderSpring.impulse.bind(shoulderSpring);
       shoulderSpring.impulse=n=>{kicks++;shoulderKick(n);};
@@ -333,7 +344,7 @@ try {
       };
       window.readHouse=()=>({mode,reports,flashes,kicks,contacts,headKills,torsoKills,contactsFromLunges,
         samples:samples.slice(),automatic:trigger.automatic,rounds,refill,x:player.x,z:player.z,y:player.y,
-        height,armor,doorOpen,doorOpening:world.doorOpening,hits,shots,eliminated,tuning,grounded,slot,prompt:actionTarget(),loaded:audio.samples.size,
+        height,armor,doorOpen,doorOpening:world.doorOpening,hits,shots,eliminated,elapsed,grounded,slot,prompt:actionTarget(),loaded:audio.samples.size,
         soundRunning:audio.ctx?.state==="running",backend:$("#backend").textContent,actors:combat?.debugState()});
       window.readPower=()=>{
         const lever=world.breakerLever.quaternion.toArray();
@@ -343,6 +354,8 @@ try {
           leverX:world.breakerLever.rotation.x, modular:!!world.archRoot,
           feedIsCanvas:feed.isCanvasTexture, events:mainsEvents.slice()};
       };
+      window.readActs=()=>({ ...acts.snapshot(), interference:world.monitorInterference,
+        cart:world.physics.cart.position.toArray(), velocity:world.physics.cart.velocity.toArray() });
       window.aimFixture=(fixture,away=false)=>{
         const target=fixture==="door"?DOOR:fixture==="radio"?RADIO:world.breakerTarget;
         const targetY=target.aimY ?? target.y + (fixture==="radio"?1.05:1.35);
@@ -356,7 +369,7 @@ try {
         pitch=Math.atan2(p.y-player.y-1.58,Math.hypot(player.x-p.x,player.z-p.z));
         freeAim.reset(yaw,pitch);
       };
-      window.readyAtDoor=()=>actionTarget()==="door" && clearDoorSwing();
+      window.readyAtDoor=()=>actionTarget()==="door" && clearDoorSwing(false);
       window.goToBreaker=()=>window.go({x:-1.62, y:0, z:-.34},world.breakerTarget);
       window.goToCorridor=()=>window.go({x:1.02, y:0, z:2.56},DOOR);
       window.trackActors=()=>{
@@ -615,12 +628,46 @@ try {
         cameraCast.far=range-.045;
         return cameraCast.far>cameraCast.near && !cameraCast.intersectObjects(world.solidSurfaces(cameraCast),false).length;
       }
+      window.staffOnStairs=()=>{
+        const staff=combat.units[1], p=staff.root.position;
+        if (!staff.hp || player.y < .60 || p.z < -3.60 || p.x < 3.25) return false;
+        const head=staff.head.getWorldPosition(new T.Vector3());
+        const frame=head.clone().project(camera);
+        return Math.abs(frame.x)<.64 && Math.abs(frame.y)<.66 && clearFrom(camera.position,head);
+      };
+      window.frameStairs=()=>{
+        stopDriver();
+        yaw=-.035;
+        pitch=.27;
+        freeAim.reset(yaw,pitch);
+      };
+      window.frameWound=()=>{
+        stopDriver();
+        pitch-=.17;
+        yaw+=.075;
+        freeAim.reset(yaw,pitch);
+      };
       function setAuto(on) {
         if(trigger.automatic===on)return;
         finger(false);keyEvent("keydown","KeyB");keyEvent("keyup","KeyB");
       }
+      function evadeActor(actor) {
+        if (!grounded || stance.dodge || stance.stamina<.39) return;
+        const options={...moveOptions,units:combat.units};
+        const left={...player}, right={...player};
+        const x=Math.cos(yaw)*.73, z=-Math.sin(yaw)*.73;
+        moveHouse(left,-x,-z,options);
+        moveHouse(right,x,z,options);
+        const p=actor.root.position;
+        const separation=point=>Math.hypot(point.x-p.x,point.z-p.z);
+        const safest=separation(left)>separation(right)?left:right;
+        if(separation(safest)<=separation(player)+.14)return;
+        if(safest===left) keys.add("KeyA");
+        else keys.delete("KeyA");
+        keyEvent("keydown","KeyZ");keyEvent("keyup","KeyZ");
+      }
       window.receiverOperating=()=>radioHeld;
-      window.go=(goal,face,hold=false)=>{
+      window.go=(goal,face,hold=false,evadeOnly=false)=>{
         let threatId=null, reaction=0, quietAtDesk=0, clearedDoor=player.z<DOOR.z-.60;
         window.receiverClear=false;
         window.drive=(dt)=>{
@@ -649,7 +696,7 @@ try {
               Math.hypot(face.x-camera.position.x,face.z-camera.position.z));
           }
           const guarding=face===RADIO && nearHouse(player,RADIO,3.8);
-          const candidates=combat.units.filter(u=>u.hp && !u.sleeping)
+          const candidates=(evadeOnly ? [] : combat.units.filter(u=>u.hp && !u.sleeping))
             .sort((a,b)=>a.root.position.distanceTo(camera.position)-b.root.position.distanceTo(camera.position));
           const threat=candidates.find(u=>{
             const p=u.volumes[2].a;
@@ -678,7 +725,8 @@ try {
               // landing corner if the resident survives the first exchange.
               const protectRoute=${m3Audit} && upperReached;
               keepDistance=range<(protectRoute?1.45:1.15);
-              const region=threat.spec.role==="hero_downstairs"?"Head":"Chest";
+              const firstCorridorWound=${Boolean(actCapture)} && threat.spec.role==="hero_downstairs" && !threat.trauma.torso;
+              const region=threat.spec.role==="hero_downstairs" && !firstCorridorWound?"Head":"Chest";
               const volume=threat.volumes.find(v=>v.region===region);
               rig.projectShot(camera,driveMuzzle,driveBore);
               const p=volume.a.clone().lerp(volume.b,.5);
@@ -703,14 +751,14 @@ try {
                 setAuto(doorOpen && range<1.4 && (!stairDone || protectRoute));
                 wantsFire=true;
                 holdTo=trigger.automatic?elapsed+.29:0;
-                nextPull=elapsed+(trigger.automatic?.43:.34);
+                nextPull=elapsed+(firstCorridorWound ? 1.2 : trigger.automatic?.43:.34);
               }
             }
           }
           turn(look,dt,threat?7:3.8);
           pitch+=T.MathUtils.clamp(tiltTarget-pitch,-3.8*dt,3.8*dt);
           let listen=false;
-          if(!stairDone && houseArea(player)==="东侧楼梯" && player.y>=.5 && player.y<=2.25) {
+          if(!evadeOnly && !stairDone && houseArea(player)==="东侧楼梯" && player.y>=.5 && player.y<=2.25) {
             listen=true;
             if(stairStart<0){stairStart=elapsed;setAuto(false);holdTo=0;}
             const at=elapsed-stairStart;
@@ -742,8 +790,17 @@ try {
             if(Math.abs(diff)<.86) keys.add("KeyW");
             if(Math.sin(diff)>.53)keys.add("KeyA");
             if(Math.sin(diff)<-.53)keys.add("KeyD");
+            if(evadeOnly){
+              const near=combat.units.find(actor=>actor.hp && Math.abs(actor.root.position.y-player.y)<.7 &&
+                Math.hypot(actor.root.position.x-player.x,actor.root.position.z-player.z)<1.45);
+              if(near)evadeActor(near);
+              if(stance.stamina>.52)keys.add("ShiftLeft");
+            }
           }
         };
+      };
+      window.evadeGallery=()=>{
+        window.go({x:4.07,y:0,z:3.8},null,false,true);
       };
       window.stopDriver=()=>{window.drive=null;finger(false);raiseSights(false);holdTo=0;keys.clear();};
     `+(film?captureAudio:"")+(audioReport?measureGameplayAudio:"")+(m3Audit?`
@@ -766,6 +823,9 @@ try {
   });
   const captureTape=async name=>{
     if(tapeCapture) await page.screenshot({path:join(tapeCapture,name+".png")});
+  };
+  const captureAct=async name=>{
+    if(actCapture) await page.screenshot({path:join(actCapture,name+".png")});
   };
   await page.goto(url+"/?quality="+(profile&&!combatCapture?1:0)+"&lang="+language+
     (compat?"&solo=1&compat=1&webgl=1":"")+(uncapped?"&renderStats=1":""));
@@ -819,6 +879,8 @@ try {
   assert.deepEqual(await hudVisibility(),Array(5).fill("hidden"));
   assert.ok(await page.locator(".bodycam-stamp").isVisible());
   const initialPower=await page.evaluate(()=>readPower());
+  const initialAct=await page.evaluate(()=>readActs());
+  assert.equal(initialAct.act,1);
   assert.equal(initialPower.on,false);
   assert.equal(initialPower.frames,0);
   assert.ok(initialPower.feedIsCanvas);
@@ -826,6 +888,7 @@ try {
   assert.ok(initialPower.fixtures[4]>0 && initialPower.fixtures[5]>0);
   assert.match(await page.locator(".bodycam-stamp").textContent(),/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ$/);
   await captureTape("02-corridor-emergency-power");
+  await captureAct("act1-poweroff-coldstart");
   console.log("entry",await read());
   const stopFilm=film?await recordQuarters(page):null;
   if(visualCapture) {
@@ -969,14 +1032,15 @@ try {
   await page.waitForFunction(()=>readHouse().z<3.35,null,{timeout:6000});
   await page.keyboard.up("KeyW");
   assert.equal((await read()).shots,atEntry);
-  if(!film && !profile){
+  if(!film && !profile && !zeroKill){
     await page.keyboard.press("KeyF");
     await page.waitForFunction(()=>readHouse().shots===1);
   }
   if(process.env.LATCHLIGHT_HOUSE_STILL)await page.waitForTimeout(215);
   if(process.env.LATCHLIGHT_HOUSE_STILL)await page.screenshot({path:process.env.LATCHLIGHT_HOUSE_STILL});
-  async function arrive(goal,target) {
-    await page.evaluate(({goal,target})=>window.go(goal,target==="radio"?RADIO_POINT:DOOR_POINT),{goal,target});
+  async function arrive(goal,target,evadeOnly=false) {
+    await page.evaluate(({goal,target,evadeOnly})=>window.go(goal,target==="radio"?RADIO_POINT:DOOR_POINT,false,evadeOnly),
+      {goal,target,evadeOnly});
     for(let i=0;i<230;i++){
       await delay(380);
       const s=await read();
@@ -1000,6 +1064,14 @@ try {
   await page.waitForFunction(()=>document.querySelector("#prompt").textContent.includes("[E]"));
   await page.keyboard.press("KeyE");
   await page.evaluate(()=>aimMonitor());
+  await page.waitForFunction(()=>readActs().interference && readPower().frames>0);
+  const scare=await page.evaluate(()=>({state:readActs(),actor:readHouse().actors[0],events:actEvents.slice()}));
+  assert.equal(scare.state.act,2);
+  assert.equal(scare.actor.state,"cctv-pass");
+  assert(scare.state.scareAge>=.55 && scare.state.scareAge<=.90);
+  assert(Math.hypot(...scare.state.velocity)>1);
+  assert(scare.events.some(event=>event.type==="crt"));
+  await captureAct("act1-breaker-crt-scare");
   await page.waitForFunction(()=>readPower().frames>1 && readPower().fixtures.slice(0,4).every(n=>n>1),
     null,{timeout:15000});
   const mainsOnline=await page.evaluate(()=>readPower());
@@ -1007,6 +1079,9 @@ try {
   assert.notDeepEqual(mainsOnline.lever,initialPower.lever);
   if(mainsOnline.modular) assert.ok(Math.abs(mainsOnline.leverX-1.65)<.001);
   assert.deepEqual(mainsOnline.events.slice(0,2),["door-slam","ballast-arc"]);
+  await page.waitForFunction(()=>actEvents.some(event=>event.type==="cart-roll" && event.actor==="downstairs_custodian"));
+  await page.waitForFunction(()=>actEvents.some(event=>event.type==="cart-scrape" && event.actor==="downstairs_custodian"));
+  console.log("m4-breaker",JSON.stringify(scare));
   await captureTape("03-breaker-and-live-crt");
   await page.evaluate(()=>aimFixture("breaker"));
   await page.waitForFunction(()=>readHouse().prompt==="breaker");
@@ -1015,6 +1090,7 @@ try {
   assert.deepEqual((await page.evaluate(()=>readPower())).lever,initialPower.lever);
   await page.keyboard.press("KeyE");
   await page.waitForFunction(()=>readPower().fixtures[0]>1);
+  assert.equal(await page.evaluate(()=>actEvents.filter(event=>event.type==="crt").length),1);
   if (tapeCapture) {
     await page.evaluate(()=>goToCorridor());
     await page.waitForFunction(()=>Math.hypot(readHouse().x-1.02,readHouse().z-2.56)<.24);
@@ -1038,28 +1114,113 @@ try {
     await page.evaluate(()=>stopDriver());
   }
   const receiver=await page.evaluate(()=>({...RADIO_POINT,x:RADIO_POINT.x+.55}));
-  await arrive(receiver,"radio");
+  if (zeroKill) {
+    await page.evaluate(goal=>window.go(goal,RADIO_POINT,false,true),receiver);
+    try {
+      await page.waitForFunction(()=>(readHouse().prompt==="radio" && window.receiverClear) || readHouse().mode!=="play",null,{timeout:45000});
+    } catch (error) {
+      throw Error("Zero-shot route to the radio stalled: "+JSON.stringify(await read()),{cause:error});
+    }
+    await page.evaluate(()=>stopDriver());
+  } else {
+    if (actCapture) {
+      await page.evaluate(()=>window.go({x:1.04,y:0,z:1.92},DOOR_POINT,false,true));
+      await page.waitForFunction(()=>readHouse().z>1.62 && readHouse().actors[0].position[2]>-.68,null,{timeout:12000});
+      await page.evaluate(()=>window.go(readHouse(),DOOR_POINT,true));
+      await page.waitForFunction(()=>takeEvents.some(e=>e.event==="wound"),null,{timeout:18000});
+      await page.evaluate(()=>frameWound());
+      await delay(145);
+      await captureAct("act2-corridor-combat");
+      await page.evaluate(()=>window.go(readHouse(),DOOR_POINT,true));
+      await page.waitForFunction(()=>readHouse().actors[0].hp===0 || readHouse().mode!=="play",null,{timeout:12000});
+      assert.equal((await read()).actors[0].hp,0,JSON.stringify(await read()));
+      await page.evaluate(goal=>window.go(goal,RADIO_POINT,false,true),receiver);
+      try {
+        await page.waitForFunction(()=>readHouse().y>1 && readHouse().y<2.2,null,{timeout:18000});
+        await page.evaluate(()=>frameStairs());
+        await page.waitForFunction(()=>staffOnStairs(),null,{timeout:14000});
+      } catch (error) {
+        throw Error("Stair encounter capture stalled: "+JSON.stringify(await page.evaluate(()=>({house:readHouse(),acts:readActs(),events:actEvents}))),{cause:error});
+      }
+      await captureAct("act2-stairwell-encounter");
+    }
+    await arrive(receiver,"radio");
+  }
   if(process.env.LATCHLIGHT_HOUSE_RADIO)await page.screenshot({path:process.env.LATCHLIGHT_HOUSE_RADIO});
   if(film)await delay(480);
-  let win;
+  let lock;
   for(let attempt=0;attempt<3;attempt++){
-    if(attempt)await arrive(receiver,"radio");
+    if(attempt)await arrive(receiver,"radio",zeroKill);
     await page.keyboard.down("KeyE");
     try {
-      await page.waitForFunction(()=>readHouse().mode!=="play" || !receiverOperating(),null,{timeout:8000});
+      if(actCapture){
+        await page.waitForFunction(()=>readActs().tuning>.14,null,{timeout:4000});
+        await captureAct("act3-radio-tune-contact");
+      }
+      await page.waitForFunction(()=>readActs().radio==="transmitting" || readActs().radio==="blocked" ||
+        readHouse().mode!=="play" || !receiverOperating(),null,{timeout:8000});
+    } catch (error) {
+      if (attempt===2) throw Error("Radio hold stalled: "+JSON.stringify(await page.evaluate(()=>({house:readHouse(),acts:readActs()}))),{cause:error});
     } finally {
       await page.keyboard.up("KeyE");
     }
-    win=await read();
-    if(win.mode==="win")break;
-    assert.equal(win.mode,"play",JSON.stringify(win));
-    console.log("radio interrupted; returning to the desk",win.x,win.z,win.armor);
+    lock=await page.evaluate(()=>({state:readActs(),house:readHouse(),stamp:actEvents.find(event=>event.type==="lock")?.elapsed}));
+    if(lock.stamp!==undefined)break;
+    assert.equal(lock.house.mode,"play",JSON.stringify(lock));
+    console.log("radio interrupted; returning to the desk",lock.house.x,lock.house.z,lock.house.armor);
   }
+  assert.equal(lock.state.act,3,"Receiver never tuned: "+JSON.stringify(lock));
+  assert.equal(lock.house.mode,"play");
+  if (zeroKill) {
+    assert.equal(lock.house.shots,0);
+    assert.equal(lock.house.eliminated,0);
+    assert.equal(lock.state.radio,"blocked");
+    assert(lock.house.actors.every(actor=>actor.hp>0 && actor.calledToGallery),JSON.stringify(lock));
+    await page.evaluate(()=>evadeGallery());
+    await page.waitForFunction(start=>readHouse().elapsed-start>15.25 || readHouse().mode!=="play",lock.stamp,{timeout:24000});
+    const blocked=await page.evaluate(()=>({state:readActs(),house:readHouse(),events:actEvents}));
+    console.log("m4-zero-kill",JSON.stringify({lock,blocked}));
+    assert.equal(blocked.house.mode,"play");
+    assert.equal(blocked.house.shots,0);
+    assert.equal(blocked.house.eliminated,0);
+    assert.equal(blocked.state.radio,"blocked");
+    assert.equal(blocked.state.remaining,12);
+    assert(blocked.house.actors.every(actor=>actor.reachedGallery),JSON.stringify(blocked));
+    assert(blocked.events.some(event=>event.type==="interference"));
+    assert.equal(await page.locator("#archive-time").isVisible(),false);
+  } else {
+  if (actCapture) {
+    await page.evaluate(()=>document.body.dataset.bodycamHud="1");
+    await page.waitForFunction(()=>document.querySelector("#radio-status").textContent);
+    await captureAct("act3-radio-tune-holdout");
+    await page.evaluate(()=>document.body.dataset.bodycamHud="0");
+  }
+  if (lock.state.radio==="blocked") {
+    await page.evaluate(()=>window.go(readHouse(),RADIO_POINT,true));
+    await page.waitForFunction(()=>readActs().radio==="transmitting" || readHouse().mode!=="play",null,{timeout:45000});
+    await page.evaluate(()=>stopDriver());
+  }
+  await page.waitForFunction(()=>readActs().radio==="transmitting");
+  await page.evaluate(()=>document.querySelector("#world").dispatchEvent(new MouseEvent("mousedown",{button:2,bubbles:true})));
+  await page.waitForFunction(()=>combatRead().ads>.5);
+  assert.equal((await page.evaluate(()=>readActs())).radio,"transmitting");
+  await page.evaluate(()=>document.querySelector("#world").dispatchEvent(new MouseEvent("mouseup",{button:2,bubbles:true})));
+  await page.keyboard.down("KeyW");
+  await delay(280);
+  await page.keyboard.up("KeyW");
+  await page.waitForFunction(()=>readHouse().mode!=="play",null,{timeout:16000});
+  const win=await read();
+  const radioEvents=await page.evaluate(()=>actEvents.filter(event=>["lock","resume","carrier","end"].includes(event.type)));
+  const transmission=radioEvents.at(-1).elapsed-(radioEvents.find(event=>event.type==="resume")?.elapsed ?? lock.stamp);
+  assert(transmission>=11.98 && transmission<12.15,JSON.stringify(radioEvents));
   assert.equal(win.mode,"win","Receiver never completed: "+JSON.stringify(win));
+  assert(Math.hypot(win.x-lock.house.x,win.z-lock.house.z)>.04,"player can move during automated transmission");
+  console.log("m4-transmission",JSON.stringify({lock:lock.state,transmission,events:radioEvents}));
   await page.waitForFunction(()=>document.querySelector("#archive-time").dateTime.length>0);
   await delay(380);
   assert.equal(await page.locator("#pause").isVisible(),false);
   await captureTape("06-footage-archived");
+  await captureAct("act3-footage-archived");
   console.log("win",win);
   const upperFrames=await page.evaluate(()=>window.upperFrameSummary());
   console.log("first-upper-floor",JSON.stringify(upperFrames));
@@ -1083,7 +1244,9 @@ try {
     console.log("m3-upper-combat-ms",JSON.stringify(combat));
     if(climbBudget){
       assert(combat.worst.ms<4,JSON.stringify(combat));
-      assert(upperFrames.meanFps>=59.5 && upperFrames.p95Ms<=16.85 && upperFrames.missedSlots<=1,JSON.stringify(upperFrames));
+      assert.equal(upperFrames.meanFps.toFixed(2),"60.00",JSON.stringify(upperFrames));
+      assert.equal(upperFrames.missedSlots,0,JSON.stringify(upperFrames));
+      assert(upperFrames.p95Ms<=16.85,JSON.stringify(upperFrames));
     }
   }
   if(upperFrameLimit)assert.ok(upperFrames.worst.ms<upperFrameLimit,
@@ -1119,7 +1282,7 @@ try {
     ?"● REC STOPPED // FOOTAGE ARCHIVED — UNIT 01":"● 记录停止 // 录像已归档 - 01 号");
   let firstTakeAudio;
   if (audioReport) firstTakeAudio = await page.evaluate(async () => ({
-    ...m2Audio, ...m2AudioStatus(), meter: await readGameplayAudioMeter(),
+    ...m2Audio, ...m2AudioStatus(), acts: actEvents, meter: await readGameplayAudioMeter(),
   }));
   let preReplay;
   if(m3Audit){
@@ -1135,6 +1298,7 @@ try {
   await page.locator("#start").click();
   assert.equal((await read()).doorOpen,false);
   assert.equal((await page.evaluate(()=>readPower())).on,false);
+  assert.deepEqual(await page.evaluate(()=>readActs()),initialAct);
   assert.ok(await page.evaluate(()=>cleanQuarters()));
   if(m3Audit){
     const replay=await page.evaluate(()=>readM3ReplayState());
@@ -1150,6 +1314,7 @@ try {
     assert.deepEqual(firstTakeAudio.failed, []);
     assert.ok(firstTakeAudio.meter.samples > 0 && firstTakeAudio.meter.peak > 0);
     assert.equal(firstTakeAudio.meter.clipped, 0);
+    assert(firstTakeAudio.meter.truePeakDb<=-1.5,JSON.stringify(firstTakeAudio.meter));
     for (const cue of [/boot-/, /flesh-/, /body-drop-/])
       assert(firstTakeAudio.cues.some(({ name, gain }) => cue.test(name) && gain > 0), cue.toString());
     assert.equal(replay.impacts, firstTakeAudio.impacts.length);
@@ -1218,6 +1383,7 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.gpuValidationErrors),[]);
   assert.deepEqual(errors,[]);
   console.log("Replay, classic HUD toggle, trigger handling, and error checks passed.");
+  }
   }
   const bindings=await page.evaluate(()=>gpuFragmentTextures);
   if(!compat) assert.ok(bindings.peak>0 && bindings.peak<=(m3Audit?15:16) && bindings.pipelines>0,JSON.stringify(bindings));
