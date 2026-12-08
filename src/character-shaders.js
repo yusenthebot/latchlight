@@ -1,7 +1,7 @@
-import { Color, DoubleSide, MathUtils, MeshPhysicalNodeMaterial, PhysicalLightingModel } from "three/webgpu";
+import { Color, DoubleSide, MathUtils, MeshPhysicalNodeMaterial, PhysicalLightingModel, Vector4 } from "three/webgpu";
 import {
-  context, diffuseContribution, materialColor, materialRoughness, mix, normalView, normalViewGeometry,
-  positionViewDirection, uniform, vec2, vec3, vec4,
+  context, diffuseContribution, float, Fn, If, materialColor, materialRoughness, mix, normalView, normalViewGeometry,
+  positionGeometry, positionViewDirection, uniform, uniformArray, vec2, vec3, vec4,
 } from "three/tsl";
 import { sampleRoomIrradiance } from "./level-gi.js";
 
@@ -147,6 +147,35 @@ function createTeethNodeMaterial(source, irradiance) {
 export const heroSkinMaterial = /_Skin$/i;
 export const heroClothMaterial = /_(?:Cloth_.+|Outfit|Footwear|Coverall|Undershirt|Boots(?:_Props)?)$/i;
 
+export const heroWoundSlotCount = 4;
+const woundUniforms = new WeakMap();
+export const heroWoundUniforms = mesh => woundUniforms.get(mesh);
+
+function addWounds(material, spots) {
+  // Capture the unskinned vertex attribute. The hit triangles are mapped back
+  // to this space once, so the wound sticks through animation and ragdoll.
+  const rest = positionGeometry.toVarying("v_woundRestPosition");
+  const wound = Fn(() => {
+    const mask = float(0).toVar();
+    If(spots.enabled.greaterThan(0), () => {
+      for (let i = 0; i < heroWoundSlotCount; i++) {
+        const center = spots.centers.element(i), normal = spots.normals.element(i);
+        const delta = rest.sub(center.xyz).mul(center.w).toVar();
+        const depth = delta.dot(normal.xyz).toVar();
+        const edge = delta.x.mul(13).add(delta.y.mul(7)).sin()
+          .mul(delta.z.mul(16).sub(delta.y.mul(9)).sin()).mul(.11).add(.96);
+        const shape = delta.dot(delta).add(depth.mul(depth).mul(7)).sqrt().mul(edge);
+        mask.assign(mask.max(shape.smoothstep(.19, 1).oneMinus().mul(normal.w)));
+      }
+    });
+    return mask;
+  })().toVar();
+  const base = vec4(material.colorNode ?? materialColor);
+  const wet = base.rgb.mul(vec3(.48, .16, .18)).add(vec3(.016, .00038, .00064));
+  material.colorNode = vec4(mix(base.rgb, wet, wound), base.a);
+  material.roughnessNode = mix(material.roughnessNode ?? materialRoughness, .12, wound);
+}
+
 const upgrades = [
   [heroSkinMaterial, createSkinNodeMaterial],
   [/_(?:Hair|Eyebrows)$/i, createHairNodeMaterial],
@@ -163,14 +192,25 @@ export function upgradeHeroMaterials(root, { levelGI } = {}) {
   const materials = new Map();
   root.traverse(mesh => {
     if (!mesh.isSkinnedMesh) return;
+    const sources = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const canWound = source => heroSkinMaterial.test(source.name) || heroClothMaterial.test(source.name);
+    if (sources.some(canWound)) woundUniforms.set(mesh, {
+      enabled: uniform(0),
+      centers: uniformArray(Array.from({ length: heroWoundSlotCount }, () => new Vector4(0, 0, 0, 0)), "vec4"),
+      normals: uniformArray(Array.from({ length: heroWoundSlotCount }, () => new Vector4(0, 0, 0, 0)), "vec4"),
+    });
     function upgrade(source) {
+      const factory = upgrades.find(([name]) => name.test(source.name))?.[1];
+      if (canWound(source)) {
+        const material = factory(source, irradiance);
+        addWounds(material, woundUniforms.get(mesh));
+        return material;
+      }
       if (!materials.has(source)) {
-        const factory = upgrades.find(([name]) => name.test(source.name))?.[1];
         materials.set(source, factory ? factory(source, irradiance) : source.clone());
       }
       return materials.get(source);
     }
-    const sources = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     // Thin facial parts, cards and layered clothing can shadow themselves at
     // the shoulder lamp's near plane. They still cast onto the room.
     if (sources.some(material => upgrades.some(([name]) => name.test(material.name))))

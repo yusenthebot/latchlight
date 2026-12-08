@@ -42,6 +42,7 @@
   "src/pane-fracture.js",
   "src/particles.js",
   "src/pcm-audio.js",
+  "src/postfx-bodycam.js",
   "src/prop-bounds.js",
   "src/quality.js",
   "src/quarters-bounce.js",
