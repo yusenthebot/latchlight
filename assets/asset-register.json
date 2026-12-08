@@ -1830,5 +1830,33 @@
     "files": {
       "audio/cc0-foley/stair-ir.wav": "a1bb54573a9122db3bca11660883c2dbe462e9518b558c1a80f72c9fa11e0d04"
     }
+  },
+  {
+    "title": "Round 3 Hero Infected - Downstairs Custodian & Upstairs Staffer",
+    "titleZh": "第三轮高精度感染者主角 - 楼下值班员与楼上夜班人员",
+    "creators": "MakeHuman / MPFB2 contributors (CC0); jartur69, onlytheghosts, toigo (MakeHuman CC0 skins/garments); Poly Haven (Denim Fabric 04, Cotton Jersey, Brown Leather - CC0); Carnegie Mellon University Graphics Lab Motion Capture Database (mocap.cs.cmu.edu); Quaternius Universal Animation Library (CC0); Latchlight contributors",
+    "license": "CC0 1.0 / Open Use (CMU Mocap) / MIT",
+    "notes": "Two distinct anatomical hero characters built headlessly in Blender 5.2 using MPFB2 v2.0.18 quad topology, MakeHuman CC0 photographic male skins (jartur69_old_slavic_male, onlytheghosts_old_eurasian_male), fitted MakeHuman CC0 garments and footwear with sculpted cloth folds, Poly Haven 2K CC0 fabric and leather PBR detail maps, native 31-bone cmu_mb rigs, real CMU Graphics Lab optical motion capture clips (137_15, 139_01, 105_16, 105_24, 144_17, 105_59, 140_01), and Quaternius CC0 reaction/collapse clips (Hit_Head, Hit_Chest, Death01). Baked to 2K WebP PBR maps.",
+    "notesZh": "在 Blender 5.2 无头管线中基于 MPFB2 v2.0.18 真实人体拓扑、MakeHuman CC0 实拍皮肤与服装、Poly Haven CC0 织物与皮革贴图、31 骨 cmu_mb 骨架、CMU 光学动捕 BVH 及 Quaternius CC0 受击倒地动作制作的两名高精度感染者主角，导出为 2K WebP PBR GLB。",
+    "source": [
+      "https://extensions.blender.org/add-ons/mpfb/",
+      "https://files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+      "https://files2.makehumancommunity.org/asset_packs/skins02/skins02_cc0.zip",
+      "https://files2.makehumancommunity.org/asset_packs/shoes01/shoes01_cc0.zip",
+      "https://files2.makehumancommunity.org/asset_packs/eyebrows01/eyebrows01_cc0.zip",
+      "https://polyhaven.com/a/denim_fabric_04",
+      "https://polyhaven.com/a/cotton_jersey",
+      "https://polyhaven.com/a/brown_leather",
+      "https://polyhaven.com/license",
+      "http://mocap.cs.cmu.edu/",
+      "https://github.com/una-dinosauria/cmu-mocap",
+      "https://quaternius.com/packs/universalanimationlibrary.html",
+      "https://github.com/J-Ponzo/gltf-universal-animation-library",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "infected/hero_downstairs.glb": "c709b183c27cc004cc579f85c59a1445730fe2687ad5d7cb9a51c768be65b804",
+      "infected/hero_upstairs.glb": "145b5255cae5f073784989b18b69a6d25f03c70ee82b353cdfce17143389ef25"
+    }
   }
 ]
