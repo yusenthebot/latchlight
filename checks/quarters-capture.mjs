@@ -30,6 +30,32 @@ window.recordQuartersAudio=()=>{
 };
 `;
 
+export const measureGameplayAudio = `
+window.startGameplayAudioMeter = async () => {
+  const { ctx, out } = audio;
+  const source = [
+    'class GameplayMeter extends AudioWorkletProcessor {',
+    'constructor() { super(); this.peak = this.clipped = this.samples = 0;',
+    'this.port.onmessage = () => this.port.postMessage({ peak: this.peak, clipped: this.clipped, samples: this.samples }); }',
+    'process([channels]) { for (const channel of channels) for (const value of channel) {',
+    'const level = Math.abs(value); this.peak = Math.max(this.peak, level); this.samples++;',
+    'if (level >= 1 || !Number.isFinite(level)) this.clipped++;',
+    '} return true; } }',
+    'registerProcessor("gameplay-meter", GameplayMeter);',
+  ].join("\\n");
+  const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+  try { await ctx.audioWorklet.addModule(url); }
+  finally { URL.revokeObjectURL(url); }
+  const meter = new AudioWorkletNode(ctx, "gameplay-meter");
+  out.connect(meter);
+  meter.connect(ctx.destination); // The processor leaves its output silent.
+  window.readGameplayAudioMeter = () => new Promise(resolve => {
+    meter.port.onmessage = ({ data }) => resolve(data);
+    meter.port.postMessage("measure");
+  });
+};
+`;
+
 // Compositor frames are delivered after the audio graph has rendered. Measure
 // the two capture clocks using the first stationary shots in the selected room.
 const filmFps=60;

@@ -421,8 +421,11 @@ export class HouseAudio extends FieldAudio {
         return [...takes.map(take => ({ ...take, layered: true })), ...radiation];
       }
     }
-    if (event.type === "infected-stumble") {
-      const takes = layeredFallTakes(draw, stairTread(event.position));
+    if (event.type === "infected-stumble" || event.type === "ragdoll-impact") {
+      const stair = event.contactKind === undefined ? stairTread(event.position) : event.contactKind === "tread";
+      const takes = layeredFallTakes(draw, stair, {
+        followUp: event.type === "ragdoll-impact", wall: event.contactKind === "wall",
+      });
       if (takes.length) return takes.map(take => ({ ...take, level: take.level * event.intensity }));
     }
     if (event.actorId === "breaker-panel" && event.type === "door-slam") {

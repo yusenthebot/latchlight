@@ -37,7 +37,7 @@ try {
   });
   if (checkout) {
     const files = execFileSync("git", ["-C", root, "ls-files", "-z", "--", "src", "tools"], { encoding: "utf8" });
-    runtime.push(...files.split("\0").filter(Boolean));
+    runtime.push(...files.split("\0").filter(name => name && !name.startsWith("tools/blender/")));
   } else {
     runtime.push(...JSON.parse(await readFile(join(source, "program-files.json"), "utf8")));
   }
@@ -47,7 +47,7 @@ try {
     await mkdir(dirname(join(game, item)), { recursive: true });
     await copyFile(join(root, item), join(game, item));
   }
-  for (const library of ["three", "ws"])
+  for (const library of ["three", "ws", "@dimforge/rapier3d-compat"])
     await cp(join(root, "node_modules", library), join(game, "node_modules", library), { recursive: true, dereference: true });
   for (const item of ["en.lproj", "zh.lproj", "host-lifetime.mjs"])
     await cp(join(source, item), join(resources, item), { recursive: true });

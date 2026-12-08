@@ -5,7 +5,7 @@ import {
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { houseActorGround } from "./solo-actor-ground.js";
 import { legContact } from "./leg-contact.js";
-import { upgradeHeroMaterials } from "./character-shaders.js";
+import { heroClothMaterial, heroSkinMaterial, upgradeHeroMaterials } from "./character-shaders.js";
 import { createRagdollRig } from "./ragdoll-rapier.js";
 import { newHeroTrauma, traceHeroCapsule } from "./solo-hero-physics.js";
 
@@ -120,10 +120,11 @@ function makeVolumes(find, optional) {
 }
 
 function createBloodSoak(root, meshes) {
-  const receivers = meshes.filter(mesh => /_(Skin|Outfit|Footwear)$/.test(mesh.material.name));
+  const receivesSoak = material => heroSkinMaterial.test(material.name) || heroClothMaterial.test(material.name);
+  const receivers = meshes.filter(mesh => [mesh.material].flat().some(receivesSoak));
   for (const mesh of receivers) {
     mesh.geometry = mesh.geometry.clone();
-    mesh.material.vertexColors = true;
+    for (const material of [mesh.material].flat().filter(receivesSoak)) material.vertexColors = true;
     const colors = new Float32Array(mesh.geometry.attributes.position.count * 3).fill(1);
     mesh.geometry.setAttribute("color", new BufferAttribute(colors, 3).setUsage(DynamicDrawUsage));
     mesh.computeBoundingSphere();
@@ -139,13 +140,15 @@ function createBloodSoak(root, meshes) {
     cast.near = 0;
     cast.far = .39;
     contacts.length = 0;
-    const hit = cast.intersectObjects(receivers, false, contacts)[0];
+    const hit = cast.intersectObjects(receivers, false, contacts).find(({ object, face }) =>
+      receivesSoak(Array.isArray(object.material) ? object.material[face.materialIndex] : object.material));
     if (!hit) return;
     const { position, normal: normals, color } = hit.object.geometry.attributes;
     const { a, b, c } = hit.face;
     Triangle.getInterpolatedAttribute(position, a, b, c, hit.barycoord, center);
     Triangle.getInterpolatedAttribute(normals, a, b, c, hit.barycoord, normal).normalize();
-    const radius = /_Skin$/.test(hit.object.material.name) ? .082 : .145;
+    const material = Array.isArray(hit.object.material) ? hit.object.material[hit.face.materialIndex] : hit.object.material;
+    const radius = heroSkinMaterial.test(material.name) ? .082 : .145;
     for (let i = 0; i < position.count; i++) {
       offset.fromBufferAttribute(position, i).sub(center);
       if (Math.abs(offset.dot(normal)) > radius * .32) continue;
@@ -500,7 +503,7 @@ export function createHeroActor(spec, asset, fallback = false, levelGI) {
       }
       return closest;
     },
-    impulse(hit, direction, clip) {
+    impulse(hit, direction, clip, strength = 1) {
       clearLayers();
       const { part, bone: joint, impulseBone = joint } = hit.capsule;
       const bone = impulseBone;
@@ -510,7 +513,7 @@ export function createHeroActor(spec, asset, fallback = false, levelGI) {
       if (scratch.lengthSq() < .0001) scratch.crossVectors(up, direction);
       if (scratch.lengthSq() < .0001) scratch.copy(lateral);
       const impulseAxis = scratch.normalize().applyQuaternion(bone.getWorldQuaternion(inv).invert()).clone();
-      springs.set(bone, { axis: impulseAxis, age: 0, strength: magnitude });
+      springs.set(bone, { axis: impulseAxis, age: 0, strength: magnitude * strength });
       select(clip, .06, true);
       mixer.update(0);
       layers(0);

@@ -51,9 +51,10 @@ export function createSkinNodeMaterial(source, irradiance) {
   const material = fromMaterial(source, new SkinNodeMaterial());
   if (!material.roughnessMap && material.roughness === 1) material.roughness = .53;
   material.metalness = 0;
-  material.clearcoat = .28;
+  const limbs = /_Limbs_Skin$/i.test(source.name);
+  material.clearcoat = limbs ? .14 : .28;
   material.clearcoatRoughness = .22;
-  material.specularIntensity = .61;
+  material.specularIntensity = limbs ? .42 : .61;
   return addRoomFill(material, irradiance, 1.15);
 }
 
@@ -67,7 +68,9 @@ export function createHairNodeMaterial(source, irradiance) {
   material.transparent = false;
   material.depthWrite = true;
   material.metalness = 0;
-  material.sheen = .35;
+  const cards = source.transparent || !!source.alphaMap;
+  material.sheen = cards ? .19 : .35;
+  if (cards) material.specularIntensity = .38;
   material.sheenRoughness = .45;
   material.sheenColor.setHex(0x837362);
   // A small warm multiple-scattering floor keeps the darkest strands legible
@@ -87,7 +90,7 @@ export function createEyeNodeMaterial(source, irradiance) {
   material.clearcoat = 1;
   material.clearcoatRoughness = .04;
   material.envMapIntensity = 1.1;
-  material.roughness = .27;
+  material.roughness = .04;
   material.metalness = 0;
   const sclera = materialColor.rgb.g.smoothstep(.09, .55);
   material.colorNode = mix(materialColor.rgb, materialColor.rgb.mul(vec3(1.03, .91, .89)), sclera);
@@ -101,15 +104,33 @@ export function upgradeClothMaterial(source, irradiance) {
   material.sheen = .25;
   material.sheenRoughness = .75;
   material.sheenColor.setHex(0x88858b);
+  if (/_Smock$/i.test(source.name)) {
+    material.sheen = .17;
+    material.specularIntensity = .34;
+  }
   material.roughnessNode = materialRoughness.sub(.55).mul(1.22).add(.57).clamp(.27, .88);
   return addRoomFill(material, irradiance, 1.03);
 }
 
+function createTeethNodeMaterial(source, irradiance) {
+  const material = fromMaterial(source);
+  material.metalness = 0;
+  material.clearcoat = .38;
+  material.clearcoatRoughness = .16;
+  material.specularIntensity = .46;
+  material.roughnessNode = materialRoughness.clamp(.20, .72);
+  return addRoomFill(material, irradiance, .72);
+}
+
+export const heroSkinMaterial = /_Skin$/i;
+export const heroClothMaterial = /_(?:Cloth_.+|Outfit|Footwear|Coverall|Undershirt|Boots(?:_Props)?)$/i;
+
 const upgrades = [
-  [/_(?:Skin)$/i, createSkinNodeMaterial],
+  [heroSkinMaterial, createSkinNodeMaterial],
   [/_(?:Hair|Eyebrows)$/i, createHairNodeMaterial],
-  [/_(?:Eyes)$/i, createEyeNodeMaterial],
-  [/_(?:Outfit|Footwear|Coverall|Undershirt|Boots_Props)$/i, upgradeClothMaterial],
+  [/_Eyes?(?:_Cornea)?$/i, createEyeNodeMaterial],
+  [/_Teeth$/i, createTeethNodeMaterial],
+  [heroClothMaterial, upgradeClothMaterial],
 ];
 
 export function upgradeHeroMaterials(root, { levelGI } = {}) {

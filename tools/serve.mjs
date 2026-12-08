@@ -36,6 +36,7 @@ const types = {
 const licenseFiles = new Set([
   join(root, "node_modules/three/LICENSE"),
   join(root, "node_modules/ws/LICENSE"),
+  join(root, "node_modules/@dimforge/rapier3d-compat/LICENSE"),
   join(root, "THIRD_PARTY.md"),
   join(root, "LICENSE"),
 ]);

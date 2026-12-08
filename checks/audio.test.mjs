@@ -264,4 +264,13 @@ test("M2 hit layers distinguish torso, skull, glancing glass and a stair collaps
   const thumps = stair.filter(({ name }) => name.includes("body-drop-"));
   assert.equal(thumps.length, 2);
   assert.ok(thumps[1].delay > .09);
+  assert.ok(stair.some(({ name }) => name === "cc0-foley/steel-ring.wav"));
+  const contact = { type: "ragdoll-impact", intensity: .7, position: { x: 4, y: 1, z: .5 } };
+  const wall = audio.contactTakes({ ...contact, contactKind: "wall" }, {});
+  const tread = audio.contactTakes({ ...contact, contactKind: "tread" }, {});
+  assert.equal(wall.length, 1);
+  assert.match(wall[0].name, /body-drop-[ab]/);
+  assert.equal(tread.length, 2);
+  assert.match(tread[0].name, /body-drop-[ab]/);
+  assert.equal(tread[1].name, "cc0-foley/steel-ring.wav");
 });

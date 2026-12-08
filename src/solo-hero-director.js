@@ -24,11 +24,11 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
   const guard = { hp: 1, root: { position: player } };
   let doorIntent, playerKnown;
 
-  function foley(actor, type, point, intensity, contactSurface) {
+  function foley(actor, type, point, intensity, contactSurface, contactKind) {
     const floorY = houseActorGround.surfaceAt(point.x, point.z, actor.root.position.y);
     const surface = contactSurface ?? world.surfaceAt({ x: point.x, y: floorY, z: point.z }).surface;
     interactions.emitInteraction({
-      type, surface, floorY, actorId: actor.id, intensity,
+      type, surface, floorY, actorId: actor.id, intensity, contactKind,
       position: { x: point.x, y: Math.max(point.y, floorY + .065), z: point.z },
     });
   }
@@ -235,6 +235,7 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
     beforeImpulse?.(injury);
     if (injury.dead) {
       actor.behavior = "collapse";
+      if (injury.part === "head") actor.impulse(contact, direction, "hit_head", .50);
       actor.die(ragdolls, contact, direction, rifle ? 29 : 21);
       stop(actor);
     } else actor.impulse(contact, direction, injury.clip);

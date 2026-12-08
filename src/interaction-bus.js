@@ -33,6 +33,7 @@ export const interactionProfiles = Object.freeze({
   "infected-vocal": Object.freeze({ radius: 14, fx: null }),
   "infected-breath": Object.freeze({ radius: 2.7, fx: null }),
   "infected-stumble": Object.freeze({ radius: 11, fx: "body-contact" }),
+  "ragdoll-impact": Object.freeze({ radius: 9, fx: "body-contact" }),
 });
 
 export function createInteractionBus({ route }) {
@@ -45,13 +46,16 @@ export function createInteractionBus({ route }) {
     },
     emitInteraction(input) {
       const { type, surface = "concrete", position, intensity = 1, floorY, roomId,
-        occludedBy, actorId, local = false } = input;
+        occludedBy, actorId, local = false, contactKind } = input;
       if (!Object.hasOwn(interactionProfiles, type) || !Object.hasOwn(surfaces, surface)
           || !position || ![position.x, position.y, position.z, intensity].every(Number.isFinite))
         throw new TypeError("Interactions need a supported type and surface, a world position and finite intensity");
       if (floorY !== undefined && !Number.isFinite(floorY)) throw new TypeError("Invalid interaction floor height");
+      if (contactKind !== undefined && !["floor", "wall", "tread"].includes(contactKind))
+        throw new TypeError("Invalid ragdoll contact kind");
       const event = Object.freeze({
         id: ++sequence, type, surface, floorY, roomId, occludedBy, actorId, local,
+        ...(contactKind === undefined ? {} : { contactKind }),
         intensity: Math.max(0, Math.min(2, intensity)),
         position: Object.freeze({ x: position.x, y: position.y, z: position.z }),
         fx: interactionProfiles[type].fx,

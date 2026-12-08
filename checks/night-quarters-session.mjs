@@ -6,12 +6,13 @@ import { join, resolve } from "node:path";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright-core";
-import { captureAudio, recordQuarters } from "./quarters-capture.mjs";
+import { captureAudio, measureGameplayAudio, recordQuarters } from "./quarters-capture.mjs";
 const film = process.env.LATCHLIGHT_HOUSE_FILM;
 const profile = process.env.LATCHLIGHT_HOUSE_PROFILE;
 const combatCapture = process.env.LATCHLIGHT_HOUSE_COMBAT_CAPTURE;
 const visualCapture = process.env.LATCHLIGHT_HOUSE_SCREENSHOTS;
 const tapeCapture = process.env.LATCHLIGHT_M1_SCREENSHOTS;
+const audioReport = process.env.LATCHLIGHT_M2_AUDIO_REPORT;
 const uncapped = process.env.LATCHLIGHT_UNCAPPED === "1";
 if (tapeCapture) mkdirSync(tapeCapture, { recursive: true });
 const upperFrameLimit = Number(process.env.LATCHLIGHT_HOUSE_MAX_UPPER_FRAME_MS);
@@ -36,7 +37,7 @@ try {
   assert.ok(reachable,"Night Quarters server did not start. "+startupLog);
   browser=await chromium.launch({channel:"chrome",headless:true,args:["--headless=new","--no-proxy-server",
     ...(uncapped?["--disable-frame-rate-limit","--disable-gpu-vsync"]:[])]});
-  const page=await browser.newPage({deviceScaleFactor:profile&&!combatCapture&&!visualCapture&&!tapeCapture?2:1,viewport:visualCapture||film||tapeCapture?{width:1920,height:1080}:profile&&!combatCapture?{width:1440,height:900}:
+  const page=await browser.newPage({deviceScaleFactor:profile&&!combatCapture&&!visualCapture&&!tapeCapture&&!audioReport?2:1,viewport:visualCapture||film||tapeCapture||audioReport?{width:1920,height:1080}:profile&&!combatCapture?{width:1440,height:900}:
     {width:process.env.LATCHLIGHT_HOUSE_STILL?1440:960,height:process.env.LATCHLIGHT_HOUSE_STILL?900:600}});
   const errors=[];
   const roleAssets=new Map();
@@ -162,6 +163,13 @@ try {
           canvas:[canvas.width,canvas.height],worldScale:canvas.bodycamDiagnostics()?.worldScale};
       };
       const samples=[];
+      const m2Audio = { cues: [], impacts: [] };
+      window.m2Audio = m2Audio;
+      window.m2AudioStatus = () => ({ failed: audio.commercialFailures,
+        running: audio.ctx?.state === "running" });
+      interactions.subscribe(event => {
+        if (${Boolean(audioReport)} && mode === "play" && event.contactKind) m2Audio.impacts.push(event);
+      });
       const report=audio.report.bind(audio), muzzleFlash=flash.fire.bind(flash);
       const shoulderKick=shoulderSpring.impulse.bind(shoulderSpring);
       shoulderSpring.impulse=n=>{kicks++;shoulderKick(n);};
@@ -175,6 +183,8 @@ try {
       };
       audio.sample=(...args)=>{
         if (/^house-(rifle|sidearm)-/.test(args[0]) && args[6]==="shot") samples.push(args[0]);
+        if (${Boolean(audioReport)} && mode === "play" && args[0].startsWith("cc0-foley/") && audio.samples.has(args[0]))
+          m2Audio.cues.push({ name: args[0], gain: args[1], delay: args[3] });
         return sample(...args);
       };
       audio.houseImpact=(...args)=>{bodyContact(...args);contacts++;};
@@ -318,7 +328,12 @@ try {
         const whole=combat.units.flatMap(actor=>actor.meshes).every((mesh,i)=>
           mesh.visible && mesh.geometry===inventory[i][0] && mesh.geometry.index?.count===inventory[i][1]);
         const result={firstSteps,slabSteps,quietSteps,afterFallSteps:steps.length-afterFall,
-          immediateFlinch,whole,hitlog,actors:combat.debugState(),support:combat.units.map(groundClearance)};
+          immediateFlinch,whole,hitlog,actors:combat.debugState(),support:combat.units.map(groundClearance),
+          rest:combat.units.map(({ragdoll})=>ragdoll && ({
+            age:ragdoll.age, quiet:ragdoll.quiet,
+            speed:Math.max(...[...ragdoll.parts.values()].map(({body})=>new T.Vector3().copy(body.linvel()).length())),
+            spin:Math.max(...[...ragdoll.parts.values()].map(({body})=>new T.Vector3().copy(body.angvel()).length())),
+          }))};
         combat.reset();
         contacts=0;
         return result;
@@ -632,7 +647,7 @@ try {
         };
       };
       window.stopDriver=()=>{window.drive=null;finger(false);raiseSights(false);holdTo=0;keys.clear();};
-    `+(film?captureAudio:"")});
+    `+(film?captureAudio:"")+(audioReport?measureGameplayAudio:"")});
   });
   const captureTape=async name=>{
     if(tapeCapture) await page.screenshot({path:join(tapeCapture,name+".png")});
@@ -665,6 +680,10 @@ try {
   assert.ok(heroes.support.every(gap=>Math.abs(gap)<.035),JSON.stringify(heroes.support));
   await page.keyboard.press("Enter");
   await page.waitForFunction(()=>window.readHouse?.().mode==="play");
+  if (audioReport) {
+    await page.waitForFunction(() => m2AudioStatus().running);
+    await page.evaluate(() => startGameplayAudioMeter());
+  }
   const foley=await page.evaluate(()=>checkRecordedFoley());
   assert.deepEqual(foley,{failures:[],decoded:24});
   console.log("recorded-foley",foley);
@@ -968,10 +987,28 @@ try {
   }
   assert.equal(await page.locator("#title").textContent(),language==="en"
     ?"● REC STOPPED // FOOTAGE ARCHIVED — UNIT 01":"● 记录停止 // 录像已归档 - 01 号");
+  let firstTakeAudio;
+  if (audioReport) firstTakeAudio = await page.evaluate(async () => ({
+    ...m2Audio, ...m2AudioStatus(), meter: await readGameplayAudioMeter(),
+  }));
   await page.locator("#start").click();
   assert.equal((await read()).doorOpen,false);
   assert.equal((await page.evaluate(()=>readPower())).on,false);
   assert.ok(await page.evaluate(()=>cleanQuarters()));
+  if (audioReport) {
+    await delay(450);
+    const replay = await page.evaluate(() => ({
+      impacts: m2Audio.impacts.length, ...m2AudioStatus(),
+    }));
+    writeFileSync(audioReport, JSON.stringify({ ...firstTakeAudio, replay }, null, 2));
+    assert.deepEqual(firstTakeAudio.failed, []);
+    assert.ok(firstTakeAudio.meter.samples > 0 && firstTakeAudio.meter.peak > 0);
+    assert.equal(firstTakeAudio.meter.clipped, 0);
+    for (const cue of [/boot-/, /flesh-/, /body-drop-/])
+      assert(firstTakeAudio.cues.some(({ name, gain }) => cue.test(name) && gain > 0), cue.toString());
+    assert.equal(replay.impacts, firstTakeAudio.impacts.length);
+    assert(replay.running);
+  }
   await page.evaluate(()=>checkCrackedWindow());
   assert.equal((await read()).shots,0);
   assert.equal((await read()).automatic,false);

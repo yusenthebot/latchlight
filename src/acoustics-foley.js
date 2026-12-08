@@ -219,14 +219,15 @@ export function layeredFootTakes(event, draw) {
   ].filter(take => take.name);
 }
 
-export function layeredFallTakes(draw, stair = false) {
+export function layeredFallTakes(draw, stair = false, { followUp = false, wall = false } = {}) {
   const heavy = draw(combatBanks.weight);
   if (!heavy) return [];
-  const next = stair ? draw(combatBanks.weight) : null;
+  const next = stair && !followUp ? draw(combatBanks.weight) : null;
   return [
-    layer(heavy, .86, 4100, 0, { pitch: .91, highpass: 41, lowShelf: 4 }),
-    layer(draw(combatBanks.cloth), .32, 5800, .025, { pitch: .82, highpass: 300 }),
+    layer(heavy, followUp ? .49 : .86, wall ? 3300 : 4100, 0, { pitch: wall ? .96 : .91, highpass: 41, lowShelf: 4 }),
+    layer(!followUp && draw(combatBanks.cloth), .32, 5800, .025, { pitch: .82, highpass: 300 }),
     layer(next, .49, 2900, .118, { pitch: .82, highpass: 47, lowShelf: 5 }),
-    layer(stair && draw(bootBanks.metal), .33, 7800, .128, { pitch: .89, highpass: 340 }),
+    layer(stair && !followUp && draw(bootBanks.metal), .26, 7800, .128, { pitch: .89, highpass: 340 }),
+    layer(stair && draw(combatBanks.ring), .23, 7100, followUp ? .018 : .128, { pitch: .89, highpass: 340 }),
   ].filter(take => take.name);
 }
