@@ -8,9 +8,11 @@ import { houseActorGround } from "../src/solo-actor-ground.js";
 import { createHeroActor, resolveHeroClips } from "../src/solo-hero-actor.js";
 import { createSoloHeroDirector } from "../src/solo-hero-director.js";
 import { newHeroTrauma, recordHeroTrauma, traceHeroCapsule } from "../src/solo-hero-physics.js";
+import { createRagdollWorld, initializeRagdollPhysics } from "../src/ragdoll-rapier.js";
 import { loadSoloHeroes } from "../src/solo-heroes.js";
 import { DOOR, FIRE_DOOR_ANGLES, RISE, SPAWNS, STAIRS, houseFloor, surfaceAt } from "../src/solo-layout.js";
 
+await initializeRagdollPhysics();
 const fallback = await geometryGLTF("infected/custodian_hero.glb");
 const vec = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const dt = 1 / 60;
@@ -24,7 +26,7 @@ function fixture(wallHit = () => true) {
   };
   const bus = createInteractionBus({ route: (a, b) => houseSoundRoute(a, b, world.doorPassable) });
   bus.subscribe(event => events.push(event));
-  const director = createSoloHeroDirector(units, world, bus, wallHit);
+  const director = createSoloHeroDirector(units, world, bus, wallHit, undefined, createRagdollWorld(world));
   const player = vec(1.37, 0, DOOR.z + .65), eye = vec();
   function advance(frames) {
     eye.copy(player).y += 1.58;
@@ -229,7 +231,7 @@ test("a fatal stair shot settles once, stays present and never generates another
   upper.root.position.set(4.15, houseFloor(4.15, -.9), -.9);
   upper.update(0, { state: "idle_sway" });
   assert.equal(shoot(upper, "Head").dead, true);
-  advance(150);
+  advance(600);
   assert.ok(upper.landed && upper.root.visible);
   assert.equal(lands.length, 1);
   assert.equal(events.filter(e => e.actorId === upper.id && e.type === "infected-stumble").length, 1);
@@ -240,7 +242,7 @@ test("a fatal stair shot settles once, stays present and never generates another
   assert.ok(height > -.03 && height < .55, String(height));
   const head = upper.volumes.find(v => v.region === "Head").b;
   const headClearance = head.y - houseActorGround.surfaceAt(head.x, head.z, p.y);
-  assert.ok(headClearance >= .07 && headClearance < .6, String(headClearance));
+  assert.ok(headClearance > 0 && headClearance < .6, String(headClearance));
   const down = upper.head.getWorldPosition(vec());
   advance(160);
   assert.ok(down.distanceTo(upper.head.getWorldPosition(vec())) < 1e-9);

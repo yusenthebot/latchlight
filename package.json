@@ -9,6 +9,7 @@
     "test:solo": "node checks/night-quarters-session.mjs"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "three": "0.187.0",
     "ws": "8.23.0"
   },

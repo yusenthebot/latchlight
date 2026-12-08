@@ -1,7 +1,7 @@
 import { MathUtils, Ray, Vector3 } from "three/webgpu";
 import { houseSoundRoute } from "./acoustics-indoor.js";
 import { houseActorGround } from "./solo-actor-ground.js";
-import { DOOR, RISE, STAIRS, houseNext } from "./solo-layout.js";
+import { DOOR, RISE, houseNext } from "./solo-layout.js";
 import { moveHero, recordHeroTrauma } from "./solo-hero-physics.js";
 
 const { clamp, damp, smoothstep } = MathUtils;
@@ -17,16 +17,16 @@ const patrol = [
 ];
 const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
-export function createSoloHeroDirector(units, world, interactions, wallHit, lamp) {
+export function createSoloHeroDirector(units, world, interactions, wallHit, lamp, ragdolls, levelGI) {
   const player = new Vector3(), eye = new Vector3(), aim = new Vector3(), beam = new Vector3();
   const target = new Vector3(), heading = new Vector3(), previous = new Vector3();
   const impact = new Vector3(), attackRay = new Ray();
   const guard = { hp: 1, root: { position: player } };
   let doorIntent, playerKnown;
 
-  function foley(actor, type, point, intensity) {
+  function foley(actor, type, point, intensity, contactSurface) {
     const floorY = houseActorGround.surfaceAt(point.x, point.z, actor.root.position.y);
-    const surface = world.surfaceAt({ x: point.x, y: floorY, z: point.z }).surface;
+    const surface = contactSurface ?? world.surfaceAt({ x: point.x, y: floorY, z: point.z }).surface;
     interactions.emitInteraction({
       type, surface, floorY, actorId: actor.id, intensity,
       position: { x: point.x, y: Math.max(point.y, floorY + .065), z: point.z },
@@ -34,6 +34,7 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
   }
 
   function reset() {
+    ragdolls.reset();
     doorIntent = "closed";
     playerKnown = false;
     for (const actor of units) {
@@ -43,7 +44,7 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
         behavior: downstairs ? "behind-door" : "patrol",
         downstairs, visible: false, glare: false, alert: 0, listen: 0, hold: 0, retreat: 0,
         recovery: 0, cool: 0, notice: 0, sense: 0, breath: downstairs ? .9 : 2.25,
-        patrolIndex: 0, crossedDoor: false, lunge: null, fallAge: 0,
+        patrolIndex: 0, crossedDoor: false, lunge: null,
         motion: new Vector3(), goal: new Vector3(), remembered: new Vector3(), look: new Vector3(),
       });
     }
@@ -231,22 +232,12 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
     actor.remembered.copy(player);
     actor.look.copy(player).y += 1.4;
     actor.motion.multiplyScalar(.56).addScaledVector(direction, injury.dead ? 1.15 : .46).setY(0);
-    if (injury.dead) {
-      actor.hp = 0;
-      actor.behavior = "collapse";
-      // Death footage rolls back from its forward axis. Align that axis into the impact.
-      actor.fallYaw = Math.atan2(-actor.motion.x, -actor.motion.z);
-      const p = actor.root.position;
-      if (p.x >= STAIRS.minX && p.x <= STAIRS.maxX && p.z >= STAIRS.far && p.z <= STAIRS.near) {
-        // On the flight, let the body fall along the treads. A sideways fall
-        // would bridge the entire stair and force the limbs into the walls.
-        actor.fallYaw = actor.motion.z > 0 ? Math.PI : 0;
-        actor.motion.x *= .18;
-      }
-      actor.fallDuration = clamp(actor.duration("collapse_death"), .85, 1.50);
-    }
     beforeImpulse?.(injury);
-    actor.impulse(contact, direction, injury.clip);
+    if (injury.dead) {
+      actor.behavior = "collapse";
+      actor.die(ragdolls, contact, direction, rifle ? 29 : 21);
+      stop(actor);
+    } else actor.impulse(contact, direction, injury.clip);
     return injury;
   }
 
@@ -255,32 +246,21 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
     player.copy(floor);
     playerKnown = true;
     const damage = [];
+    levelGI?.advance?.(dt);
+    ragdolls.advance(dt, foley, (actor, point) => {
+      if (actor.landed) return;
+      actor.landed = true;
+      actor.behavior = "down";
+      point.y = houseActorGround.surfaceAt(point.x, point.z, point.y) + .05;
+      if (!actor.ragdoll.impacted) foley(actor, "infected-stumble", point, .85);
+      onLand?.(actor, point);
+    });
     for (const actor of units) {
       const p = actor.root.position;
       const options = units.filter(peer => peer !== actor);
       options.push(guard);
       if (!actor.hp) {
-        if (actor.landed) continue;
-        actor.fallAge += dt;
-        actor.motion.multiplyScalar(Math.exp(-3.8 * dt));
-        moveHero(actor, actor.motion.x * dt, actor.motion.z * dt, world, options);
-        actor.root.rotation.y += clamp(angleDiff(actor.root.rotation.y, actor.fallYaw), -dt * 2, dt * 2);
-        const phase = actor.fallAge / actor.fallDuration;
-        present(actor, dt, "collapse_death", {
-          rate: actor.duration("collapse_death") / actor.fallDuration,
-          fallWorld: world, fallBlend: smoothstep(phase, .45, .96),
-        });
-        if (phase >= 1) {
-          actor.settleFall(world);
-          actor.landed = true;
-          actor.behavior = "down";
-          stop(actor);
-          const settling = actor.volumes.find(volume => volume.region === "Abdomen").a;
-          impact.copy(settling).y = houseActorGround.surfaceAt(settling.x, settling.z, p.y) + .05;
-          foley(actor, "infected-stumble", impact, 1);
-          foley(actor, "gear-rustle", impact, .63);
-          onLand?.(actor, impact);
-        }
+        actor.illuminateCorpse(dt);
         continue;
       }
       for (const timer of ["alert", "listen", "hold", "retreat", "recovery", "cool", "notice", "breath"])

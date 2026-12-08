@@ -1,0 +1,158 @@
+import { Color, MathUtils, MeshPhysicalNodeMaterial, PhysicalLightingModel } from "three/webgpu";
+import {
+  context, diffuseContribution, materialColor, materialRoughness, mix, normalView, normalViewGeometry,
+  positionViewDirection, uniform, vec2, vec3, vec4,
+} from "three/tsl";
+import { sampleRoomIrradiance } from "./level-gi.js";
+
+class SkinLightingModel extends PhysicalLightingModel {
+  direct(input, builder) {
+    const { lightColor, lightDirection, reflectedLight } = input;
+    const peak = lightColor.r.max(lightColor.g).max(lightColor.b);
+    const light = lightColor.div(peak.sub(1.4).max(0).mul(.55).add(1));
+    super.direct({ ...input, lightColor: light.mul(.82) }, builder);
+
+    // Use the geometry normal for the scatter lobe so pore normals don't punch
+    // holes into the terminator. The physical lobes still use the mapped normal.
+    const cosine = normalViewGeometry.dot(lightDirection);
+    const wrap = cosine.add(.38).div(1.38).clamp().pow(1.45);
+    const fringe = cosine.smoothstep(-.38, .03).mul(cosine.smoothstep(.02, .76).oneMinus());
+    const scatter = vec3(.18, .15, .13).mul(wrap)
+      .add(vec3(.31, .065, .036).mul(fringe));
+    reflectedLight.directDiffuse.addAssign(diffuseContribution.mul(light, scatter, 1 / Math.PI));
+  }
+}
+
+class SkinNodeMaterial extends MeshPhysicalNodeMaterial {
+  setupLightingModel() {
+    return new SkinLightingModel(this.useClearcoat, this.useSheen);
+  }
+}
+
+function fromMaterial(source, target = new MeshPhysicalNodeMaterial()) {
+  const owned = source.clone();
+  // Keep glTF's texture transforms and alpha settings. Clone the material state
+  // while sharing its immutable textures.
+  for (const key of Object.keys(owned)) {
+    if (key !== "uuid" && key !== "type") target[key] = owned[key];
+  }
+  return target;
+}
+
+function addRoomFill(material, irradiance, strength) {
+  if (irradiance) material.contextNode = context({
+    ...material.contextNode?.getFlowContextData(),
+    getGI: () => irradiance.mul(strength),
+  });
+  return material;
+}
+
+export function createSkinNodeMaterial(source, irradiance) {
+  const material = fromMaterial(source, new SkinNodeMaterial());
+  if (!material.roughnessMap && material.roughness === 1) material.roughness = .53;
+  material.metalness = 0;
+  material.clearcoat = .28;
+  material.clearcoatRoughness = .22;
+  material.specularIntensity = .61;
+  return addRoomFill(material, irradiance, 1.15);
+}
+
+export function createHairNodeMaterial(source, irradiance) {
+  const material = fromMaterial(source);
+  // The tint floor is in linear color, after sampling the baked strands.
+  const floor = new Color(0x2a211e);
+  material.colorNode = vec4(materialColor.rgb.mul(.92).add(vec3(floor.r, floor.g, floor.b)), materialColor.a);
+  material.alphaHash = true;
+  material.alphaTest = 0;
+  material.transparent = false;
+  material.depthWrite = true;
+  material.metalness = 0;
+  material.sheen = .35;
+  material.sheenRoughness = .45;
+  material.sheenColor.setHex(0x837362);
+  // A small warm multiple-scattering floor keeps the darkest strands legible
+  // when the shoulder lamp grazes them and scene radiance is low.
+  const rim = normalView.dot(positionViewDirection).clamp().oneMinus().pow(2);
+  material.emissiveNode = material.colorNode.rgb.mul(rim.mul(.22).add(.16))
+    .add(vec3(.013, .009, .006).mul(rim.mul(.6).add(.72)));
+  // The strand cards run along UV V. Use the derivative-based UV frame when
+  // the mesh doesn't carry tangents, without an anisotropy texture.
+  material.anisotropyNode = vec2(0, .72);
+  material.roughnessNode = materialRoughness.mul(.78).clamp(.26, .66);
+  return addRoomFill(material, irradiance, 1.13);
+}
+
+export function createEyeNodeMaterial(source, irradiance) {
+  const material = fromMaterial(source);
+  material.clearcoat = 1;
+  material.clearcoatRoughness = .04;
+  material.envMapIntensity = 1.1;
+  material.roughness = .27;
+  material.metalness = 0;
+  const sclera = materialColor.rgb.g.smoothstep(.09, .55);
+  material.colorNode = mix(materialColor.rgb, materialColor.rgb.mul(vec3(1.03, .91, .89)), sclera);
+  const rim = normalView.dot(positionViewDirection).clamp().oneMinus().pow(3).mul(.08);
+  material.emissiveNode = materialColor.rgb.mul(vec3(.83, .74, .70), rim);
+  return addRoomFill(material, irradiance, 1.07);
+}
+
+export function upgradeClothMaterial(source, irradiance) {
+  const material = fromMaterial(source);
+  material.sheen = .25;
+  material.sheenRoughness = .75;
+  material.sheenColor.setHex(0x88858b);
+  material.roughnessNode = materialRoughness.sub(.55).mul(1.22).add(.57).clamp(.27, .88);
+  return addRoomFill(material, irradiance, 1.03);
+}
+
+const upgrades = [
+  [/_(?:Skin)$/i, createSkinNodeMaterial],
+  [/_(?:Hair|Eyebrows)$/i, createHairNodeMaterial],
+  [/_(?:Eyes)$/i, createEyeNodeMaterial],
+  [/_(?:Outfit|Footwear|Coverall|Undershirt|Boots_Props)$/i, upgradeClothMaterial],
+];
+
+export function upgradeHeroMaterials(root, { levelGI } = {}) {
+  const irradiance = uniform(new Color());
+  const target = new Color();
+  const probe = levelGI ?? { sampleRoomIrradiance };
+  const materials = new Map();
+  root.traverse(mesh => {
+    if (!mesh.isSkinnedMesh) return;
+    function upgrade(source) {
+      if (!materials.has(source)) {
+        const factory = upgrades.find(([name]) => name.test(source.name))?.[1];
+        materials.set(source, factory ? factory(source, irradiance) : source.clone());
+      }
+      return materials.get(source);
+    }
+    const sources = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    // Thin facial parts, cards and layered clothing can shadow themselves at
+    // the shoulder lamp's near plane. They still cast onto the room.
+    if (sources.some(material => upgrades.some(([name]) => name.test(material.name))))
+      mesh.receiveShadow = false;
+    const replacements = sources.map(upgrade);
+    mesh.material = Array.isArray(mesh.material) ? replacements : replacements[0];
+  });
+
+  return {
+    update(position, dt) {
+      const { color, intensity } = probe.sampleRoomIrradiance(position);
+      target.copy(color).multiplyScalar(intensity * 1.75);
+      irradiance.value.lerp(target, dt > 0 ? 1 - Math.exp(-5.2 * dt) : 1);
+    },
+  };
+}
+
+export async function createCharacterRoomProbe(world) {
+  if (world.levelGI?.sampleRoomIrradiance) return world.levelGI;
+  // createEncounter receives the world facade. Reuse the baker's measured
+  // room data without allocating another pair of lightmap textures.
+  const metadata = await fetch("assets/level/lightmap-meta.json")
+    .then(response => response.ok ? response.json() : null).catch(() => null);
+  let blend = Number(Boolean(world.powerOn));
+  return {
+    advance(dt) { blend = MathUtils.damp(blend, Number(Boolean(world.powerOn)), 5.4, dt); },
+    sampleRoomIrradiance(position) { return sampleRoomIrradiance(position, blend, metadata); },
+  };
+}

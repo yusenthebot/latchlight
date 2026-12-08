@@ -5,10 +5,16 @@ import { loadDischarge } from "./quarters-discharge.js";
 import { loadSoloHeroes } from "./solo-heroes.js";
 import { createSoloHeroDirector } from "./solo-hero-director.js";
 import { houseFloor } from "./solo-layout.js";
+import { createCharacterRoomProbe } from "./character-shaders.js";
+import { createRagdollWorld, initializeRagdollPhysics } from "./ragdoll-rapier.js";
 import { createSoloWoundFx } from "./solo-wound-fx.js";
 
 export async function createEncounter(scene, world, audio, maps, interactions) {
-  const [units, discharge] = await Promise.all([loadSoloHeroes(scene), loadDischarge(scene, world)]);
+  const [levelGI, discharge] = await Promise.all([
+    createCharacterRoomProbe(world), loadDischarge(scene, world), initializeRagdollPhysics(),
+  ]);
+  const units = await loadSoloHeroes(scene, { levelGI });
+  const ragdolls = createRagdollWorld(world);
   const fx = createParticles(scene, maps);
   const wounds = createSoloWoundFx(scene, world);
   const marks = createImpactMarks(scene, world.ruin.plaster);
@@ -30,7 +36,7 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
   }
 
   const lamp = scene.getObjectByName("Bodycam shoulder LED");
-  const director = createSoloHeroDirector(units, world, interactions, wallHit, lamp);
+  const director = createSoloHeroDirector(units, world, interactions, wallHit, lamp, ragdolls, levelGI);
 
   function reset() {
     audio.clearVoices();
@@ -189,6 +195,10 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
       id: actor.id, role: actor.spec.role, fallback: actor.fallback, hp: actor.hp,
       state: actor.behavior, clip: actor.clip, phase: actor.phase, speed: actor.speed,
       position: actor.root.position.toArray(), landed: actor.landed, trauma: { ...actor.trauma },
+      ragdoll: actor.ragdoll && {
+        bodies: actor.ragdoll.parts.size, settled: actor.ragdoll.settled,
+        contacts: [...actor.ragdoll.contacts], maxPenetration: actor.ragdoll.maxPenetration,
+      },
     })),
     hear: director.hear, hearInteraction: director.hearInteraction,
     openDoor: director.openDoor, crackDoor: director.crackDoor, closeDoor: director.closeDoor,

@@ -17,6 +17,8 @@ const optionalArchitecture = "/assets/level/night-quarters-arch.glb";
 const types = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
+  ".mjs": "text/javascript",
+  ".wasm": "application/wasm",
   ".json": "application/json",
   ".txt": "text/plain; charset=utf-8",
   ".css": "text/css",
@@ -65,6 +67,7 @@ const server = http.createServer(async (req, res) => {
       "src",
       "node_modules/three/build",
       "node_modules/three/examples/jsm",
+      "node_modules/@dimforge/rapier3d-compat/dist",
     ].some((dir) => file.startsWith(join(root, dir) + sep));
     if (!allowed && !licenseFiles.has(file) && file !== join(root, "index.html"))
       throw Error("missing");

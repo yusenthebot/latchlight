@@ -5,7 +5,9 @@ import {
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { houseActorGround } from "./solo-actor-ground.js";
 import { legContact } from "./leg-contact.js";
-import { createHeroFallSupport, newHeroTrauma, traceHeroCapsule } from "./solo-hero-physics.js";
+import { upgradeHeroMaterials } from "./character-shaders.js";
+import { createRagdollRig } from "./ragdoll-rapier.js";
+import { newHeroTrauma, traceHeroCapsule } from "./solo-hero-physics.js";
 
 const { clamp, damp } = MathUtils;
 const clipNames = {
@@ -165,7 +167,86 @@ function createBloodSoak(root, meshes) {
   return { stamp, reset };
 }
 
-export function createHeroActor(spec, asset, fallback = false) {
+const facialNames = [
+  "blink_L", "blink_R", "eyeWide_L", "eyeWide_R", "browDown_L", "browDown_R", "browInnerUp",
+  "noseSneer_L", "noseSneer_R", "cheekSquint_L", "cheekSquint_R", "jawOpen", "mouthSnarl",
+  "mouthOpenFrown", "painWince", "headTwitchOffset",
+];
+
+export function createHeroExpressions(meshes, seed = 29) {
+  const targets = facialNames.flatMap(name => {
+    const matches = meshes.flatMap(mesh => {
+      const index = mesh.morphTargetDictionary?.[name];
+      return Number.isInteger(index) && mesh.morphTargetInfluences?.[index] !== undefined
+        ? [{ influences: mesh.morphTargetInfluences, index }] : [];
+    });
+    return matches.length ? [{ name, matches }] : [];
+  });
+  let age, blinkAt, random, hitAge, tension, attack, stare, dead;
+
+  function nextBlink() {
+    random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+    return 2.4 + random / 4294967296 * 2.4;
+  }
+
+  function update(dt, { alert = false, wide = false, lunge = false } = {}) {
+    if (!targets.length) return;
+    age += dt;
+    hitAge += dt;
+    tension = damp(tension, alert ? 1 : 0, 11, dt);
+    attack = damp(attack, lunge ? 1 : 0, lunge ? 26 : 13, dt);
+    stare = damp(stare, wide ? 1 : 0, 16, dt);
+    const breath = .5 + .5 * Math.sin(age * 2.8);
+    let blink = 0;
+    if (age >= blinkAt) {
+      const since = age - blinkAt;
+      if (since > .185) blinkAt += nextBlink();
+      else if (!lunge && !wide && !dead)
+        blink = since < .060 ? MathUtils.smoothstep(since, 0, .060) :
+          1 - MathUtils.smoothstep(since, .073, .185);
+    }
+    const wince = 1 - MathUtils.smoothstep(hitAge, 0, .35);
+    const twitch = wince > 0 ? Math.sin(hitAge * 37) * wince : 0;
+    const weights = dead ? {
+      blink_L: .45, blink_R: .45, jawOpen: .35, mouthOpenFrown: .5, headTwitchOffset: .4,
+    } : {
+      blink_L: Math.max(blink, wince * .85), blink_R: Math.max(blink * .965, wince * .85),
+      eyeWide_L: Math.max(.78 * stare, .32 * attack) * (1 - wince),
+      eyeWide_R: Math.max(.73 * stare, .29 * attack) * (1 - wince),
+      browDown_L: Math.max(.56 * tension, .91 * attack),
+      browDown_R: Math.max(.50 * tension, .89 * attack),
+      browInnerUp: .22 * stare + .34 * wince,
+      noseSneer_L: .12 * tension * (1 - attack) + .72 * attack,
+      noseSneer_R: .09 * tension * (1 - attack) + .69 * attack,
+      cheekSquint_L: Math.max(.41 * tension, .62 * wince) * (1 - .88 * stare),
+      cheekSquint_R: Math.max(.38 * tension, .60 * wince) * (1 - .88 * stare),
+      jawOpen: clamp(MathUtils.lerp(.08 + .18 * breath, .76 + .16 * breath, attack) + .29 * wince, 0, 1),
+      mouthSnarl: MathUtils.lerp(.16 * tension, .85, attack),
+      mouthOpenFrown: .10 + .16 * breath + .16 * wince,
+      painWince: .95 * wince,
+      headTwitchOffset: Math.max(0, twitch * .44),
+    };
+    for (const { name, matches } of targets)
+      for (const { influences, index } of matches) influences[index] = weights[name] ?? 0;
+  }
+
+  function reset() {
+    age = tension = attack = stare = 0;
+    hitAge = Infinity;
+    dead = false;
+    random = seed;
+    blinkAt = nextBlink();
+    update(0);
+  }
+  reset();
+  return {
+    update, reset,
+    hit() { hitAge = 0; update(0); },
+    die() { dead = true; update(0); },
+  };
+}
+
+export function createHeroActor(spec, asset, fallback = false, levelGI) {
   const root = new Group();
   root.name = spec.id;
   const body = clone(asset.scene);
@@ -178,25 +259,6 @@ export function createHeroActor(spec, asset, fallback = false) {
     node.castShadow = node.receiveShadow = true;
     node.frustumCulled = false;
     meshes.push(node);
-    if (!fallback && node.material?.name) {
-      node.material = node.material.clone();
-      const material = node.material;
-      if (/_Skin$/.test(material.name)) {
-        material.roughness = 1;
-        material.envMapIntensity = .65;
-        material.color.multiplyScalar(.64);
-      } else if (/_Eyes$/.test(material.name)) {
-        material.envMapIntensity = Math.max(.85, material.envMapIntensity);
-      } else if (/_(Hair|Eyebrows)$/.test(material.name)) {
-        material.alphaTest = .25;
-        material.depthWrite = true;
-        material.transparent = false;
-      }
-    } else if (fallback && spec.role === "hero_upstairs" && /coverall/i.test(node.name)) {
-      node.material = node.material.clone();
-      node.material.color.multiplyScalar(.81);
-      node.material.color.r *= .91;
-    }
   });
   const optional = (...names) => names.map(name => bones.get(clean(name))).find(Boolean);
   const find = (...names) => {
@@ -204,6 +266,9 @@ export function createHeroActor(spec, asset, fallback = false) {
     if (!bone) throw new Error(`${spec.id}: missing bone ${names.join("/")}`);
     return bone;
   };
+  const lighting = upgradeHeroMaterials(root, { levelGI });
+  const expressions = createHeroExpressions(meshes, Array.from(spec.id).reduce((seed, letter) =>
+    (Math.imul(seed, 31) + letter.charCodeAt(0)) >>> 0, 7));
   const { volumes, head, neck, chest, hips } = makeVolumes(find, optional);
   const eyes = ["Left", "Right"].map(side => optional(side + "Eye", "Porter" + side + "Eye")).filter(Boolean);
   const hands = ["Left", "Right"].map(side => find(side + "Hand", side + "Wrist"));
@@ -236,6 +301,10 @@ export function createHeroActor(spec, asset, fallback = false) {
   body.scale.multiplyScalar(scale);
   body.position.y -= bounds.min.y * scale;
   root.updateMatrixWorld(true);
+  const ragdollBone = (name, ...aliases) => ({
+    Hips: hips, Spine1: chest, Head: head, Neck: neck,
+  })[name] ?? optional(name, ...aliases);
+  const rig = createRagdollRig(root, ragdollBone, meshes);
   const soak = createBloodSoak(root, fallback ? [] : meshes);
   const mixer = new AnimationMixer(body);
   const actions = Object.fromEntries(Object.entries(resolveHeroClips(asset.animations)).map(([state, source]) => {
@@ -252,7 +321,6 @@ export function createHeroActor(spec, asset, fallback = false) {
   const scratch = new Vector3(), boneA = new Vector3(), boneB = new Vector3();
   const target = new Vector3(), gaze = [0, 0, 0];
   let action, state, age, scanPitch;
-  const support = createHeroFallSupport(root, body, volumes, refreshVolumes);
 
   function refreshVolumes() {
     root.updateMatrixWorld(true);
@@ -275,34 +343,31 @@ export function createHeroActor(spec, asset, fallback = false) {
   }
 
   function clearLayers() {
-    support.restore();
     for (const foot of feet) foot.pin.restore();
     for (const arm of arms) arm.contact.restore();
     for (const [bone, base] of saved) bone.quaternion.copy(base);
     saved.clear();
   }
 
-  function layers(dt, point, down) {
-    if (dt) age += dt;
-    if (!down) {
-      target.set(0, 0, 1);
-      if (point) target.subVectors(point, head.getWorldPosition(scratch));
-      else target.applyAxisAngle(up, root.rotation.y + Math.sin(age * .78) * .18);
-      const yaw = Math.atan2(target.x, target.z) - root.rotation.y;
-      const turn = clamp(Math.atan2(Math.sin(yaw), Math.cos(yaw)), -.96, .96);
-      gaze[0] = damp(gaze[0], turn, 24, dt);
-      gaze[1] = damp(gaze[1], gaze[0], 9, dt);
-      gaze[2] = damp(gaze[2], gaze[1], 4.8, dt);
-      scanPitch = damp(scanPitch, clamp(Math.atan2(-target.y, Math.hypot(target.x, target.z)), -.28, .28), 7, dt);
-      const attention = state === "lunge_reach" ? .24 : 1;
-      for (const eye of eyes) rotateWorld(eye, up, gaze[0] * .21 * attention);
-      rotateWorld(head, up, gaze[1] * .25 * attention);
-      rotateWorld(neck, up, gaze[1] * .23 * attention);
-      rotateWorld(chest, up, gaze[2] * .19 * attention);
-      rotateWorld(neck, scratch.copy(lateral).applyAxisAngle(up, root.rotation.y), scanPitch * attention);
-      rotateWorld(chest, scratch.copy(lateral).applyAxisAngle(up, root.rotation.y),
-        Math.sin(age * 2.8) * .012 + (state === "hurt_walk" ? .034 : 0));
-    }
+  function layers(dt, point) {
+    age += dt;
+    target.set(0, 0, 1);
+    if (point) target.subVectors(point, head.getWorldPosition(scratch));
+    else target.applyAxisAngle(up, root.rotation.y + Math.sin(age * .78) * .18);
+    const yaw = Math.atan2(target.x, target.z) - root.rotation.y;
+    const turn = clamp(Math.atan2(Math.sin(yaw), Math.cos(yaw)), -.96, .96);
+    gaze[0] = damp(gaze[0], turn, 24, dt);
+    gaze[1] = damp(gaze[1], gaze[0], 9, dt);
+    gaze[2] = damp(gaze[2], gaze[1], 4.8, dt);
+    scanPitch = damp(scanPitch, clamp(Math.atan2(-target.y, Math.hypot(target.x, target.z)), -.28, .28), 7, dt);
+    const attention = state === "lunge_reach" ? .24 : 1;
+    for (const eye of eyes) rotateWorld(eye, up, gaze[0] * .21 * attention);
+    rotateWorld(head, up, gaze[1] * .25 * attention);
+    rotateWorld(neck, up, gaze[1] * .23 * attention);
+    rotateWorld(chest, up, gaze[2] * .19 * attention);
+    rotateWorld(neck, scratch.copy(lateral).applyAxisAngle(up, root.rotation.y), scanPitch * attention);
+    rotateWorld(chest, scratch.copy(lateral).applyAxisAngle(up, root.rotation.y),
+      Math.sin(age * 2.8) * .012 + (state === "hurt_walk" ? .034 : 0));
     for (const [bone, spring] of springs) {
       spring.age += dt;
       const amplitude = spring.strength * Math.exp(-spring.age * 13) *
@@ -329,6 +394,7 @@ export function createHeroActor(spec, asset, fallback = false) {
     const profile = gait[state];
     const active = speed >= .12 && profile && dt > 0;
     const p = root.position, floor = houseActorGround.surfaceAt;
+    const stairs = houseActorGround.nearStairs(p.x, p.z, .20);
     for (const [i, foot] of feet.entries()) {
       foot.point.copy(foot.pin.capture());
       const localY = foot.point.y - p.y;
@@ -347,28 +413,34 @@ export function createHeroActor(spec, asset, fallback = false) {
         onStep?.(sole, i, state === "hurt_walk" ? .8 : .69);
       }
       if (!low || foot.anchor.distanceToSquared(foot.point) > .22 ** 2) foot.planted = false;
-      if (foot.planted) foot.pin.pin(foot.anchor, 1, (x, z) => floor(x, z, p.y) + .06);
-      else if (active) {
-        const rise = floor(foot.point.x, foot.point.z, p.y) + .045 - foot.point.y;
-        if (rise > 0) foot.pin.apply(true, 0, Math.min(.18, rise), 0, false);
+      const soleRise = stairs ? rig.soleLift(foot.bone, floor, p.y) : 0;
+      if (foot.planted) {
+        foot.anchor.y = Math.max(foot.anchor.y, foot.point.y + soleRise);
+        foot.pin.pin(foot.anchor, 1, (x, z) => floor(x, z, p.y) + .06);
+      } else if (active || soleRise > .003) {
+        const rise = Math.max(soleRise, floor(foot.point.x, foot.point.z, p.y) + .045 - foot.point.y);
+        if (rise > 0) foot.pin.apply(true, 0, Math.min(.23, rise + .002), 0, false);
       }
       foot.previous.set(foot.point.x, localY, foot.point.z);
       foot.speedY = dy;
     }
-    if (active) refreshVolumes();
+    if (active || stairs) refreshVolumes();
   }
 
   const actor = {
     id: spec.id, spec, root, body, fallback, meshes, volumes, hands, head,
     applyBloodSoak: soak.stamp,
-    settleFall(world) { if (!fallback) support.settle(world, meshes); },
-    get clip() { return state; },
-    get phase() { return (action?.time ?? 0) / (action?.getClip().duration || 1); },
+    ragdollRig: rig, ragdollBone, refreshVolumes,
+    get clip() { return actor.ragdoll ? "collapse_death" : state; },
+    get phase() { return actor.ragdoll ? Math.min(1, actor.ragdoll.age) :
+      (action?.time ?? 0) / (action?.getClip().duration || 1); },
     duration(next) { return actions[next].getClip().duration; },
     reset() {
       clearLayers();
       mixer.stopAllAction();
       springs.clear();
+      rig.restore();
+      expressions.reset();
       soak.reset();
       state = action = undefined;
       age = scanPitch = 0;
@@ -380,21 +452,19 @@ export function createHeroActor(spec, asset, fallback = false) {
         foot.previous.set(0, 0, 0);
         foot.speedY = 0;
       }
-      Object.assign(actor, { hp: 1, sleeping: false, speed: 0, trauma: newHeroTrauma(), landed: false });
+      Object.assign(actor, { hp: 1, sleeping: false, speed: 0, trauma: newHeroTrauma(), landed: false, ragdoll: null, alert: 0, glare: false });
       actor.update(0, { state: "idle_sway" });
     },
-    update(dt, { state: next, speed = 0, look, onStep, fallWorld, fallBlend = 0, rate, barrier } = {}) {
+    update(dt, { state: next, speed = 0, look, onStep, rate, barrier } = {}) {
+      if (actor.ragdoll) return;
       clearLayers();
       select(next ?? state ?? "idle_sway");
       const profile = gait[state];
       if (profile) action.timeScale = clamp(speed / profile.strideSpeed, 0, 1.55);
       else if (rate) action.timeScale = rate;
       mixer.update(dt);
-      layers(dt, look, Boolean(fallWorld));
-      if (fallWorld) {
-        support.solve(fallWorld, fallBlend);
-        if (!fallback) support.cushion(meshes, fallBlend);
-      } else contact(dt, speed, onStep);
+      layers(dt, look);
+      contact(dt, speed, onStep);
       if (barrier) {
         for (const { shoulder, contact } of arms) {
           shoulder.getWorldPosition(boneA);
@@ -409,6 +479,18 @@ export function createHeroActor(spec, asset, fallback = false) {
         }
         refreshVolumes();
       }
+      expressions.update(dt, { alert: actor.alert > 0 || actor.behavior === "peek" || gaitStates.has(state),
+        wide: actor.glare, lunge: state === "lunge_reach" });
+      lighting.update(root.position, dt);
+      rig.capture(dt);
+    },
+    die(physics, hit, direction, strength) {
+      actor.ragdoll = physics.spawn(actor, hit, direction, strength);
+      actor.hp = 0;
+      expressions.die();
+    },
+    illuminateCorpse(dt) {
+      lighting.update(hips.getWorldPosition(scratch), dt);
     },
     trace(ray, maxDistance) {
       let closest = null;
@@ -431,7 +513,9 @@ export function createHeroActor(spec, asset, fallback = false) {
       springs.set(bone, { axis: impulseAxis, age: 0, strength: magnitude });
       select(clip, .06, true);
       mixer.update(0);
-      layers(0, undefined, clip === "collapse_death");
+      layers(0);
+      expressions.hit();
+      rig.capture(0, true);
     },
   };
   actor.reset();

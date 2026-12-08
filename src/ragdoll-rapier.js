@@ -1,0 +1,527 @@
+import Rapier from "../node_modules/@dimforge/rapier3d-compat/dist/rapier.mjs";
+import { MathUtils, Quaternion, Vector3 } from "three/webgpu";
+import { DOOR, FLOORS, FURNITURE, STAIRS, WALLS } from "./solo-layout.js";
+
+const { clamp } = MathUtils;
+const step = 1 / 60;
+const up = new Vector3(0, 1, 0);
+const fingerCurl = .32;
+const right = new Vector3(1, 0, 0);
+const rotation = new Quaternion();
+const vector = value => new Vector3().copy(value);
+let ready;
+export function initializeRagdollPhysics() {
+  return ready ??= Rapier.init();
+}
+
+const core = [
+  // name, attachment, mass, swing and twist limits in radians
+  ["Hips", null, 12],
+  ["Spine", "Hips", 8, .40, .26],
+  ["Spine1", "Spine", 14, .40, .28],
+  ["Neck", "Spine1", 1.3, .46, .35],
+  ["Head", "Neck", 5, .66, .58],
+];
+const limbs = ["Left", "Right"].flatMap(side => [
+  [side + "Arm", "Spine1", 2.6, 1.46, .91, side + "ForeArm"],
+  [side + "ForeArm", side + "Arm", 1.7, 0, 0, side + "Hand"],
+  [side + "UpLeg", "Hips", 7.2, 1.12, .55, side + "Leg"],
+  [side + "Leg", side + "UpLeg", 4.4, 0, 0, side + "Foot"],
+]);
+
+export function createRagdollRig(root, find, meshes = []) {
+  const parts = [...core, ...limbs].map(([name, parent, mass, swing, twist, tip]) => ({
+    name, parent, mass, swing, twist, tip, bone: find(name), shapes: [],
+  }));
+  const byName = new Map(parts.map(part => [part.name, part]));
+  const current = parts.map(() => ({ position: new Vector3(), rotation: new Quaternion() }));
+  const previous = parts.map(() => ({ position: new Vector3(), rotation: new Quaternion() }));
+  const soles = new Map(), palms = new Map();
+  let interval = 0;
+
+  function local(bone, world) {
+    return world.clone().sub(bone.getWorldPosition(new Vector3()))
+      .applyQuaternion(bone.getWorldQuaternion(new Quaternion()).invert());
+  }
+
+  // Use the fitted rest rig for dimensions. The shapes are expressed in metres
+  // in their bone frames and follow the animated pose at the moment of impact.
+  function box(name, center, half, orientation = root.quaternion, frameBone) {
+    const part = byName.get(name);
+    const bone = frameBone ?? part.bone;
+    const frame = bone.getWorldQuaternion(new Quaternion()).invert().multiply(orientation);
+    part.shapes.push({ center: local(bone, center), frame, half, frameBone });
+  }
+
+  function capsule(name, start, end, radius, frameBone) {
+    const part = byName.get(name);
+    const bone = frameBone ?? part.bone;
+    const a = local(bone, start), b = local(bone, end);
+    const axis = b.clone().sub(a);
+    part.shapes.push({
+      center: a.lerp(b, .5),
+      frame: new Quaternion().setFromUnitVectors(up, axis.clone().normalize()),
+      halfLength: Math.max(.005, axis.length() * .5 - radius), radius, frameBone,
+    });
+  }
+
+  const point = name => find(name).getWorldPosition(new Vector3());
+  const ahead = new Vector3(0, 0, 1).applyQuaternion(root.quaternion);
+  const shoulderWidth = point("LeftArm").distanceTo(point("RightArm"));
+  const pelvisWidth = point("LeftUpLeg").distanceTo(point("RightUpLeg"));
+  const chest = point("Spine1").lerp(point("Neck"), .36);
+  const abdomen = point("Hips").lerp(point("Spine1"), .58);
+  const pelvis = point("Hips").addScaledVector(up, -.038);
+  box("Hips", pelvis, [pelvisWidth * .77, .125, .12]);
+  box("Spine", abdomen, [shoulderWidth * .34, .115, .112]);
+  box("Spine1", chest, [shoulderWidth * .41, .13, .128]);
+  const neck = point("Neck"), head = point("Head");
+  capsule("Neck", neck, head.clone(), .066);
+  const headTop = head.clone().addScaledVector(up, .24).addScaledVector(ahead, -.018);
+  capsule("Head", head.clone().addScaledVector(up, .015), headTop, .108);
+
+  for (const [name, , , , , tip] of limbs) {
+    const start = point(name), end = point(tip);
+    const upper = name.endsWith("Arm") && !name.endsWith("ForeArm");
+    const forearm = name.endsWith("ForeArm");
+    const thigh = name.endsWith("UpLeg");
+    const radius = upper ? .077 : forearm ? .061 : thigh ? .108 : .072;
+    capsule(name, start.clone().lerp(end, .05), end, radius);
+    const side = name.startsWith("Left") ? "Left" : "Right";
+    if (forearm) {
+      const fingertips = find(side + "HandFinger1", side + "HandMiddle3", side + "HandMiddle1", side + "FingerBase");
+      const palmEnd = fingertips?.getWorldPosition(new Vector3()) ?? end.clone().lerp(start, -.48);
+      const hand = find(tip);
+      capsule(name, end, palmEnd.lerp(end, -.42), .047, hand);
+      const palmShape = byName.get(name).shapes.at(-1);
+      const handBones = new Set();
+      hand.traverse(bone => { if (bone.isBone) handBones.add(bone); });
+      const samples = [];
+      for (const mesh of meshes) {
+        const { skinIndex, skinWeight } = mesh.geometry.attributes;
+        if (!skinIndex || !skinWeight) continue;
+        for (let i = 0; i < skinIndex.count; i++) {
+          let weight = 0;
+          for (let joint = 0; joint < 4; joint++)
+            if (handBones.has(mesh.skeleton.bones[skinIndex.getComponent(i, joint)]))
+              weight += skinWeight.getComponent(i, joint);
+          if (weight >= .73) samples.push([mesh, i]);
+        }
+      }
+      if (samples.length >= 4) palms.set(palmShape, samples);
+    } else if (!thigh && !upper) {
+      const toe = find(side + "ToeBase", side + "Toe");
+      const toeEnd = toe?.getWorldPosition(new Vector3()) ?? end.clone().addScaledVector(ahead, .14);
+      const sole = end.clone().lerp(toeEnd, .48).addScaledVector(up, -.038);
+      const heading = toeEnd.sub(end).setY(0).normalize();
+      const frame = heading.lengthSq() ? new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), heading) : root.quaternion;
+      const foot = find(tip);
+      box(name, sole, [.069, .051, .115], frame, foot);
+      const { center, frame: soleFrame, half: [width, height, depth] } = byName.get(name).shapes.at(-1);
+      soles.set(foot, [-width, width].flatMap(x => [-height, height].flatMap(y =>
+        [-depth, depth].map(z => new Vector3(x, y, z).applyQuaternion(soleFrame).add(center)))));
+    }
+  }
+
+  // Close the fingers around the palm slowly after handoff. The authored
+  // hands stay attached to the forearms and share their contact geometry.
+  const fingers = [];
+  root.traverse(bone => {
+    if (!bone.isBone || !/(?:hand(?:finger|index|middle|ring|pinky)\d|fingerbase)/i.test(bone.name)) return;
+    const child = bone.children.find(node => node.isBone);
+    const end = child?.getWorldPosition(new Vector3()) ?? bone.getWorldPosition(new Vector3());
+    const axis = local(bone, end).normalize().cross(local(bone,
+      bone.getWorldPosition(new Vector3()).addScaledVector(up, -1)).normalize());
+    if (axis.lengthSq() < .001) axis.copy(right);
+    fingers.push({ bone, axis: axis.normalize(), start: new Quaternion(), rest: bone.quaternion.clone() });
+  });
+
+  function handHulls() {
+    const hulls = new Map([...palms].map(([shape]) => [shape, []]));
+    const point = new Vector3(), rotation = new Quaternion();
+    function sample() {
+      for (const [shape, samples] of palms) {
+        const points = hulls.get(shape), hand = shape.frameBone;
+        const origin = hand.getWorldPosition(new Vector3());
+        const inverse = hand.getWorldQuaternion(new Quaternion()).invert();
+        for (const [mesh, index] of samples) {
+          mesh.getVertexPosition(index, point).applyMatrix4(mesh.matrixWorld);
+          point.sub(origin).applyQuaternion(inverse);
+          points.push(point.x, point.y, point.z);
+        }
+      }
+    }
+
+    // Cover both the animated palm and the final curl to keep fingers above
+    // the floor and risers without adding separate bodies to their joints.
+    sample();
+    for (const { bone, axis, start } of fingers) {
+      start.copy(bone.quaternion);
+      bone.quaternion.multiply(rotation.setFromAxisAngle(axis, fingerCurl));
+    }
+    root.updateMatrixWorld(true);
+    sample();
+    for (const { bone, start } of fingers) bone.quaternion.copy(start);
+    root.updateMatrixWorld(true);
+    return hulls;
+  }
+
+  function capture(dt, preserveVelocity = false) {
+    if (!preserveVelocity) interval = dt;
+    const point = new Vector3(), orientation = new Quaternion();
+    parts.forEach(({ bone }, index) => {
+      const from = previous[index];
+      const to = current[index];
+      bone.getWorldPosition(point);
+      bone.getWorldQuaternion(orientation);
+      if (preserveVelocity) {
+        // The flinch can change the pose during the same simulation tick.
+        // Rebase the previous sample to keep the incoming mocap velocity.
+        from.position.add(point.clone().sub(to.position));
+        from.rotation.multiply(to.rotation.clone().invert().multiply(orientation));
+      } else {
+        from.position.copy(to.position);
+        from.rotation.copy(to.rotation);
+      }
+      to.position.copy(point);
+      to.rotation.copy(orientation);
+    });
+  }
+
+  function restore() {
+    for (const { bone, rest } of fingers) bone.quaternion.copy(rest);
+    for (const { bone, restPosition, restRotation } of parts) {
+      bone.position.copy(restPosition);
+      bone.quaternion.copy(restRotation);
+    }
+    interval = 0;
+  }
+
+  for (const part of parts) {
+    part.restPosition = part.bone.position.clone();
+    part.restRotation = part.bone.quaternion.clone();
+  }
+  const footPosition = new Vector3(), footRotation = new Quaternion(), vertex = new Vector3();
+  function soleLift(foot, floor, baseY) {
+    foot.getWorldPosition(footPosition);
+    foot.getWorldQuaternion(footRotation);
+    let lift = 0;
+    for (const corner of soles.get(foot)) {
+      vertex.copy(corner).applyQuaternion(footRotation).add(footPosition);
+      lift = Math.max(lift, floor(vertex.x, vertex.z, baseY) - vertex.y);
+    }
+    return lift;
+  }
+  return { parts, current, previous, fingers, capture, restore, soleLift, handHulls, get interval() { return interval; } };
+}
+
+function angularVelocity(from, to, dt) {
+  const delta = to.clone().multiply(from.clone().invert()).normalize();
+  const axis = new Vector3(delta.x, delta.y, delta.z);
+  const sine = axis.length();
+  return sine > 1e-5
+    ? axis.multiplyScalar(2 * Math.atan2(sine, Math.abs(delta.w)) * Math.sign(delta.w) / (dt * sine)).clampLength(0, 14)
+    : axis.set(0, 0, 0);
+}
+
+function attachJoint(world, part, parent, rootRotation) {
+  const anchor1 = part.position.clone().sub(parent.position).applyQuaternion(parent.inverse);
+  const anchor2 = new Vector3();
+  let axis = new Vector3(0, 1, 0).applyQuaternion(part.orientation);
+  if (part.tip) axis = part.find(part.tip).getWorldPosition(axis).sub(part.position).normalize();
+
+  if (!part.swing) {
+    const upper = part.position.clone().sub(parent.position).normalize();
+    const bend = upper.angleTo(axis);
+    const flexAxis = new Vector3().crossVectors(upper, axis);
+    if (flexAxis.lengthSq() < .001) {
+      flexAxis.copy(right).applyQuaternion(rootRotation).addScaledVector(upper,
+        -flexAxis.dot(upper));
+    }
+    flexAxis.normalize();
+    const axis1 = flexAxis.clone().applyQuaternion(parent.inverse);
+    const axis2 = flexAxis.clone().applyQuaternion(part.inverse);
+    const data = Rapier.JointData.revoluteWithAxes(anchor1, anchor2, axis1, axis2);
+    const joint = world.createImpulseJoint(data, parent.body, part.body, true);
+    const frame = new Quaternion().setFromUnitVectors(right, flexAxis);
+    joint.setLocalFrame1(anchor1, parent.inverse.clone().multiply(frame));
+    joint.setLocalFrame2(anchor2, part.inverse.clone().multiply(frame));
+    joint.setLimits(-bend - .14, Math.max(.10, 2.52 - bend));
+    joint.configureMotorVelocity(0, .22);
+    joint.setContactsEnabled(false);
+    return { joint, anchor1, hinged: true };
+  }
+
+  const joint = world.createImpulseJoint(Rapier.JointData.spherical(anchor1, anchor2), parent.body, part.body, true);
+  joint.setContactsEnabled(false);
+  const frame = new Quaternion().setFromUnitVectors(right, axis);
+  const frameA = parent.inverse.clone().multiply(frame);
+  const frameB = part.inverse.clone().multiply(frame);
+  return { joint, anchor1, frameA, frameB };
+}
+
+// Rapier's spherical joint holds the translation. A selective angular impulse
+// adds the swing cone and twist stops that its JS spherical API doesn't expose.
+function limitBall(part, parent) {
+  const { frameA, frameB } = part.constraint;
+  const a = new Quaternion().copy(parent.body.rotation()).multiply(frameA);
+  const b = new Quaternion().copy(part.body.rotation()).multiply(frameB);
+  const relative = a.clone().invert().multiply(b);
+  if (relative.w < 0) relative.set(-relative.x, -relative.y, -relative.z, -relative.w);
+  const twist = new Quaternion(relative.x, 0, 0, relative.w).normalize();
+  const swing = relative.clone().multiply(twist.clone().invert()).normalize();
+  const angle = 2 * Math.atan2(Math.hypot(swing.y, swing.z), swing.w);
+  const twistAngle = 2 * Math.atan2(twist.x, twist.w);
+  if (angle <= part.swing && Math.abs(twistAngle) <= part.twist) return;
+  const target = new Quaternion().slerp(swing, angle > part.swing ? part.swing / angle : 1)
+    .multiply(new Quaternion().setFromAxisAngle(right, clamp(twistAngle, -part.twist, part.twist)));
+  const error = angularVelocity(b, a.clone().multiply(target), step * 8);
+  const magnitude = error.length();
+  if (magnitude < .005) return;
+  const axis = error.divideScalar(magnitude);
+  const relativeSpeed = vector(part.body.angvel()).sub(parent.body.angvel()).dot(axis);
+  const delta = clamp(magnitude - relativeSpeed, 0, 5);
+  if (!delta) return;
+  const effective = body => {
+    const inverse = body.effectiveWorldInvInertia();
+    const { x, y, z } = axis;
+    return inverse.m11 * x * x + inverse.m22 * y * y + inverse.m33 * z * z +
+      2 * (inverse.m12 * x * y + inverse.m13 * x * z + inverse.m23 * y * z);
+  };
+  const correction = axis.multiplyScalar(delta / (effective(part.body) + effective(parent.body)));
+  part.body.applyTorqueImpulse(correction, true);
+  parent.body.applyTorqueImpulse(correction.negate(), true);
+}
+
+export function createRagdollWorld(layout = {}) {
+  const world = new Rapier.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = step;
+  world.numSolverIterations = 12;
+  world.numInternalPgsIterations = 2;
+  world.maxCcdSubsteps = 4;
+  const events = new Rapier.EventQueue(true);
+  const statics = new Map();
+  const movingParts = new Map();
+  const active = new Set();
+  let accumulator = 0, doorAngle;
+
+  function addBox(spec, fixed) {
+    const desc = Rapier.ColliderDesc.cuboid(spec.w / 2, spec.h / 2, spec.d / 2)
+      .setFriction(clamp(spec.friction ?? .72, .4, .85)).setRestitution(.025);
+    const collider = fixed ? world.createCollider(desc, fixed) :
+      world.createCollider(desc.setTranslation(spec.x, spec.y, spec.z));
+    statics.set(collider.handle, { ...spec, collider });
+    return collider;
+  }
+
+  for (const spec of [...WALLS, ...FLOORS, ...FURNITURE]) addBox(spec);
+  const depth = (STAIRS.near - STAIRS.far) / STAIRS.steps;
+  for (let i = 0; i < STAIRS.steps; i++) {
+    const h = (i + 1) * STAIRS.rise / STAIRS.steps;
+    addBox({ id: "tread-" + (i + 1), kind: "tread", surface: "concrete",
+      w: STAIRS.maxX - STAIRS.minX, h, d: depth + .004, x: (STAIRS.minX + STAIRS.maxX) / 2,
+      y: h / 2, z: STAIRS.near - (i + .5) * depth });
+  }
+  const door = world.createRigidBody(Rapier.RigidBodyDesc.kinematicPositionBased());
+  addBox({ ...DOOR, id: "fire-door", kind: "wall", surface: "metal" }, door);
+  const readDoor = () => layout.physics?.door?.leaf?.rotation.y ?? layout.doorAngle ?? 0;
+  function syncDoor(immediate) {
+    const angle = readDoor();
+    doorAngle = angle;
+    const translation = { x: DOOR.x + DOOR.w / 2 * (1 - Math.cos(angle)),
+      y: DOOR.y + DOOR.h / 2, z: DOOR.z + DOOR.w / 2 * Math.sin(angle) };
+    rotation.setFromAxisAngle(up, angle);
+    door.setNextKinematicTranslation(translation);
+    door.setNextKinematicRotation(rotation);
+    if (immediate) {
+      door.setTranslation(translation, false);
+      door.setRotation(rotation, false);
+    }
+  }
+  syncDoor(true);
+
+  function spawn(actor, hit, direction, strength) {
+    if (!active.size) syncDoor(true);
+    const { ragdollRig: rig } = actor;
+    const doll = { actor, parts: new Map(), age: 0, quiet: 0, thudAt: 0, impacted: false, settled: false,
+      maxPenetration: 0, contacts: new Set() };
+    const find = name => actor.ragdollBone(name);
+    const hands = rig.handHulls();
+    for (const [i, part] of rig.parts.entries()) {
+      const { position, rotation: orientation } = rig.current[i];
+      const before = rig.previous[i];
+      const body = world.createRigidBody(Rapier.RigidBodyDesc.dynamic()
+        .setTranslation(position.x, position.y, position.z).setRotation(orientation)
+        .setLinearDamping(1.08).setAngularDamping(4.2).setCcdEnabled(true).setSoftCcdPrediction(.055)
+        .setAdditionalSolverIterations(3));
+      const colliders = [];
+      const inverse = orientation.clone().invert();
+      for (const shape of part.shapes) {
+        const points = hands.get(shape);
+        const hull = points && Rapier.ColliderDesc.convexHull(new Float32Array(points));
+        const desc = hull ?? (shape.half ? Rapier.ColliderDesc.cuboid(...shape.half) :
+          Rapier.ColliderDesc.capsule(shape.halfLength, shape.radius));
+        const center = hull ? new Vector3() : shape.center.clone();
+        const frame = hull ? new Quaternion() : shape.frame.clone();
+        if (shape.frameBone) {
+          const worldRotation = shape.frameBone.getWorldQuaternion(new Quaternion());
+          center.applyQuaternion(worldRotation).add(shape.frameBone.getWorldPosition(new Vector3()))
+            .sub(position).applyQuaternion(inverse);
+          frame.premultiply(worldRotation).premultiply(inverse);
+        }
+        const { x, y, z } = center;
+        const mass = part.mass * (part.shapes.length === 1 ? 1 : colliders.length === 0 ? .85 : .15);
+        const collider = world.createCollider(desc.setTranslation(x, y, z).setRotation(frame)
+          .setMass(mass).setFriction(.63).setRestitution(.02).setContactSkin(part.name === "Head" ? .023 : .008)
+          .setActiveEvents(Rapier.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(135), body);
+        colliders.push(collider);
+        movingParts.set(collider.handle, doll);
+      }
+      if (rig.interval > 0) {
+        const angular = angularVelocity(before.rotation, orientation, rig.interval);
+        const linear = position.clone().sub(before.position).divideScalar(rig.interval).clampLength(0, 5.5);
+        linear.add(angular.clone().cross(vector(body.worldCom()).sub(position)));
+        body.setLinvel(linear, true);
+        body.setAngvel(angular, true);
+      }
+      doll.parts.set(part.name, { ...part, position, orientation, inverse, body, colliders, find });
+    }
+    for (const part of doll.parts.values()) {
+      if (part.parent) part.constraint = attachJoint(world, part, doll.parts.get(part.parent), actor.root.quaternion);
+    }
+    const mapped = new Map([...doll.parts.values()].map(part => [part.bone, part]));
+    let hitBone = hit.capsule.impulseBone ?? hit.capsule.bone;
+    while (hitBone && !mapped.has(hitBone)) hitBone = hitBone.parent;
+    const part = mapped.get(hitBone) ?? doll.parts.get(hit.capsule.part === "head" ? "Head" : "Spine1");
+    const com = vector(part.body.worldCom());
+    const point = hit.point.clone().sub(com).clampLength(0, .018).add(com);
+    part.body.applyImpulseAtPoint(direction.clone().normalize().multiplyScalar(strength), point, true);
+    active.add(doll);
+    return doll;
+  }
+
+  function remove(doll) {
+    for (const { body, colliders } of doll.parts.values()) {
+      for (const collider of colliders) movingParts.delete(collider.handle);
+      world.removeRigidBody(body);
+    }
+    active.delete(doll);
+  }
+
+  function writePose(doll) {
+    const { actor } = doll;
+    if (doll.age === 0) return;
+    const q = new Quaternion(), solved = new Quaternion(), p = new Vector3();
+    const hips = doll.parts.get("Hips").body.translation();
+    // Keep the gameplay root at the corpse for GI, sound and attached effects.
+    actor.root.position.set(hips.x, actor.root.position.y, hips.z);
+    actor.root.updateMatrixWorld(true);
+    // Rigs may place hip joints before the spine. Only parent-before-child
+    // ordering is required, including unmapped intermediary glTF bones.
+    for (const { bone, body } of doll.parts.values()) {
+      bone.position.copy(bone.parent.worldToLocal(p.copy(body.translation())));
+      bone.quaternion.copy(bone.parent.getWorldQuaternion(q).invert().multiply(solved.copy(body.rotation())));
+      bone.updateMatrixWorld(true);
+    }
+    const curl = MathUtils.smoothstep(doll.age, 0, .32) * fingerCurl;
+    for (const { bone, axis, start } of actor.ragdollRig.fingers)
+      bone.quaternion.copy(start).multiply(q.setFromAxisAngle(axis, curl));
+    actor.refreshVolumes();
+  }
+
+  function advance(dt, onImpact, onSettle) {
+    const doorMoving = readDoor() !== doorAngle;
+    if (!active.size || (!doorMoving && ![...active].some(doll => !doll.settled))) {
+      accumulator = 0;
+      return;
+    }
+    accumulator = Math.min(accumulator + dt, step * 6);
+    while (accumulator + 1e-8 >= step) {
+      accumulator -= step;
+      syncDoor(false);
+      const moving = [...active].filter(doll => !doll.settled);
+      for (const doll of moving) {
+        doll.age += step;
+        for (const part of doll.parts.values()) {
+          if (part.constraint?.frameA) limitBall(part, doll.parts.get(part.parent));
+        }
+      }
+      world.step(events);
+      if (doorMoving) {
+        for (const doll of active) {
+          if (!doll.settled || [...doll.parts.values()].every(part => part.body.isSleeping())) continue;
+          doll.settled = false;
+          doll.quiet = 0;
+          moving.push(doll);
+        }
+      }
+      const forces = new Map();
+      events.drainContactForceEvents(event => {
+        const first = event.collider1(), second = event.collider2();
+        const doll = movingParts.get(first) ?? movingParts.get(second);
+        const surface = statics.get(first) ?? statics.get(second);
+        if (!doll || doll.settled || !surface || doll.age < .10) return;
+        const strength = event.maxForceMagnitude();
+        if (strength < 180 || strength <= (forces.get(doll)?.strength ?? 0)) return;
+        const position = vector(world.getCollider(movingParts.has(first) ? first : second).translation());
+        forces.set(doll, { surface, strength, position });
+      });
+      const motion = new Vector3();
+      for (const doll of moving) {
+        const force = forces.get(doll);
+        const impact = force && doll.age >= doll.thudAt;
+        if (impact) {
+          const { surface, strength, position } = force;
+          const type = !doll.impacted ? "infected-stumble" :
+            surface.kind === "wall" ? "clutter-bounce" : surface.kind === "tread" ? "clutter-bounce" : "gear-rustle";
+          onImpact?.(doll.actor, type, position, clamp(strength / 1100, .22, 1.18), surface.surface);
+          doll.thudAt = doll.age + .20;
+          doll.impacted = true;
+        }
+        let speed = 0, spin = 0;
+        for (const { body, colliders } of doll.parts.values()) {
+          speed = Math.max(speed, motion.copy(body.linvel()).lengthSq());
+          const angular = motion.copy(body.angvel()).lengthSq();
+          spin = Math.max(spin, angular);
+          if (angular > 18 ** 2) body.setAngvel(motion.setLength(18), false);
+          for (const collider of colliders) {
+            world.contactPairsWith(collider, other => {
+              const surface = statics.get(other.handle);
+              if (!surface) return;
+              world.contactPair(collider, other, manifold => {
+                for (let i = 0; i < manifold.numContacts(); i++) {
+                  const distance = manifold.contactDist(i);
+                  if (distance < .013) doll.contacts.add(surface.id);
+                  doll.maxPenetration = Math.max(doll.maxPenetration, -distance);
+                }
+              });
+            });
+          }
+        }
+        const supported = doll.contacts.size > 0;
+        const settling = supported && doll.age > 1.7 && speed < .24 ** 2 && spin < 1.15 ** 2;
+        for (const { body } of doll.parts.values()) {
+          body.setLinearDamping(settling ? 19 : 1.08);
+          body.setAngularDamping(settling ? 18 : 5.2);
+        }
+        const coasting = supported && speed < .095 ** 2 && spin < .82 ** 2;
+        doll.quiet = coasting ? doll.quiet + step : 0;
+        if (doll.quiet < .24 || speed >= .04 ** 2 || spin >= .55 ** 2) continue;
+        doll.settled = true;
+        for (const { body } of doll.parts.values()) body.sleep();
+        writePose(doll);
+        onSettle?.(doll.actor, vector(doll.parts.get("Hips").body.translation()));
+      }
+    }
+    for (const doll of active) if (!doll.settled) writePose(doll);
+  }
+
+  function reset() {
+    for (const doll of active) remove(doll);
+    accumulator = 0;
+    syncDoor(true);
+    events.clear();
+  }
+
+  return { world, statics, door, spawn, advance, reset, dispose() { reset(); events.free(); world.free(); } };
+}
