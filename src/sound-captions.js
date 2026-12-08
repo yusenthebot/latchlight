@@ -8,13 +8,49 @@ const sounds = {
   response: { answer: "远处传来一声低哑的回应", strike: "铁链绷紧，响板撞响" },
   sleeper: { breath: "低沉的喘息", stir: "金属轻响，喘息变急", wake: "一声突然的嘶吼" },
   radio: { meet: "搭档的定位音", rescue: "急促的救援信标" },
+  resident: { breath: "压低的喘息", call: "一声嘶吼", hurt: "痛苦的嘶叫", startle: "短促的惊叫" },
 };
+
+const spatialWords = {
+  zh: { left: "左侧", right: "右侧", above: "楼上", below: "楼下",
+    "door-closed": "门后", "door-ajar": "门缝", wall: "隔墙" },
+  en: { left: "Left", right: "Right", above: "Upstairs", below: "Downstairs",
+    "door-closed": "Behind the closed door", "door-ajar": "Through the door gap", wall: "Through the wall" },
+};
+
+function placeWords(mix, language, text) {
+  const words = spatialWords[language];
+  const barrier = words[mix.vertical] || words[mix.occludedBy];
+  const side = mix.pan < -.3 ? words.left : mix.pan > .3 ? words.right : "";
+  return [barrier, side, text].filter(Boolean).join(" · ");
+}
 
 export function soundCaption(event, mix) {
   const text = sounds[event.kind]?.[event.kind === "radio" ? event.type : event.cue];
   if (!text || !(mix.volume > 0)) return "";
-  const side = mix.pan < -0.3 ? "左侧 · " : mix.pan > 0.3 ? "右侧 · " : "";
-  return side + text;
+  return placeWords(mix, "zh", text);
+}
+
+const contactWords = {
+  footstep: ["脚步声", "Footsteps"],
+  "door-latch": ["门闩轻响", "Door latch clicks"],
+  "door-creak": ["门轴吱嘎", "Door hinge creaks"],
+  "door-slam": ["门砰地关上", "Door slams"],
+  "cart-scrape": ["推车刮过地面", "Cart scrapes across the floor"],
+  "cart-squeak": ["推车轮吱响", "Cart wheel squeaks"],
+  "glass-break": ["玻璃碎裂", "Glass shatters"],
+  "grit-crunch": ["砂砾碎响", "Grit crunches"],
+  "ballast-arc": ["灯管噼啪响", "Light fixture crackles"],
+  "infected-vocal": ["一声嘶吼", "A rasping cry"],
+  "infected-breath": ["压低的喘息", "Ragged breathing"],
+  "infected-stumble": ["沉重的跌撞", "A heavy stumble"],
+};
+
+export function interactionCaption(event, mix, language = "zh") {
+  const words = contactWords[event.type];
+  if (!words || !(mix.volume > .032) || !mix.duration || (event.local && event.type === "footstep")) return "";
+  const english = language === "en";
+  return placeWords(mix, english ? "en" : "zh", words[Number(english)]);
 }
 
 export function bindSoundCaptions(option, creature, locator, display = (text) => text) {

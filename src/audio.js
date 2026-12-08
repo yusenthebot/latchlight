@@ -4,7 +4,10 @@ import { listenerInhaleRate } from "./infected-breath.js";
 import { readPCM } from "./pcm-audio.js";
 import { baySoundPath, transferSoundPath } from "./bay-acoustics.js";
 import { GENERATOR } from "./chapter.js";
-import { soundRoute } from "./room-acoustics.js";
+import { houseAcousticZone, houseSoundRoute, soundRoute } from "./room-acoustics.js";
+import { createIndoorReturns } from "./acoustics-impulse.js";
+import { ballastLoop, bodycamPresence, orientListener, spatialPath } from "./acoustics-playback.js";
+import { indoorContactTakes } from "./acoustics-foley.js";
 const stone = ["impact_mining_001.ogg", "impact_mining_002.ogg"],
   metal = ["impact_metal_medium_001.ogg", "impact_metal_medium_002.ogg"],
   wood = ["impact_wood_medium_001.ogg", "impact_wood_medium_002.ogg"];
@@ -229,28 +232,55 @@ export class FieldAudio {
     follow = null,
     shed = undefined,
     onEnded,
+    indoor,
   ) {
     if (!this.ctx || !this.enabled || !this.samples.has(name) || (follow && this.playing === false)) return;
     const src = this.ctx.createBufferSource(),
       gain = this.ctx.createGain();
+    const startAt = this.ctx.currentTime + delay;
+    const offset = indoor?.offset ?? 0;
     src.buffer = this.samples.get(name);
     src.playbackRate.value = pitch;
     gain.gain.value = volume;
-    let end = src, filter, spatial, reflectionSend;
-    if (cutoff || follow) {
+    const slice = indoor?.duration;
+    let end = src, filter, spatial, reflectionSend, path, envelope;
+    if (slice !== undefined) {
+      const length = Math.min(slice, src.buffer.duration - offset) / pitch;
+      if (!(length > 0)) return;
+      envelope = this.ctx.createGain();
+      const g = envelope.gain;
+      g.setValueAtTime(0, startAt);
+      g.linearRampToValueAtTime(1, startAt + Math.min(.009, length * .2));
+      g.setValueAtTime(1, startAt + length - Math.min(.027, length * .25));
+      g.linearRampToValueAtTime(0, startAt + length);
+      end = src.connect(envelope);
+    }
+    if (indoor?.position && this.ctx.createPanner) {
+      path = spatialPath(this.ctx, end, { ...indoor, cutoff }, this.indoorSend);
+      path.connect(gain);
+    } else if (cutoff || follow) {
       filter = this.ctx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.value = cutoff;
+      filter.frequency.value = cutoff || 20000;
       end = end.connect(filter);
     }
-    if (pan || follow) {
+    if (!path && (pan || follow)) {
       spatial = this.ctx.createStereoPanner();
       spatial.pan.value = pan;
       end = end.connect(spatial);
     }
-    end.connect(gain);
-    const startAt = this.ctx.currentTime + delay;
-    if (channel === "foot") gain.connect(this.footBus);
+    if (!path) end.connect(gain);
+    if (indoor?.playerBreath && this.playerBreathInput) gain.connect(this.playerBreathInput);
+    else if (indoor?.close && this.bodycamClose) gain.connect(this.bodycamClose);
+    else if (indoor && this.indoorDry) {
+      gain.connect(this.indoorDry);
+      if (indoor.nearFoot) {
+        reflectionSend = this.ctx.createGain();
+        reflectionSend.gain.value = .29;
+        gain.connect(reflectionSend).connect(this.indoorSend);
+      }
+    }
+    else if (channel === "foot") gain.connect(this.footBus);
     else if (channel === "shot" && shed !== undefined) {
       gain.connect(this.yardReportEQ);
       // The original recordings have a long indoor tail. Leave the attack
@@ -268,20 +298,25 @@ export class FieldAudio {
       gain.connect(this.bus);
       gain.connect(this.roomSend);
     }
-    src.start(startAt);
+    if (slice !== undefined) src.start(startAt, offset, slice);
+    else src.start(startAt, offset);
     const disconnect = () => {
-      for (const node of [src, filter, spatial, gain, reflectionSend]) node?.disconnect();
+      path?.disconnect();
+      for (const node of [src, envelope, filter, spatial, gain, reflectionSend]) node?.disconnect();
     };
     if (!follow) {
-      src.onended = disconnect;
+      src.onended = () => { disconnect(); onEnded?.(); };
       return;
     }
     const update = (now) => {
       const mix = follow();
       if (!mix) return;
       gain.gain.setTargetAtTime(mix.volume, now, 0.018);
-      spatial.pan.setTargetAtTime(mix.pan, now, 0.018);
-      filter.frequency.setTargetAtTime(mix.cutoff, now, 0.018);
+      if (path) path.update(mix, now);
+      else {
+        spatial.pan.setTargetAtTime(mix.pan, now, 0.018);
+        filter.frequency.setTargetAtTime(mix.cutoff || 20000, now, 0.018);
+      }
     };
     const stop = () => {
       if (!this.voices.delete(handle)) return;
@@ -319,6 +354,134 @@ export class FieldAudio {
       gain.gain.value = 0.12;
       return gain;
     });
+  }
+  useIndoorAcoustics({ doorOpening = () => this.doorOpen, zoneAt = houseAcousticZone, ballast } = {}) {
+    this.indoor = { doorOpening, zoneAt };
+    this.ballastFixture = ballast;
+    this.ballastIntensity = 1;
+    if (this.ctx && this.bus && !this.indoorDry) this.createIndoorGraph();
+  }
+  indoorRoute(listener, event) {
+    return houseSoundRoute(listener, { ...event.position, floorY: event.floorY },
+      this.indoor?.doorOpening() ?? this.doorOpen);
+  }
+  indoorPlacement(point, height, floorY = point.floorY) {
+    const floor = this.listenerFloor ?? this.floor ?? 0;
+    const ear = { x: this.x ?? 0, y: this.earY ?? floor + 1.55, z: this.z ?? 0, floorY: floor };
+    const source = { x: point.x, y: height ?? point.earY ?? (point.y ?? 0) + 1.35, z: point.z };
+    const route = this.indoorRoute(ear, { position: source, floorY: floorY ?? point.y });
+    return { ...route, position: route.arrival, pan: .84 * this.placement(route.arrival).pan,
+      volume: route.gain / (1 + .18 * route.range) };
+  }
+  createIndoorGraph() {
+    const ctx = this.ctx;
+    this.indoorDry = ctx.createGain();
+    this.indoorSend = ctx.createGain();
+    this.listenPresence = bodycamPresence(ctx, this.indoorDry, this.bus);
+    this.indoorRooms = createIndoorReturns(ctx, this.indoorSend, this.indoorDry);
+    this.bodycamClose = ctx.createGain();
+    this.bodycamClose.connect(this.indoorDry);
+    this.playerBreathInput = ctx.createBiquadFilter();
+    this.playerBreathInput.type = "highpass";
+    this.playerBreathInput.frequency.value = 640;
+    this.playerBreathInput.connect(this.bodycamClose);
+    this.updateIndoorBed();
+  }
+  updateIndoorBed() {
+    if (!this.indoorRooms) return;
+    const { currentTime: now } = this.ctx;
+    const position = { x: this.x ?? 0, y: this.earY ?? 1.55, z: this.z ?? 0,
+      floorY: this.listenerFloor ?? this.floor ?? 0 };
+    const zone = this.listenerRoom ?? this.indoor.zoneAt(position);
+    if (this.indoorZone !== zone) {
+      this.indoorZone = zone;
+      for (const [name, { control, send }] of Object.entries(this.indoorRooms))
+        control.gain.setTargetAtTime(name === zone ? send : 0, now, .095);
+    }
+    const fixture = this.ballastFixture;
+    if (!fixture || !this.ctx.createPanner) return;
+    const mix = this.indoorPlacement(fixture, fixture.y, fixture.floorY);
+    if (!this.ballastGain) {
+      const source = this.ctx.createBufferSource();
+      source.buffer = ballastLoop(this.ctx);
+      source.loop = true;
+      this.ballastGain = this.ctx.createGain();
+      this.ballastGain.gain.value = 0;
+      this.ballastPath = spatialPath(this.ctx, source, mix, this.indoorSend);
+      this.ballastPath.connect(this.ballastGain);
+      this.ballastGain.connect(this.indoorDry);
+      source.start();
+    }
+    this.ballastPath.update(mix, now);
+    const level = .072 * this.ballastIntensity * mix.volume * (zone === "side-room" ? .7 : 1);
+    this.ballastGain.gain.setTargetAtTime(level, now, .095);
+  }
+  bindInteractions(bus, onTake) {
+    this.interactions = bus;
+    const unsubscribe = bus.subscribe(event => {
+      const mix = this.playInteraction(event);
+      if (mix) onTake?.(event, mix);
+    });
+    return () => {
+      if (this.interactions === bus) this.interactions = null;
+      unsubscribe();
+    };
+  }
+  playInteraction(event) {
+    const { type, local, position, floorY } = event;
+    if (type === "ballast-hum") {
+      this.ballastFixture = { ...position, floorY };
+      this.ballastIntensity = event.intensity;
+      this.updateIndoorBed();
+      return;
+    }
+    if (this.playing === false || event.intensity <= 0) return;
+    const bodycam = local && (type === "gear-rustle" || type === "wall-brush");
+    const mix = local && (type === "footstep" || bodycam)
+      ? { volume: 1, pan: type === "footstep" ? (this.foot++ % 2 ? .12 : -.12) : 0, cutoff: 16000 }
+      : this.indoorPlacement(position, position.y, floorY);
+    if (mix.range > 24) return;
+    const result = { ...mix, volume: 0, duration: 0 };
+    for (const take of indoorContactTakes(event, mix)) {
+      // Ceiling hardware radiates on the receiving side of the slab.
+      const path = take.radiated ? { ...mix, modes: [], reverb: .26 } : mix;
+      const cutoff = take.radiated ? take.cutoff : Math.min(mix.cutoff, take.cutoff);
+      const delay = take.delay + Math.min(.065, (mix.range ?? 0) / 343);
+      const dryLevel = local && type === "footstep" ? .37 : 1;
+      const close = bodycam || (local && take.name.startsWith("house-weave-"));
+      this.sample(take.name, dryLevel * mix.volume * take.level, take.pitch, delay, mix.pan,
+        cutoff, "effects", null, undefined, undefined, { ...path, offset: take.offset,
+          duration: take.duration, close, nearFoot: local && type === "footstep" && !close });
+      const clip = this.samples.get(take.name);
+      if (clip) {
+        result.volume = Math.max(result.volume, dryLevel * mix.volume * take.level);
+        result.duration = Math.max(result.duration,
+          delay + Math.min(take.duration ?? Infinity, clip.duration - (take.offset ?? 0)) / take.pitch);
+      }
+    }
+    return result;
+  }
+  setListenMode(held) {
+    if (held && !this.listenHeld) this.listenTime = 4.5;
+    if (!held) this.listenTime = 0;
+    this.listenHeld = held;
+  }
+  get listening() {
+    return this.listenTime > 0;
+  }
+  updateIndoorBreath(dt, sprint) {
+    this.listenTime = sprint ? 0 : Math.max(0, (this.listenTime ?? 0) - dt);
+    const now = this.ctx.currentTime;
+    this.bodycamClose.gain.setTargetAtTime(this.listening ? .035 : 1, now, .06);
+    this.listenPresence.gain.setTargetAtTime(this.listening ? 2.1 : 0, now, .14);
+    this.air.gain.setTargetAtTime(this.indoorZone === "side-room" ? .058 : .027, now, .18);
+    if (this.listening || now < (this.nextPlayerBreath ?? 0)) return;
+    this.breathTake = ((this.breathTake ?? 0) + 1) % 3;
+    const variation = [.05, -.035, .015][this.breathTake];
+    this.nextPlayerBreath = now + 3.5 - 1.6 * this.strain + variation * 4;
+    this.sample("infected-breath.wav", .057 + .104 * this.strain, 1.08 + .17 * this.strain + variation,
+      0, 0, 2050, "effects", null, undefined, undefined,
+      { playerBreath: true, offset: .19 + this.breathTake * .05, duration: .96 });
   }
   async start() {
     if (!this.ctx) {
@@ -428,6 +591,7 @@ export class FieldAudio {
         .connect(this.out);
       governor.start();
       engine.start();
+      if (this.indoor) this.createIndoorGraph();
     }
     this.active(true);
     await this.ctx.resume();
@@ -435,6 +599,8 @@ export class FieldAudio {
   }
   active(on, fadeSeconds = 0.04) {
     if (!on) {
+      this.setListenMode(false);
+      this.nextPlayerBreath = 0;
       if (this.engineGain) {
         const t = this.ctx.currentTime;
         this.engineGain.gain.cancelScheduledValues(t);
@@ -738,6 +904,11 @@ export class FieldAudio {
     );
   }
   voicePlacement(point, kind) {
+    if (this.indoor) {
+      const mix = this.indoorPlacement(point);
+      const fade = Math.max(0, Math.min(1, (23 - mix.range) / 5));
+      return { ...mix, volume: mix.volume * fade };
+    }
     if (kind === "listener") {
       const mix = this.roomPlacement(point);
       const fade = Math.max(0, Math.min(1, (12 - mix.range) / 3));
@@ -766,28 +937,33 @@ export class FieldAudio {
     };
   }
   voiceTake(kind, point, name, weight, pitch, { delay = 0, width = 1, ceiling = 20000, channel, onTake, onEnded } = {}) {
-    let lastX, lastZ, lastYaw, lastEarY, sourceX, sourceZ, sourceEarY, sourceCrouch;
+    let lastX, lastZ, lastYaw, lastEarY, lastDoor, sourceX, sourceY, sourceZ, sourceEarY, sourceCrouch;
     const follow = () => {
+      const door = this.indoor?.doorOpening();
       if (lastX === this.x && lastZ === this.z && lastYaw === this.yaw &&
           lastEarY === this.earY && sourceX === point.x && sourceZ === point.z &&
-          sourceEarY === point.earY && sourceCrouch === point.crouch) return null;
+          sourceY === point.y && sourceEarY === point.earY && sourceCrouch === point.crouch &&
+          lastDoor === door) return null;
       lastX = this.x;
       lastZ = this.z;
       lastYaw = this.yaw;
       lastEarY = this.earY;
+      lastDoor = door;
       sourceEarY = point.earY;
       sourceCrouch = point.crouch;
       sourceX = point.x;
+      sourceY = point.y;
       sourceZ = point.z;
       const mix = this.voicePlacement(point, kind);
-      return { volume: mix.volume * weight, pan: mix.pan * width, cutoff: Math.min(mix.cutoff, ceiling) };
+      return { ...mix, volume: mix.volume * weight, pan: mix.pan * width, cutoff: Math.min(mix.cutoff, ceiling) };
     };
     const mix = follow();
     if (!mix || this.playing === false) return;
     // Nearby voices may come into earshot before the recorded take finishes.
     if (!mix.volume && Math.hypot(point.x - this.x, point.z - this.z) > (kind === "caller" ? 32 : 24)) return;
     if (onTake && this.samples.has(name)) onTake(this.samples.get(name).duration / pitch, delay);
-    return this.sample(name, mix.volume, pitch, delay, mix.pan, mix.cutoff, channel, follow, undefined, onEnded);
+    return this.sample(name, mix.volume, pitch, delay, mix.pan, mix.cutoff, channel,
+      follow, undefined, onEnded, this.indoor ? mix : undefined);
   }
   infected(point, action, pitch = 0.9 + Math.random() * 0.2, delay = 0, name = voice[action]) {
     const now = this.ctx?.currentTime ?? 0;
@@ -897,14 +1073,19 @@ export class FieldAudio {
       s.shade ? s.cutoff : 0,
     );
   }
-  listener(x, z, yaw, earY) {
+  listener(x, z, yaw, earY, { pitch = 0, roll = 0, floorY, roomId } = {}) {
     this.earY = earY;
     this.x = x;
     this.z = z;
     this.yaw = yaw;
-    if (!this.voices.size || this.ctx.currentTime < this.nextVoiceUpdate) return;
+    this.listenerFloor = floorY;
+    this.listenerRoom = roomId;
+    if (this.ctx?.listener)
+      orientListener(this.ctx.listener, { x, y: earY ?? (floorY ?? this.floor ?? 0) + 1.55, z }, yaw, pitch, roll);
+    if (!this.ctx || this.ctx.currentTime < this.nextVoiceUpdate) return;
     const now = this.ctx.currentTime;
     this.nextVoiceUpdate = now + 1 / 30;
+    this.updateIndoorBed();
     for (const handle of this.voices) handle.update(now);
   }
   placement(point) {
@@ -1017,6 +1198,14 @@ export class FieldAudio {
     );
   }
   distantStep(point, phase, weight, soleY) {
+    if (this.indoor && this.interactions) {
+      const floorY = point.floorY ?? point.y ?? 0;
+      const event = { type: "footstep", surface: point.surface ?? (floorY >= 3.06 ? "wood" : "concrete"),
+        position: { x: point.x, y: Math.max(floorY + .065, soleY ?? -Infinity), z: point.z },
+        floorY, intensity: weight ?? .55, actorId: point.actorId };
+      this.interactions.emitInteraction(event);
+      return;
+    }
     // A teammate snapshot reports its floor; imported foot joints provide a world-space ankle.
     const height = soleY ?? (point.y ?? yardFloor(point.x, point.z)) + .08;
     const s = this.roomPlacement(point, height);
@@ -1067,12 +1256,15 @@ export class FieldAudio {
       (this.strain || 0) +
       ((sprint ? 1 : 0) - (this.strain || 0)) *
         (1 - Math.exp(-dt * (sprint ? 1.4 : 0.42)));
-    this.breathPhase = (this.breathPhase || 0) + dt * (2.5 + this.strain * 2);
-    this.air.gain.setTargetAtTime(
-      0.09 + (1 + Math.sin(this.breathPhase)) * 0.26 * this.strain,
-      this.ctx.currentTime,
-      0.045,
-    );
+    if (this.indoorDry) this.updateIndoorBreath(dt, sprint);
+    else {
+      this.breathPhase = (this.breathPhase || 0) + dt * (2.5 + this.strain * 2);
+      this.air.gain.setTargetAtTime(
+        0.09 + (1 + Math.sin(this.breathPhase)) * 0.26 * this.strain,
+        this.ctx.currentTime,
+        0.045,
+      );
+    }
     this.machine.gain.setTargetAtTime(
       powerAge === undefined && !yard
         ? 0.028 / (1 + Math.hypot(x - 32, z - 1) * 0.28)
