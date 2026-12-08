@@ -1,5 +1,51 @@
 import { DOOR, FLOORS, RISE, WALLS } from "./solo-layout.js";
 import { commonReturn, commonReturnAt } from "./quarters-bounce.js";
+import { Box3, Vector3 } from "three/webgpu";
+
+// Fit the moon's orthographic shadow camera to the playable shell in light
+// space. A supplied slice box can re-fit the same light when layout changes.
+export function focusQuartersShadows(scene, bounds) {
+  const corner = new Vector3();
+  const region = new Box3();
+  if (!bounds) {
+    bounds = new Box3();
+    for (const wall of [...WALLS, ...FLOORS]) {
+      bounds.expandByPoint(corner.set(wall.x - wall.w / 2, wall.y - wall.h / 2, wall.z - wall.d / 2));
+      bounds.expandByPoint(corner.set(wall.x + wall.w / 2, wall.y + wall.h / 2, wall.z + wall.d / 2));
+    }
+  }
+  for (const light of scene.children) {
+    if (!light.castShadow) continue;
+    if (light.userData.quartersCone) {
+      const resolution = light.userData.quartersReturn ? 1024 : 768;
+      light.shadow.mapSize.setScalar(resolution);
+      light.shadow.normalBias = .0045;
+      light.shadow.needsUpdate = true;
+    } else if (light.isDirectionalLight) {
+      const shadow = light.shadow;
+      light.updateWorldMatrix(true, false);
+      light.target.updateWorldMatrix(true, false);
+      shadow.updateMatrices(light);
+      region.makeEmpty();
+      for (const x of [bounds.min.x, bounds.max.x]) {
+        for (const y of [bounds.min.y, bounds.max.y]) {
+          for (const z of [bounds.min.z, bounds.max.z]) {
+            corner.set(x, y, z).applyMatrix4(shadow.camera.matrixWorldInverse);
+            region.expandByPoint(corner);
+          }
+        }
+      }
+      Object.assign(shadow.camera, {
+        left: region.min.x - .4, right: region.max.x + .4,
+        bottom: region.min.y - .4, top: region.max.y + .4,
+        near: Math.max(.15, -region.max.z - 1.1), far: -region.min.z + .6,
+      });
+      shadow.camera.updateProjectionMatrix();
+      shadow.normalBias = .006;
+      shadow.needsUpdate = true;
+    }
+  }
+}
 
 // Aim heights are relative to the storey. The yoke, lamp beam and foreground
 // light sample all use the same axis in the finished room.
