@@ -179,7 +179,7 @@ def _build_institutional_wall_atlas(
     damp_intensity: float = 0.36,
     is_concrete_wall: bool = False,
 ) -> bpy.types.Material:
-    """Synthesize a 2048x1024 non-repeating 8m-wide wall atlas grounded in Poly Haven CC0 micro-detail.
+    """Synthesize a 2048x1024 16 m wall atlas grounded in Poly Haven CC0 micro-detail.
 
     Row 0 = ceiling (v=1), Row H-1 = floor (v=0).
     Uses fine micro-grain from Poly Haven plastered_wall_03 / concrete_floor_worn_02,
@@ -205,12 +205,12 @@ def _build_institutional_wall_atlas(
         raw_seep = _tile_cc0("pump-room/seep-wall.webp", 512, 1024, 2, 2)
         cc0_col = 0.5 + (raw_plaster - raw_plaster.mean(axis=(0, 1), keepdims=True)) * 0.65 + (raw_seep - raw_seep.mean(axis=(0, 1), keepdims=True)) * 0.35
 
-    # Multi-scale non-repeating procedural masks spanning the FULL 8m x 2.94m wall
-    n_macro = fbm(H, W, 3, 6, 4, seed=seed)
-    n_mid = fbm(H, W, 10, 20, 4, seed=seed + 31)
+    # Generate one continuous field across the 16 m projection used by the shell.
+    n_macro = fbm(H, W, 3, 9, 4, seed=seed)
+    n_mid = fbm(H, W, 10, 28, 4, seed=seed + 31)
     n_fine = fbm(H, W, 36, 72, 3, seed=seed + 67)
-    n_streak = fbm(H, W, 3, 48, 4, seed=seed + 109)
-    n_crack = fbm(H, W, 18, 36, 4, seed=seed + 157)
+    n_streak = fbm(H, W, 3, 62, 4, seed=seed + 109)
+    n_crack = fbm(H, W, 18, 48, 4, seed=seed + 157)
 
     # Break up any micro-tile periodicity by modulating CC0 micro-detail with macro noise
     micro_luma = (cc0_col.mean(axis=-1) - 0.5) * (0.55 + 0.55 * n_mid)
@@ -247,7 +247,9 @@ def _build_institutional_wall_atlas(
         # Organic aged plaster mottling + fine hairline settlement fissures
         hairline = np.exp(-((n_crack - 0.50) / 0.014) ** 2) * np.clip((n_macro - 0.38) * 2.4, 0.0, 1.0)
         upper_layer = u_col[None, None, :] * (0.78 + 0.26 * n_macro[..., None] + 0.26 * micro_luma[..., None])
-        upper_layer *= (1.0 - 0.28 * hairline[..., None])
+        upper_layer *= (1.0 - 0.20 * hairline[..., None])
+        damp_patches = np.clip((0.65 * n_macro + 0.35 * n_streak - 0.41) * 2.5, 0.0, 1.0)
+        upper_layer *= 1.0 - 0.28 * damp_patches[..., None]
         dado_layer = d_col[None, None, :] * (0.78 + 0.28 * n_macro[..., None] + 0.20 * micro_luma[..., None])
         dado_layer *= (1.0 - 0.18 * hairline[..., None])
         base = upper_layer * (1.0 - dado_mask[..., None]) + dado_layer * dado_mask[..., None]
@@ -518,9 +520,9 @@ def _make_ceiling_concrete_slab() -> bpy.types.Material:
     col = load_cc0_rgb("factory-concrete.jpg", H, W)
     nor = load_cc0_rgb("plastered_wall_03-normal.jpg", H, W)
     n_m = fbm(H, W, 6, 6, 4, seed=433)
-    col = col * (0.68 + 0.20 * n_m[..., None])
+    col = col * (0.87 + 0.22 * n_m[..., None]) + 0.025
     rough = np.clip(0.84 + 0.12 * n_m, 0.72, 0.98)
-    return build_pbr_material("Mat_Ceiling_ConcreteSlab", np.clip(col, 0.14, 0.62), rough, 0.0, nor, normal_strength=0.45)
+    return build_pbr_material("Mat_Ceiling_ConcreteSlab", np.clip(col, 0.23, 0.74), rough, 0.0, nor, normal_strength=0.45)
 
 
 def _make_tbar_aluminum() -> bpy.types.Material:
@@ -581,7 +583,7 @@ def _make_painted_steel_frame(name: str, rgb: Tuple[float, float, float], seed: 
     return build_pbr_material(name, np.clip(base, 0.04, 0.85), rough, metal, nor_r, normal_strength=0.45)
 
 
-def _make_brushed_steel() -> bpy.types.Material:
+def _make_brushed_steel(nosing: bool = False) -> bpy.types.Material:
     H, W = 512, 512
     n_b = fbm(H, W, 6, 44, 4, seed=541)
     n_g = fbm(H, W, 10, 10, 3, seed=557)
@@ -592,6 +594,10 @@ def _make_brushed_steel() -> bpy.types.Material:
     rough = np.clip(0.24 + 0.22 * n_g + 0.08 * n_b, 0.16, 0.62)
     metal = np.clip(0.88 - 0.16 * n_g, 0.60, 0.96)
     nor = height_to_normal(0.5 + 0.08 * n_b, strength=1.5)
+    if nosing:
+        rough = 0.38 + 0.06 * n_g
+        metal = 0.60 + 0.10 * n_b
+        return build_pbr_material("Mat_Stair_BrushedNosing", base * 0.78, rough, metal, nor, normal_strength=0.20)
     return build_pbr_material("Mat_Metal_BrushedSteel", np.clip(base, 0.15, 0.82), rough, metal, nor, normal_strength=0.45)
 
 
@@ -1035,6 +1041,7 @@ def create_m1_materials() -> Dict[str, bpy.types.Material]:
     mats["window_sill"] = _make_painted_steel_frame("Mat_Window_Sill", (0.50, 0.49, 0.45), 537, metal_base=0.05)
     mats["window_glass"] = _make_window_glass()
     mats["brushed_steel"] = _make_brushed_steel()
+    mats["stair_nosing"] = _make_brushed_steel(nosing=True)
     mats["brass"] = _make_painted_steel_frame("Mat_Metal_Brass", (0.62, 0.51, 0.26), 547, metal_base=0.78)
     mats["valve_red"] = _make_painted_steel_frame("Mat_Metal_ValveRed", (0.48, 0.11, 0.08), 557, metal_base=0.25)
     mats["cabinet_steel"] = _make_painted_steel_frame("Mat_Furniture_Steel", (0.27, 0.31, 0.30), 563, metal_base=0.42)

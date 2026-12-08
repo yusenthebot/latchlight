@@ -77,7 +77,7 @@ export function createLevelGI({
   loadTexture = url => new TextureLoader().loadAsync(url),
   loadMeta = loadMetadata,
 } = {}) {
-  const { context, mix, texture, uniform, uv } = TSL;
+  const { context, mix, texture, uniform, uv, vec3 } = TSL;
   const power = uniform(0);
   const intensity = uniform(1);
   const replacements = new Map();
@@ -112,16 +112,29 @@ export function createLevelGI({
     return { available: true, dualState: textures.length === 2, metadata };
   });
 
-  function applyMaterial(source) {
+  const overheadFloor = {
+    Arch_CeilingPlenum: .225,
+    Arch_Ceilings: .095,
+    Arch_Staircase: .050,
+  };
+  const architectureParts = new Set(["Arch_Walls", ...Object.keys(overheadFloor)]);
+
+  function applyMaterial(source, part) {
     if (!source.isMeshStandardMaterial) return source;
-    if (!replacements.has(source)) {
-      const material = standardNodeMaterial(source);
+    if (!replacements.has(source)) replacements.set(source, new Map());
+    const variants = replacements.get(source);
+    if (!variants.has(part)) {
+      const material = part === "Arch_Walls" ? applyMacroBreakup(source) : standardNodeMaterial(source);
       const existing = material.contextNode?.getFlowContextData();
-      material.contextNode = context({ ...existing, getGI: () => irradiance });
+      const floor = overheadFloor[part];
+      // The atlas retains the baked directional detail. A cool diffuse floor lifts
+      // isolated recesses where compressed dark texels otherwise quantize to black.
+      const indirect = floor ? irradiance.max(vec3(.84, .93, 1).mul(floor)) : irradiance;
+      material.contextNode = context({ ...existing, getGI: () => indirect });
       material.lightMap = null;
-      replacements.set(source, material);
+      variants.set(part, material);
     }
-    return replacements.get(source);
+    return variants.get(part);
   }
 
   return {
@@ -138,8 +151,12 @@ export function createLevelGI({
       let count = 0;
       root.traverse(mesh => {
         if (!mesh.isMesh || !mesh.geometry.hasAttribute("uv1") || assigned.has(mesh)) return;
+        let part = mesh;
+        while (part && !architectureParts.has(part.name)) part = part.parent;
         const source = mesh.material;
-        const material = Array.isArray(source) ? source.map(applyMaterial) : applyMaterial(source);
+        const material = Array.isArray(source)
+          ? source.map(material => applyMaterial(material, part?.name))
+          : applyMaterial(source, part?.name);
         if (Array.isArray(source) ? material.every((item, i) => item === source[i]) : material === source) return;
         assigned.set(mesh, { source, material });
         mesh.material = material;
@@ -153,7 +170,9 @@ export function createLevelGI({
       for (const [mesh, { source, material }] of assigned) {
         if (mesh.material === material) mesh.material = source;
       }
-      for (const material of replacements.values()) material.dispose();
+      for (const variants of replacements.values()) {
+        for (const material of variants.values()) material.dispose();
+      }
       for (const map of textures) map.dispose();
       assigned.clear();
       replacements.clear();

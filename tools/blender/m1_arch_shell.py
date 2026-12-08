@@ -168,12 +168,12 @@ def ttube(
 def uv_world_wall(
     bm: bmesh.types.BMesh,
     faces: Sequence[bmesh.types.BMFace],
-    span_u: float = 8.0,
+    span_u: float = 16.0,
     floor_base_z: float = 0.0,
     wall_height: float = RISE,
     u_offset: float = 0.0,
 ) -> None:
-    """Map non-repeating world-meter wall UVs (u along horizontal wall span, v from floor to ceiling)."""
+    """Project the full wall run into one atlas while preserving each room's offset."""
     uv_layer = bm.loops.layers.uv.verify()
     for f in faces:
         n = f.normal
@@ -238,13 +238,13 @@ def _build_walls(mats: Dict[str, bpy.types.Material], coll: bpy.types.Collection
         if x1 - x0 < 0.01 or y1 - y0 < 0.01:
             return
         faces = tbox(bm_walls, (x0 + x1) * 0.5, (y0 + y1) * 0.5, z, x1 - x0, y1 - y0, WALL_T, mat_index=mi)
-        uv_world_wall(bm_walls, faces, span_u=8.0, floor_base_z=floor_base, wall_height=RISE, u_offset=u_off)
+        uv_world_wall(bm_walls, faces, floor_base_z=floor_base, wall_height=RISE, u_offset=u_off * 0.34)
 
     def add_vwall(x: float, z0: float, z1: float, y0: float, y1: float, mi: int, u_off: float = 0.0, floor_base: float = 0.0) -> None:
         if z1 - z0 < 0.01 or y1 - y0 < 0.01:
             return
         faces = tbox(bm_walls, x, (y0 + y1) * 0.5, (z0 + z1) * 0.5, WALL_T, y1 - y0, z1 - z0, mat_index=mi)
-        uv_world_wall(bm_walls, faces, span_u=8.0, floor_base_z=floor_base, wall_height=RISE, u_offset=u_off)
+        uv_world_wall(bm_walls, faces, floor_base_z=floor_base, wall_height=RISE, u_offset=u_off * 0.34)
 
     # --- Outer South Facade (z = 5.30) ---
     add_hwall(-5.27, 2.06, 5.30, 0.0, RISE, mi=0, u_off=0.17, floor_base=0.0)
@@ -457,6 +457,7 @@ def _build_floors_puddles_stairs(mats: Dict[str, bpy.types.Material], coll: bpy.
         mats["brushed_steel"],      # 4
         mats["rusted_pipe"],        # 5
         mats["trim_baseboard"],     # 6
+        mats["stair_nosing"],       # 7
     ]
 
     bm_floors = bmesh.new()
@@ -540,13 +541,10 @@ def _build_floors_puddles_stairs(mats: Dict[str, bpy.types.Material], coll: bpy.
         f_step = tbox(bm_stairs, scx, (top_y + bot_y) * 0.5, z_c, sw + 0.04, top_y - bot_y, step_d + 0.006, bevel=0.004, mat_index=2)
         uv_world_box(bm_stairs, f_step, scale=1.8)
 
-        # Grooved anti-slip brushed aluminum tread nosing strip on every front tread edge
-        nz = z_c + step_d * 0.5 - 0.028
-        tbox(bm_stairs, scx, top_y + 0.004, nz, sw - 0.02, 0.009, 0.058, bevel=0.002, mat_index=4)
-        tbox(bm_stairs, scx, top_y - 0.012, nz + 0.026, sw - 0.02, 0.032, 0.010, bevel=0.002, mat_index=4)
-        # Dual dark rubber grip inserts recessed into nosing
-        for g_off in (-0.010, 0.010):
-            tbox(bm_stairs, scx, top_y + 0.009, nz + g_off, sw - 0.06, 0.003, 0.008, mat_index=6)
+        # Rounded metal heel and one broad grip insert resolve consistently at range.
+        nz = z_c + step_d * 0.5 - 0.030
+        tbox(bm_stairs, scx, top_y + 0.003, nz, sw - 0.02, 0.018, 0.072, bevel=0.006, mat_index=7)
+        tbox(bm_stairs, scx, top_y + 0.014, nz - 0.005, sw - 0.08, 0.004, 0.029, bevel=0.001, mat_index=6)
 
     # Concrete cheek stringers along both stair walls
     # Continuous Dual Brushed-Steel Tubular Handrails (ZERO window-sill clipping!)
@@ -932,6 +930,9 @@ def _build_trim_and_conduits(mats: Dict[str, bpy.types.Material], coll: bpy.type
     add_switch_drop(1.92, -1.0, 4.45, y_floor=0.0, fire_pull=False)   # Corridor entry light switch
     add_switch_drop(-0.17, -1.0, 1.30, y_floor=0.0, fire_pull=False)  # Inside side room beside door
     add_switch_drop(-2.12, -1.0, 3.65, y_floor=RISE, fire_pull=False) # 2F gallery switch
+    add_switch_drop(-2.12, -1.0, -3.10, y_floor=RISE, fire_pull=False)
+    tbox(bm, -2.16, RISE + 1.78, -3.10, 0.085, 0.26, 0.25, bevel=0.009, mat_index=4)
+    tbox(bm, -2.205, RISE + 1.78, -3.10, 0.018, 0.19, 0.18, bevel=0.004, mat_index=3)
 
     # Subtle Physical Beveled Steel Directional Plaques (compact, realistic, riveted — NOT huge web banners!)
     def add_plaque(tx: float, ty: float, tz: float, w: float, h: float, axis: str, sign: float, mat_idx: int) -> None:
@@ -963,6 +964,7 @@ def _build_trim_and_conduits(mats: Dict[str, bpy.types.Material], coll: bpy.type
     add_plaque(-0.024, 2.34, 0.48, 0.54, 0.145, "x", 1.0, mat_idx=6)              # Above Side Room door
     add_plaque(4.30, 1.76, 5.22, 0.62, 0.165, "z", -1.0, mat_idx=7)               # Stair base south wall
     add_plaque(-2.125, RISE + 1.72, -2.15, 0.50, 0.135, "x", -1.0, mat_idx=8)     # Above locked 2F door
+    add_plaque(-2.125, RISE + 1.59, 4.95, 0.32, 0.10, "x", -1.0, mat_idx=8)
 
     # Project UVs only for non-plaque faces
     non_plaque = [f for f in bm.faces if f.material_index < 6]

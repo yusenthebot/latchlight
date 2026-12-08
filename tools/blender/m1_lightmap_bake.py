@@ -386,6 +386,18 @@ def setup_lighting_state(state: str) -> None:
     _add_point(coll, "Diegetic_CRT", (-2.14, 1.02, 0.66), (0.48, 0.84, 0.72), 8.5 if not power_on else 12.0, radius=0.12)
     _add_point(coll, "Diegetic_RadioDial", (-4.46, RISE + 1.02, 4.62), (1.0, 0.66, 0.24), 14.0 if not power_on else 8.0, radius=0.09)
 
+    # Broad secondary spill from emergency fittings and window reveals into the overhead voids.
+    # The emitters sit below the slab, so Cycles still resolves occlusion from the duct and grid.
+    plenum_spill = (
+        ("Corridor", (0.91, CEIL_1F_GRID + 0.027, 1.05), 1.10, 4.8, (1.0, 0.77, 0.52), 1.45),
+        ("SideRoom", (-2.68, CEIL_1F_GRID + 0.030, -0.51), 2.6, 1.25, (0.58, 0.74, 1.0), 1.25),
+        ("UpperGallery", (-3.72, CEIL_2F_GRID + 0.027, 1.01), 1.7, 5.6, (0.69, 0.81, 1.0), 1.75),
+        ("StairSoffit", (4.48, CEIL_2F_GRID - 0.58, -0.65), 1.42, 4.6, (0.68, 0.78, 1.0), 6.5),
+    )
+    for name, (x, y, z), width, depth, color, watts in plenum_spill:
+        _add_area(coll, "PlenumBounce_" + name, (x, y, z), (x, y + 1.0, z),
+                  width, depth, color, watts)
+
     if not power_on:
         # Subtle emergency exit/corridor ambient scatter in Power-Off so Corridor Entry ceiling grid,
         # pipes, noticeboard, Vestibule & 2F Gallery NEVER collapse into dead-black #000000 voids!

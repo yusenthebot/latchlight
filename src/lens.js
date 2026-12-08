@@ -117,7 +117,7 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
     worldScale: passNode.getResolutionScale(), ...meter.stats(),
   }));
   const render = pipeline.render.bind(pipeline), dispose = pipeline.dispose.bind(pipeline);
-  let last, yaw = camera.rotation.y, pitch = camera.rotation.x;
+  let last, meterFrame = false, yaw = camera.rotation.y, pitch = camera.rotation.x;
   pipeline.render = () => {
     const now = performance.now();
     const active = document.body.dataset.mode === "play";
@@ -136,7 +136,8 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
     exterior?.update?.();
     if (options.readPowerState) options.levelGI?.setPowerState(options.readPowerState(), dt);
     render();
-    if (active && shotExposure.value > .97) meter.sample(now);
+    if (meterFrame && active && shotExposure.value > .97) meter.sample(now);
+    meterFrame = false;
     if (active && document.body.dataset.bodycamOsd !== "0") updateBodycamOsd?.(now, shotExposure.value);
     metrics.frame(now, performance.now(), active);
   };
@@ -157,6 +158,7 @@ export function createLens(renderer, scene, camera, rig, quarters = false, optio
     dispose();
   };
   return { seed, exposure, shotExposure, pipeline,
+    scheduleExposureSample() { meterFrame = true; },
     setWetFloorReflections(active) { reflectedFloor?.setEnabled(active); },
     compileWorld: () => passNode.compileAsync(renderer),
     compileForeground: () => front.passNode.compileAsync(renderer),

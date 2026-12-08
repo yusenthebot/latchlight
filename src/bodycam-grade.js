@@ -63,5 +63,6 @@ export const addBodycamNoise = TSL.Fn(([rgb, pixel, seed, iso]) => {
   const warm = hash(cluster.add(vec2(17, 3)), .217);
   const cool = hash(cluster.add(vec2(5, 21)), .347);
   const chroma = vec3(1, -.297, 0).mul(warm).add(vec3(0, -.101, 1).mul(cool));
-  return rgb.add(mono).add(chroma.mul(mix(.0015, .033, highIso)).mul(visible)).saturate();
+  // Preserve a one-code camera black pedestal when read noise drives a dark channel below zero.
+  return rgb.add(mono).add(chroma.mul(mix(.0015, .033, highIso)).mul(visible)).clamp(1 / 255, 1);
 });

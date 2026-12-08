@@ -6,7 +6,7 @@ const attachment = "wetSurface";
 const wetLimit = .30;
 const puddleCoverage = new WeakMap();
 const { cameraViewMatrix, mrt, normalViewGeometry, normalWorldGeometry, normalize, output, positionWorld,
-  roughness, time, vec2, vec4 } = TSL;
+  roughness, screenSize, time, vec2, vec3, vec4 } = TSL;
 
 export const wetFloorMode = backend => backend === "webgpu" ? "ssr" : "environment";
 
@@ -61,15 +61,15 @@ export function createWetFloorSSR({ backend, worldPass, camera, scene, enabled =
     camera,
     metalnessNode: wet.a,
     // r187's mirror shader still reads roughness on the no-hit path.
-    roughnessNode: TSL.float(.12),
+    roughnessNode: TSL.float(.075),
     binaryRefine: true,
   });
   reflections.blurQuality = 1;
   reflections.screenEdgeFadeBlack = true;
-  reflections.resolutionScale = .50;
-  reflections.quality.value = .46;
+  reflections.resolutionScale = .75;
+  reflections.quality.value = 1;
   reflections.maxDistance.value = 9;
-  reflections.thickness.value = .11;
+  reflections.thickness.value = .052;
   reflections.maxLuminance.value = 3.5;
 
   for (const mesh of wetMeshes(scene)) {
@@ -83,7 +83,7 @@ export function createWetFloorSSR({ backend, worldPass, camera, scene, enabled =
       const drift = time.mul(2.35);
       const a = world.x.mul(19.3).add(world.z.mul(7.1)).add(drift).sin();
       const b = world.z.mul(24.8).sub(world.x.mul(6.7)).sub(drift.mul(.67)).sin();
-      const ripple = cameraViewMatrix.mul(vec4(a.mul(.016), 0, b.mul(.019), 0)).xyz;
+      const ripple = cameraViewMatrix.mul(vec4(a.mul(.0055), 0, b.mul(.0065), 0)).xyz;
       const up = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
       const normal = normalize((tag ? up : normalViewGeometry).add(ripple));
       const glossy = tag ? TSL.float(1) : roughness.smoothstep(.19, wetLimit).oneMinus();
@@ -99,17 +99,31 @@ export function createWetFloorSSR({ backend, worldPass, camera, scene, enabled =
   }
 
   const reflection = reflections.getTextureNode();
+  const resolve = TSL.Fn(([at]) => {
+    const wetness = wet.sample(at).a.saturate().toVar();
+    const result = vec3(0).toVar();
+    TSL.If(wetness.greaterThan(.001), () => {
+      // Resolve subpixel hit bands locally. Coverage weights keep the filter
+      // inside the puddle without blurring it into the adjacent tile or props.
+      const pixel = screenSize.reciprocal().mul(1.15);
+      const sum = reflection.sample(at).rgb.mul(4).toVar();
+      const weights = TSL.float(4).toVar();
+      for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const tap = at.add(pixel.mul(vec2(x, y)));
+        const weight = wet.sample(tap).a.saturate();
+        sum.addAssign(reflection.sample(tap).rgb.mul(weight));
+        weights.addAssign(weight);
+      }
+      const inset = at.min(at.oneMinus());
+      const edge = inset.x.min(inset.y).smoothstep(.005, .075);
+      result.assign(sum.div(weights).mul(wetness.mul(edge).mul(1.05)));
+    });
+    return result;
+  });
   return {
     mode: "ssr", reflections,
     setEnabled(active) { show.value = active ? 1 : 0; },
-    sample(at) {
-      // r187's mirror ray already attenuates by distance and grazing Fresnel.
-      // Remask against full-resolution geometry to suppress half-res edge spill.
-      const weight = wet.sample(at).a.saturate();
-      const inset = at.min(at.oneMinus());
-      const edge = inset.x.min(inset.y).smoothstep(.005, .10);
-      return reflection.sample(at).rgb.mul(weight.mul(edge).mul(.87));
-    },
+    sample: resolve,
     dispose() {
       for (const [mesh, { original, replacement }] of sources) {
         if (mesh.material === replacement) mesh.material = original;

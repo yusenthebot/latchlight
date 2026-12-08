@@ -120,7 +120,7 @@ try {
     let source=await res.text();
     if(uncapped) source=source.replace('if(mode==="play") resolution.sample(delta);',"");
     if(combatCapture || visualCapture) {
-      const anchor="  renderer.setAnimationLoop(() => {";
+      const anchor="  renderer.setAnimationLoop((frameTime) => {";
       assert.ok(source.includes(anchor));
       source=source.replace(anchor,anchor+"\n    if (window.freezeCombatFrame) return;");
     }

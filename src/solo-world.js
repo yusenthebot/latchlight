@@ -1386,7 +1386,21 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
   const doorPhysics = physics.door;
   const movingShadows = physics.shotMeshes.filter(mesh => mesh.castShadow)
     .map(mesh => ({ mesh, last: mesh.matrixWorld.elements.slice() }));
+  const pendingShadows = new Set();
   let lastShadow = -Infinity, lastLeafShadow = Infinity;
+
+  function queueFixedShadows() {
+    for (const light of fixedShadows) pendingShadows.add(light.shadow);
+    pendingShadows.add(moon.shadow);
+  }
+
+  function refreshNextShadow() {
+    const shadow = pendingShadows.values().next().value;
+    if (!shadow) return false;
+    pendingShadows.delete(shadow);
+    shadow.needsUpdate = true;
+    return true;
+  }
 
   function updateShadows(time, force = false, viewer) {
     const showUpper = !viewer || viewer.y > 0.98,
@@ -1394,8 +1408,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
     if (upperFurnishings.visible !== showUpper || lowerFurnishings.visible !== showLower) {
       upperFurnishings.visible = showUpper;
       lowerFurnishings.visible = showLower;
-      for (const light of fixedShadows) light.shadow.needsUpdate = true;
-      moon.shadow.needsUpdate = true;
+      queueFixedShadows();
     }
     if (water) water.sheet.visible = !viewer || viewer.y < house.RISE - 0.14;
     for (let i = 0; i < points.length; i++) bounceLevels[i].value = points[i].intensity / sliceFixtures[i].power;
@@ -1409,15 +1422,18 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
         propMoved = true;
       }
       if (force || propMoved || Math.abs(lastLeafShadow - leaf.rotation.y) > 0.015) {
-        for (const s of fixedShadows) s.shadow.needsUpdate = true;
-        moon.shadow.needsUpdate = true;
+        queueFixedShadows();
         lastLeafShadow = leaf.rotation.y;
       }
       const low = !viewer || viewer.y < 1.3,
         high = !viewer || viewer.x > 2.0 || viewer.y > 1.1;
-      if (force || low) points[1].shadow.needsUpdate = true;
-      if (force || high) stairSky.shadow.needsUpdate = true;
+      if (force || (low && points[1].intensity > 0)) pendingShadows.add(points[1].shadow);
+      if (force || high) pendingShadows.add(stairSky.shadow);
       lastShadow = time;
+    }
+    if (force) {
+      for (const shadow of pendingShadows) shadow.needsUpdate = true;
+      pendingShadows.clear();
     }
   }
 
@@ -1536,8 +1552,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
     takeMedkit(taken) {
       if (tin.visible === !taken) return;
       tin.visible = !taken;
-      for (const light of fixedShadows) light.shadow.needsUpdate = true;
-      moon.shadow.needsUpdate = true;
+      queueFixedShadows();
     },
     setDoor(open, immediate = false) {
       if (immediate && !open) physics.reset();
@@ -1559,6 +1574,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
         windowApertures.length ? windowApertures : sliceWindows, options.gi?.powerBlend);
     },
     updateShadows,
+    refreshNextShadow,
     setPlanarReflection(enabled) { water?.setPlanarReflection(enabled); },
     setShadowSize(size) {
       size = Math.min(size / 2, 2048);

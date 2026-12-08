@@ -125,7 +125,9 @@ test("WebGL leaves the beauty pass unchanged while WebGPU builds one packed SSR 
   assert.equal(isWetFloor(shinyProp), false);
   const effect = createWetFloorSSR({ backend: "webgpu", worldPass: pass, scene, camera });
   assert.equal(effect.reflections.constructor.type, "SSRNode");
-  assert.equal(effect.reflections.resolutionScale, .5);
+  assert.equal(effect.reflections.resolutionScale, .75);
+  assert.equal(effect.reflections.quality.value, 1);
+  assert.equal(effect.reflections.binaryRefine, true);
   assert.equal(pass.getTexture("wetSurface").type, HalfFloatType);
   assert.deepEqual(pass.renderTarget.textures.map(texture => texture.name), ["output", "wetSurface"]);
   assert.deepEqual(Object.keys(wet.material.mrtNode.outputNodes), ["wetSurface"]);

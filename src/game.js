@@ -1,5 +1,5 @@
 import { menuFrames } from "./menu-frames.js";
-import { freeAimEnabled, lookScale, motionScale, updateBodycamOsd } from "./camera-preferences.js";
+import { freeAimEnabled, lookScale, motionScale } from "./camera-preferences.js";
 import { recorderScreen, setTimestamp } from "./bodycam-osd.js";
 import { englishHud } from "./hud-english.js";
 import { english, copy } from "./locale.js";
@@ -135,7 +135,7 @@ let tilt = 0,
 let lockPending = false, pausedAt = -Infinity;
 let dragged = 0, pressedAt = 0, fallbackUsed = false;
 let lampPose, acceptedShot = null;
-let last = performance.now(),
+let lastFrameTime, lastCallbackTime,
   simTime = 0,
   weaponTime = 0,
   hitUntil = 0;
@@ -409,7 +409,7 @@ async function begin() {
   perf.inputToFrameLatencyMs = null;
   lockedFallback = false;
   lockPending = true;
-  last = performance.now();
+  lastFrameTime = lastCallbackTime = undefined;
   audio.start().catch(() => message("浏览器未启用声音", "Browser audio unavailable"));
   try {
     if (!canvas.requestPointerLock) throw Error();
@@ -943,12 +943,17 @@ async function run() {
       updateMission();
     }
   }
-  renderer.setAnimationLoop(() => {
+  let auxiliaryFrame = 0;
+  renderer.setAnimationLoop((frameTime) => {
     rig.scene.visible = mode === "play";
-    const now = performance.now(),
-      delta = Math.max(0, (now - last) / 1000),
-      dt = Math.min(delta, 0.08);
-    last = now;
+    const now = performance.now();
+    // Keep motion tied to the browser frame clock even when callback dispatch
+    // varies. Record dispatch intervals separately from display-frame intervals.
+    const delta = Math.max(0, (frameTime - (lastFrameTime ?? frameTime)) / 1000);
+    const callbackDeltaMs = Math.max(0, now - (lastCallbackTime ?? now));
+    const dt = Math.min(delta, 0.08);
+    lastFrameTime = frameTime;
+    lastCallbackTime = now;
     simTime += dt;
     if (noticeUntil && now > noticeUntil) {
       transitionHud.textContent = "";
@@ -1098,7 +1103,6 @@ async function run() {
     }
     hitHud.style.opacity = hitUntil > simTime ? "1" : "0";
     if (mode === "play") {
-      updateBodycamOsd?.(now, shotExposure.value);
       world.updatePower(dt, elapsed, audio, camera.position);
       world.updateShadows(simTime,false,player);
       const level = world.ballastLevel();
@@ -1116,13 +1120,20 @@ async function run() {
     const sceneMoving = mode === "play" || (mode === "fail" && damageTint > 0);
     if (!shouldDraw(now, sceneMoving, document.hidden)) return;
     if(mode==="play") resolution.sample(delta);
-    if (mode === "play") world.updateMonitor(simTime, camera);
+    if (mode === "play") {
+      // A frame can perform one auxiliary job. Keep the CRT render and exposure
+      // staging copy away from the world pass that refreshes a fixed shadow.
+      if (auxiliaryFrame === 0) world.refreshNextShadow();
+      else if (auxiliaryFrame === 1) world.updateMonitor(simTime, camera);
+      else lens.scheduleExposureSample();
+      auxiliaryFrame = (auxiliaryFrame + 1) % 3;
+    }
     const renderStart = perf.frameObserver ? performance.now() : 0;
     pipeline.render();
     if (mode === "play") {
       const render = renderer.info?.render;
       samplePerf(delta*1000,render?.drawCalls ?? 0);
-      perf.frameObserver?.({ deltaMs:delta*1000, submitMs:performance.now()-renderStart,
+      perf.frameObserver?.({ deltaMs:delta*1000, callbackDeltaMs, submitMs:performance.now()-renderStart,
         updateMs:renderStart-now, drawCalls:render?.drawCalls, triangles:render?.triangles,
         width:canvas.width, height:canvas.height, shots, hits, weaponState:trigger.state });
     }

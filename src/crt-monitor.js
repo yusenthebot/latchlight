@@ -1,80 +1,58 @@
 import * as T from "three/webgpu";
-import { seededRandom } from "./seeded-random.js";
 
 const width = 256, height = 192;
 const cadence = 1 / 6;
 
-// The records-room CRT has its own fixed lens. A tiny, rate-limited readback
-// keeps the phosphor, sync tear and timestamps in one CanvasTexture.
+// The vestibule feed stays on the GPU. Only the recorder's text comes from a canvas.
 export function createCrtMonitor(renderer, scene, screen) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
-  const image = ctx.createImageData(width, height);
-  const texture = new T.CanvasTexture(canvas);
-  texture.colorSpace = T.SRGBColorSpace;
-  texture.generateMipmaps = false;
-  texture.minFilter = T.LinearFilter;
-  texture.flipY = screen.material.map?.flipY ?? !screen.userData.gltfScreen;
-  screen.material = new T.MeshBasicMaterial({ map: texture, toneMapped: false, color: 0xffffff });
+  const labels = new T.CanvasTexture(canvas);
+  labels.colorSpace = T.SRGBColorSpace;
+  labels.generateMipmaps = false;
+  labels.minFilter = T.LinearFilter;
+  labels.flipY = screen.material.map?.flipY ?? !screen.userData.gltfScreen;
+
   const target = new T.RenderTarget(width, height);
   const lens = new T.PerspectiveCamera(66, width / height, .035, 16);
   lens.position.set(.23, 2.45, -4.44);
   lens.lookAt(1.24, 1.17, -1.6);
-  // The authored screen's origin belongs to the monitor chassis.
   const screenPosition = new T.Box3().setFromObject(screen).getCenter(new T.Vector3());
   const facing = new T.Vector3(), direction = new T.Vector3();
-  let powered = false, pending = false, nextFrame = 0, frame = 0, revision = 0;
-  const random = seededRandom(209);
 
-  function blackout() {
-    ctx.fillStyle = "#080a09";
-    ctx.fillRect(0, 0, width, height);
-    const glass = ctx.createRadialGradient(125, 89, 9, 128, 96, 139);
-    glass.addColorStop(0, "#171c1a");
-    glass.addColorStop(.72, "#0f1311");
-    glass.addColorStop(1, "#050606");
-    ctx.fillStyle = glass;
-    ctx.fillRect(0, 0, width, height);
-    texture.needsUpdate = true;
-  }
+  const { dot, mix, texture, uniform, uv, vec3 } = T.TSL;
+  const signal = uniform(0);
+  const screenUv = uv();
+  const feedUv = labels.flipY ? screenUv.flipY() : screenUv;
+  const pixels = texture(target.texture, feedUv).rgb;
+  const stamp = texture(labels, screenUv);
+  const radius = feedUv.sub(.5).length();
+  const scanline = feedUv.y.mul(height / 2).fract().smoothstep(.12, .48);
+  const shade = radius.smoothstep(.25, .69).oneMinus().mul(.68).add(.32);
+  const phosphor = dot(pixels, vec3(.22, .67, .11)).max(0).pow(.64)
+    .mul(mix(.67, 1, scanline)).mul(shade).mul(.97).add(.012);
+  const tint = vec3(.86, 1, .94);
+  const standby = mix(.020, .004, radius.smoothstep(.08, .72));
+  const material = new T.MeshBasicNodeMaterial({ map: labels, toneMapped: false });
+  material.colorNode = mix(tint.mul(standby), mix(tint.mul(phosphor), stamp.rgb, stamp.a), signal);
+  screen.material = material;
 
-  function putFeed(pixels) {
-    const tear = frame % 19 === 3 ? 28 + (frame * 7 % 99) : -30;
-    const roll = frame * 7 % height;
-    const data = image.data;
-    for (let y = 0; y < height; y++) {
-      const sourceY = renderer.backend.isWebGLBackend ? height - 1 - y : y;
-      const row = sourceY * width * 4;
-      const slip = y >= tear && y < tear + 5 ? 9 : 0;
-      const gain = (y % 2 ? .77 : 1) * (Math.abs(roll - y) < 4 ? .86 : 1);
-      for (let x = 0; x < width; x++) {
-        const source = row + ((x + slip) % width) * 4;
-        const dest = (y * width + x) * 4;
-        const luma = .22 * pixels[source] + .67 * pixels[source + 1] + .11 * pixels[source + 2];
-        const signal = (21 + Math.pow(luma / 255, .41) * 213) * gain + random() * 14 - 7;
-        data[dest] = signal * .89;
-        data[dest + 1] = signal;
-        data[dest + 2] = signal * .94;
-        data[dest + 3] = 255;
-      }
-    }
-    ctx.putImageData(image, 0, 0);
-    const shade = ctx.createRadialGradient(128, 96, 48, 128, 96, 152);
-    shade.addColorStop(0, "#0000");
-    shade.addColorStop(1, "#000b");
-    ctx.fillStyle = shade;
-    ctx.fillRect(0, 0, width, height);
+  let powered = false, nextFrame = 0, frame = 0, stampTime = "";
+
+  function paintLabels() {
+    const utc = new Date().toISOString().slice(11, 19) + "Z";
+    if (utc === stampTime) return;
+    stampTime = utc;
+    ctx.clearRect(0, 0, width, height);
     ctx.font = "bold 11px monospace";
     ctx.shadowColor = "#000";
     ctx.shadowBlur = 3;
     ctx.fillStyle = "#c8d7cb";
     ctx.fillText("CAM 02 · NORTH VESTIBULE", 9, 15);
-    ctx.fillText(new Date().toISOString().slice(11, 19) + "Z", 9, height - 9);
-    ctx.shadowBlur = 0;
-    texture.needsUpdate = true;
-    frame++;
+    ctx.fillText(utc, 9, height - 9);
+    labels.needsUpdate = true;
   }
 
   function renderFeed(omit) {
@@ -90,33 +68,30 @@ export function createCrtMonitor(renderer, scene, screen) {
     }
   }
 
-  blackout();
   return {
     get frame() { return frame; },
-    prepare(omit) { renderFeed(omit); },
+    prepare(omit) {
+      paintLabels();
+      renderFeed(omit);
+    },
     setPower(on, immediate = false) {
       if (powered === on && !immediate) return;
       powered = on;
-      revision++;
       nextFrame = 0;
       if (!on) {
         frame = 0;
-        blackout();
+        signal.value = 0;
       }
     },
     update(time, camera, omit = []) {
-      if (!powered || pending || time < nextFrame) return;
+      if (!powered || time < nextFrame) return;
       const range = facing.subVectors(screenPosition, camera.position).length();
       if (range > 5 || facing.dot(camera.getWorldDirection(direction)) < range * .28) return;
       nextFrame = time + cadence;
-      const currentRevision = revision;
       renderFeed(omit);
-      pending = true;
-      renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height).then(pixels => {
-        if (currentRevision === revision) putFeed(pixels);
-      }).catch(error => {
-        if (currentRevision === revision) console.error("CRT camera feed readback failed", error);
-      }).finally(() => { pending = false; });
+      paintLabels();
+      signal.value = 1;
+      frame++;
     },
   };
 }
