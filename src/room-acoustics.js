@@ -2,6 +2,7 @@ import { inYard } from "./yard.js";
 import { yardSoundRoute, behindYardCar } from "./yard-acoustics.js";
 import { CABLE_SHOP, PARTITIONS } from "./annex.js";
 import { DOOR, floorAt } from "./route.js";
+export { houseSoundRoute, houseAcousticZone } from "./acoustics-indoor.js";
 
 const office = {
   axis: "x",
