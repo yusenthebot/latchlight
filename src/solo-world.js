@@ -203,8 +203,9 @@ const sliceFixtures = [
     ground: 0,
     color: 0xc2ddd4,
     power: 12.5,
+    output: 0.6,
     aim: [0.94, 0.25, 2.35],
-    angle: 1.18,
+    angle: 1.04,
     penumbra: 0.78,
     ry: Math.PI / 2,
   },
@@ -216,8 +217,9 @@ const sliceFixtures = [
     ground: 0,
     color: 0xbdd8cf,
     power: 14.5,
+    output: 0.6,
     aim: [0.62, 0.32, -0.55],
-    angle: 1.14,
+    angle: 1.02,
     penumbra: 0.74,
     ry: Math.PI / 2,
   },
@@ -295,7 +297,7 @@ const sliceFixtures = [
 const sliceWindows = [
   { x: -5.2, z: 0.25, width: 2.35, bottom: 0.92, top: 2.28 },
   { x: -5.2, z: -0.35, width: 2.2, bottom: house.RISE + 0.92, top: house.RISE + 2.28 },
-  { x: 5.5, z: -0.85, width: 2.45, bottom: 2.55, top: 4.75 },
+  { x: 5.5, z: -0.85, width: 2.45, bottom: 3.54, top: 4.75, recessedSill: true },
 ];
 
 export async function buildSoloWorld(scene) {
@@ -596,7 +598,10 @@ export async function buildSoloWorld(scene) {
     if (h - head > 0.02) wallSegment(x, ground + (h + head) / 2, z, w, h - head, width, mat);
     const inside = x + inward * (w / 2 + 0.035),
       opening = head - sill;
-    box(inside, ground + sill - 0.025, z, 0.28, 0.08, width + 0.14, ceramic);
+    // The east reveal backs the rail brackets with masonry and keeps the sill inside the wall face.
+    const sillX = openingRect.recessedSill ? x - inward * .01 : inside;
+    const sillDepth = openingRect.recessedSill ? .13 : .28;
+    box(sillX, ground + sill - 0.025, z, sillDepth, 0.08, width + 0.14, ceramic);
     for (const end of [-1, 1]) box(inside, ground + (head + sill) / 2, z + (end * width) / 2, 0.09, opening, 0.075, iron);
     for (const l of [sill, (sill + head) / 2, head]) box(inside, ground + l, z, 0.08, 0.05, width, iron);
     for (const sign of [-1, 1]) {
@@ -842,7 +847,8 @@ export async function buildSoloWorld(scene) {
   mountPart("BreakerPanel", bp.x, bp.y, bp.z, { ry: bp.yaw, surface: "metal", onSolid: solid });
   const breakerLedLight = new T.PointLight(0xff381c, 0.42, 1.4, 2);
   breakerLedLight.position.set(bp.x + 0.135, bp.y + 0.195, bp.z + 0.26);
-  lowerFurnishings.add(breakerLedLight);
+  // Keep the light list stable when the lower-floor meshes are culled.
+  scene.add(breakerLedLight);
 
   // Secondary hallway electrical junction cabinet on stairwell return wall
   mountPart("BreakerPanel", 3.08, 1.48, 2.15, { ry: -Math.PI / 2, sx: 0.85, sy: 0.85, sz: 0.85, surface: "metal" });
@@ -1024,7 +1030,7 @@ export async function buildSoloWorld(scene) {
       lightPos = new T.Vector3(spec.x + Math.sin(spec.ry ?? 0) * 0.16, spec.y, spec.z + Math.cos(spec.ry ?? 0) * 0.16);
     }
     const target = new T.Vector3(spec.aim[0], spec.ground + spec.aim[1], spec.aim[2]);
-    const light = new T.SpotLight(spec.color, spec.power, 8.2, spec.angle, spec.penumbra, 2);
+    const light = new T.SpotLight(spec.color, spec.power * (spec.output ?? 1), 8.2, spec.angle, spec.penumbra, 2);
     light.position.copy(lightPos);
     light.target.position.copy(target);
     cacheFixtureCone(light);

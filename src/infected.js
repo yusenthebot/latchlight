@@ -10,6 +10,7 @@ import { fitListenerDressing } from "./listener-dressing.js";
 import { infectedGait, shoulderPassWeight } from "./infected-gait.js";
 import { fallGround } from "./fall-ground.js";
 import { residentPose } from "./resident-pose.js";
+import { DOOR } from "./solo-layout.js";
 import { fireDoorArmBarrier } from "./solo-alert.js";
 import { residentCharacter } from "./resident-character.js";
 import { applyInfectedComplexion, blendPorterComplexion, finishResidenceSkin } from "./infected-complexion.js";
@@ -371,7 +372,12 @@ export function makeInfected(
     jamb.chain.pin(handTarget,1,null,wall);
   }
   function atJamb(target,door) {
-    return target.set(door.gripX,root.position.y+.99+.06*door.peek,door.gripZ);
+    const brace = door.ajarBrace ?? 0;
+    return target.set(
+      T.MathUtils.lerp(door.gripX, DOOR.x - DOOR.w / 2 + .03, brace),
+      root.position.y + T.MathUtils.lerp(.99 + .06 * door.peek, .79, brace),
+      T.MathUtils.lerp(door.gripZ, DOOR.z - .36, brace),
+    );
   }
   const recoveryPose = residence && terrain ? residentPose(root,body,hips,spine,head,feet,roomHands,terrain) : null;
   const pounceArm = new T.Vector3(), pounceFeet = new Map();

@@ -103,6 +103,8 @@ export function createLens(renderer, scene, camera, rig, quarters = false) {
     dispose();
   };
   return { seed, exposure, shotExposure, pipeline,
+    compileWorld: () => passNode.compileAsync(renderer),
+    compileForeground: () => front.passNode.compileAsync(renderer),
     setWorldScale(scale) { passNode.setResolutionScale(scale); } };
 }
 

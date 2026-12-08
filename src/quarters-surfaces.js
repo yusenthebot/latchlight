@@ -120,12 +120,15 @@ export function heatingPipework({ box, rod, piece }, materials) {
       box(px, y + 0.514, z, 0.047, 0.52, 0.094, pipe, { surface: "metal" });
       box(px, y + 0.514, z + 0.044, 0.027, 0.458, 0.051, pipe, { surface: "metal" });
     }
-    const end = x + span * 0.5 + 0.11;
+    const end = x + span * 0.5 + 0.06;
     rod([end, y + 0.26, z], [end, y + 0.12, z], 0.023, brass, true);
     rod([end, y + 0.12, z], [end + 0.62, y + 0.12, z], 0.024, pipe, true);
     rod([end + 0.62, y + 0.12, z], [end + 0.62, y + 0.12, z - 0.18], 0.025, iron, true);
-    rod([end, y + 0.76, z], [end, y + 0.82, z], 0.014, brass, true);
-    piece(new T.TorusGeometry(0.05, 0.008, 6, 14), iron, end, y + 0.827, z, {
+    const wheel = y + 0.827;
+    rod([end, y + 0.76, z], [end, wheel + 0.008, z], 0.014, brass, true);
+    rod([end - 0.05, wheel, z], [end + 0.05, wheel, z], 0.009, iron);
+    rod([end, wheel, z - 0.05], [end, wheel, z + 0.05], 0.009, iron);
+    piece(new T.TorusGeometry(0.05, 0.008, 6, 14), iron, end, wheel, z, {
       rx: Math.PI / 2,
       collide: true,
       surface: "metal",

@@ -6,7 +6,7 @@ import { advanceDoorwayBrake, doorwayPace } from "./doorway-crowd.js";
 import { chaseHeading, inSwipeLane, lookAlong, withinSightArc, strikeBearing, turnIntoSwipe } from "./infected-swing.js";
 import * as T from "three/webgpu";
 import { loadInfected, makeInfected } from "./infected.js";
-import { DOOR, SPAWNS, RISE, houseFloor, houseNext, moveHouse } from "./solo-layout.js";
+import { DOOR, FIRE_DOOR_ANGLES, SPAWNS, RISE, houseFloor, houseNext, moveHouse } from "./solo-layout.js";
 import { createImpactMarks } from "./impact-marks.js";
 import { infectedShadeMaterial } from "./infected-shadow.js";
 import { createParticles } from "./particles.js";
@@ -535,6 +535,11 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
       const doorAmbush = (atFireDoor || u.lunge?.fireDoor) && !u.recovery && !u.stun
         ? fireDoorAmbush(holdingPeek ? .64 : u.stir,u.exposedAge,p,u.lunge) : null;
       if (doorAmbush) {
+        const ajar = Math.abs(FIRE_DOOR_ANGLES.ajar / FIRE_DOOR_ANGLES.open);
+        doorAmbush.ajarBrace = inDoorCover && !u.lunge
+          ? Math.min(T.MathUtils.smoothstep(world.doorOpening, 0, ajar),
+              1 - T.MathUtils.smoothstep(world.doorOpening, ajar, .9))
+          : 0;
         if (u.visible) doorAmbush.target=eye;
         else {
           // Remember a sound at head height while the jacket remains in cover.

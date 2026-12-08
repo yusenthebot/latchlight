@@ -374,7 +374,7 @@ function reset() {
   tilt = travel = 0;
   rig?.reset();
   rig?.equip(slot);
-  world?.updateShadows(simTime, true);
+  world?.updateShadows(simTime, true, player);
   world?.ruin.reset();
   keys.clear();
   flash.reset();
@@ -802,15 +802,36 @@ async function run() {
   combat.prepareImpactFrames(camera.position);
   rig.eject(camera,world.ruin);
   world.ruin.update(0,0,audio,camera.position);
-  await boot.wait(renderer.compileAsync(scene, camera));
-  await boot.wait(renderer.compileAsync(rig.scene, rig.camera));
+  await boot.wait(lens.compileWorld());
+  await boot.wait(lens.compileForeground());
   pipeline.render();
-  const queue=renderer.backend.device?.queue;
-  if(queue)await boot.wait(queue.onSubmittedWorkDone());
+  canvas.style.visibility = "hidden";
+  // Compile the upper views with their gameplay visibility and render targets.
+  // Draw each once so the first trip upstairs has live textures and shadow maps.
+  const upperViews = [
+    [[4.1, 1.5, 0], [4.1, RISE + 1.2, -4.4]],
+    [[3.65, RISE - .2, -2.63], [3.9, RISE + 1.1, -4.6]],
+    [[3.6, RISE, -3.72], [-2, RISE + 1.15, -4.18]],
+    [[-3.28, RISE, -3.9], [-3.55, RISE + 1.15, 4]],
+    [[RADIO.x + .55, RISE, RADIO.z], [-3.1, RISE + 1.2, -3]],
+  ];
+  for (const [[x, y, z], target] of upperViews) {
+    camera.position.set(x, y + 1.55, z);
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+    world.updateShadows(simTime, true, { x, y, z });
+    lamp.update(camera.position, camera.rotation.y, camera.rotation.x - .016, true, 0);
+    await boot.wait(lens.compileWorld());
+    pipeline.render();
+  }
+  const queue = renderer.backend.device?.queue;
+  if (queue) await boot.wait(queue.onSubmittedWorkDone());
+  else renderer.getContext().finish();
   reset();
   lamp.update(null,yaw,pitch,false,0);
   cameraPose(0);
   pipeline.render();
+  canvas.style.removeProperty("visibility");
 
   boot.finish();
   onSessionDeviceLoss(renderer, () => {

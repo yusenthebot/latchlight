@@ -109,6 +109,22 @@ test("the porter's skinned sleeves, fingers and head stay behind the masonry unt
   assert.ok(revealed && furthest<outside-.012);
 });
 
+test("the ajar brace puts the right hand below the face and behind the leaf edge",()=>{
+  const actor=porter(4,true,true), root=actor.root.position;
+  root.set(DOOR.x-DOOR.w/2+.07,0,DOOR.z-.46);
+  const eye=new Vector3(1.05,1.55,DOOR.z+.56);
+  actor.root.rotation.y=Math.atan2(eye.x-root.x,eye.z-root.z);
+  const hand=actor.volumes.findLast(v=>v.part==="arm" && v.side==="right").end;
+  const handAt=brace=>{
+    const doorAmbush={...fireDoorAmbush(.64,.35,root),ajarBrace:brace,target:eye};
+    for(let i=0;i<8;i++)actor.update(1/60,{speed:0,down:false,poseTime:.64,doorAmbush});
+    return hand.getWorldPosition(new Vector3());
+  };
+  const open=handAt(0), ajar=handAt(1), head=actor.volumes.find(v=>v.part==="head").pos;
+  assert.ok(ajar.y<open.y-.12 && ajar.y<head.y-.26);
+  assert.ok(ajar.z<open.z-.10 && ajar.z<DOOR.z-.20);
+});
+
 test("both skinned forearms and every knuckle clear the jamb through the recorded grab, stumble and return to idle",()=>{
   const actor=porter(4,true,true), root=actor.root.position;
   // Positions measured on the west edge of the open fire door. The player

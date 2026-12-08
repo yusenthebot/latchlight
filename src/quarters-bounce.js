@@ -34,7 +34,7 @@ class RoomHemisphere extends T.HemisphereLight {}
 RoomHemisphere.registerNode(RoomHemisphereNode);
 
 export function quartersAmbient(returnLevel) {
-  const light=new RoomHemisphere(0xa8bdcc,0x594c40,.15);
+  const light=new RoomHemisphere(0xa8bdcc,0x594c40,.09);
   light.returnLevel=returnLevel;
   return light;
 }

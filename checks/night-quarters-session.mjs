@@ -9,6 +9,7 @@ import { chromium } from "playwright-core";
 import { captureAudio, recordQuarters } from "./quarters-capture.mjs";
 const film = process.env.LATCHLIGHT_HOUSE_FILM;
 const profile = process.env.LATCHLIGHT_HOUSE_PROFILE;
+const upperFrameLimit = Number(process.env.LATCHLIGHT_HOUSE_MAX_UPPER_FRAME_MS);
 const language=process.env.LATCHLIGHT_HOUSE_LANG==="en" ? "en" : "zh";
 const probe=createServer();
 probe.listen(0,"127.0.0.1");await once(probe,"listening");
@@ -87,7 +88,20 @@ try {
       const trackedArts=new WeakSet(), trackedLunges=new WeakSet();
       let bodyHits=0,bodyBreaks=0,headKills=0,contactsFromLunges=0,peakFragments=0,peakMissingFaces=0;
       const take=(event,detail={})=>takeEvents.push({t:performance.now()/1000,event,place:houseArea(player),...detail});
-      window.trackFrame=delta=>{if(delta>.14)take("frame-delay",{ms:Math.round(delta*1000)});};
+      // Measure the first climb through the visibility changes and into the upper corridor.
+      const upperFrames=[];
+      let upperReached=false;
+      window.trackFrame=delta=>{
+        if(delta>.14)take("frame-delay",{ms:Math.round(delta*1000)});
+        if(upperReached || player.y<.98)return;
+        upperFrames.push({ms:delta*1000,x:player.x,y:player.y,z:player.z});
+        upperReached=player.y>=RISE-.02 && player.z<-3 && player.x<3;
+      };
+      window.upperFrameSummary=()=>{
+        const sorted=upperFrames.slice().sort((a,b)=>a.ms-b.ms);
+        return {reached:upperReached,samples:sorted.length,p95Ms:sorted[Math.ceil(sorted.length*.95)-1]?.ms,
+          worst:sorted.at(-1)};
+      };
       const samples=[];
       const report=audio.report.bind(audio), muzzleFlash=flash.fire.bind(flash);
       const shoulderKick=shoulderSpring.impulse.bind(shoulderSpring);
@@ -388,6 +402,11 @@ try {
   }
   assert.equal(win.mode,"win","Receiver never completed: "+JSON.stringify(win));
   console.log("win",win);
+  const upperFrames=await page.evaluate(()=>window.upperFrameSummary());
+  console.log("first-upper-floor",JSON.stringify(upperFrames));
+  assert.ok(upperFrames.reached && upperFrames.samples>0);
+  if(upperFrameLimit)assert.ok(upperFrames.worst.ms<upperFrameLimit,
+    "Upper-floor frame budget exceeded: "+JSON.stringify(upperFrames.worst));
   const blood=await page.evaluate(()=>impactSurfaces());
   console.log("scene-blood",JSON.stringify(blood));
   assert.ok(blood.sceneMarks>0);
