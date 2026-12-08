@@ -1855,8 +1855,28 @@
       "https://creativecommons.org/publicdomain/zero/1.0/"
     ],
     "files": {
-      "infected/hero_downstairs.glb": "c709b183c27cc004cc579f85c59a1445730fe2687ad5d7cb9a51c768be65b804",
-      "infected/hero_upstairs.glb": "145b5255cae5f073784989b18b69a6d25f03c70ee82b353cdfce17143389ef25"
+      "infected/hero_downstairs.glb": "c709b183c27cc004cc579f85c59a1445730fe2687ad5d7cb9a51c768be65b804"
+    }
+  },
+  {
+    "title": "Milestone M2 Hero #2 Infected - Upstairs Staffer (TRELLIS.2-4B AI-3D)",
+    "titleZh": "M2 里程碑二号感染者主角 - 楼上夜班人员（TRELLIS.2-4B AI-3D）",
+    "creators": "Microsoft Research (TRELLIS.2-4B, MIT); gtrg55 / Pedro Naugusto (trellis2-mlx Apple Silicon port, MIT); Carnegie Mellon University Graphics Lab Motion Capture Database (mocap.cs.cmu.edu); Quaternius Universal Animation Library (CC0); Latchlight contributors",
+    "license": "MIT / Open Use (CMU Mocap) / CC0 1.0",
+    "notes": "Upstairs staff infected hero (1.68 m, 47,002 tris, 7.44 MB WebP PBR GLB) generated natively on Apple Silicon MLX via Microsoft TRELLIS.2-4B (1024^3 O-Voxel cascade, MIT), retopologized and Cycles-baked in Blender 5.2 LTS with 2K PBR albedo/normal/roughness maps, 7 separated materials (Hero_Skin, Hero_Eye, Hero_Teeth, Hero_Hair, Hero_Cloth_Smock, Hero_Cloth_Trousers, Hero_Boots), separate glossy wet corneal eyes, recessed dark wet oral cavity with uneven stained teeth, sculpted matted shoulder-length hair, 16 exact FACS morph targets, a 31-bone cmu_mb humanoid rig, and 10 retargeted CMU optical mocap and Quaternius CC0 clips.",
+    "notesZh": "基于微软 MIT 许可 TRELLIS.2-4B（Apple Silicon MLX 1024^3 O-Voxel 级联推理）并在 Blender 5.2 LTS 无头管线中完成重拓扑、2K PBR 烘焙、湿润角膜眼球、凹陷口腔与染渍齿列、散乱油垢长发、16 组 FACS 面部表情形态键、31 骨 cmu_mb 骨架及 10 组 CMU/Quaternius 光学动捕重定向制作的楼上夜班感染者主角（1.68 米，47,002 三角面，7.44 MB WebP PBR GLB）。",
+    "source": [
+      "https://github.com/microsoft/TRELLIS.2",
+      "https://huggingface.co/microsoft/TRELLIS.2-4B",
+      "https://github.com/gtrg55/trellis2-mlx",
+      "http://mocap.cs.cmu.edu/",
+      "https://github.com/una-dinosauria/cmu-mocap",
+      "https://quaternius.com/packs/universalanimationlibrary.html",
+      "https://github.com/J-Ponzo/gltf-universal-animation-library",
+      "https://creativecommons.org/publicdomain/zero/1.0/"
+    ],
+    "files": {
+      "infected/hero_upstairs.glb": "c1f29d1123bcd311d3be313687690dc435cab7db688daa0f28370ce8925116f7"
     }
   },
   {
