@@ -1,14 +1,12 @@
 import * as T from "three/webgpu";
 import { seededRandom } from "./seeded-random.js";
 import { DEBRIS_PATCHES, RISE } from "./solo-layout.js";
+import { createWetPuddleMaterial } from "./wet-floor-ssr.js";
 
 // Thin leak on scuffed institutional tile/concrete. Local lights reflect in the damp surface.
 export function leakingFloor(scene, waterMap, normalMap) {
-  const { positionWorld, texture, reflector, vec2, vec3, mix, cameraPosition } = T.TSL;
+  const { normalMap: mapNormal, positionWorld, texture, vec2 } = T.TSL;
   const xy = positionWorld.xz;
-  const reflection = reflector({ resolutionScale: 0.24, bounces: false, samples: 0 });
-  const ripple = texture(normalMap, xy.mul(0.86)).rg.sub(0.5);
-  reflection.uvNode = reflection.uvNode.add(ripple.mul(0.01));
   const edge = texture(waterMap, xy.mul(vec2(0.24, 0.3))).r;
   const pool = (x, z, w, d) => xy.sub(vec2(x, z)).div(vec2(w, d)).length().oneMinus();
   // Wet leak beneath the Side Room radiator seeping out across the ajar doorway into the main corridor
@@ -16,28 +14,18 @@ export function leakingFloor(scene, waterMap, normalMap) {
     .max(pool(-0.95, 0.35, 1.55, 1.35))
     .max(pool(0.85, 0.85, 0.92, 1.85));
   const wet = reach.add(edge.sub(0.54).mul(0.95)).smoothstep(0.05, 0.32);
-  const view = cameraPosition.sub(positionWorld).normalize();
-  const grazing = view.y.abs().oneMinus().pow(2.4);
-  const sheen = new T.MeshStandardNodeMaterial({ color: 0x182122, transparent: true, depthWrite: false, normalMap });
-  sheen.normalScale.set(0.16, 0.16);
-  sheen.roughnessNode = edge.mul(0.18).add(0.14);
-  sheen.opacityNode = wet.mul(grazing.mul(0.38).add(0.42));
-  const mirror = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
-  mirror.colorNode = mix(vec3(0.012, 0.018, 0.02), reflection.rgb, grazing.mul(0.65).add(0.19));
-  mirror.opacityNode = sheen.opacityNode;
-  const sheet = new T.Mesh(new T.PlaneGeometry(7.2, 6.4), sheen);
+  const material = createWetPuddleMaterial(wet);
+  if (normalMap) material.normalNode = mapNormal(texture(normalMap, xy.mul(.86)), vec2(.16));
+  const sheet = new T.Mesh(new T.PlaneGeometry(7.2, 6.4), material);
   sheet.receiveShadow = true;
-  sheet.name = "Quarters · water below return pipe";
+  sheet.name = "WetPuddle_ReturnPipe";
   sheet.rotation.x = -Math.PI / 2;
   sheet.position.set(-1.35, 0.004, 0.55);
-  sheet.renderOrder = -2;
-  sheet.add(reflection.target);
   scene.add(sheet);
   return {
     sheet,
-    setPlanarReflection(enabled) {
-      sheet.material = enabled ? mirror : sheen;
-    },
+    // Existing quality presets still call this legacy hook. The lens owns SSR.
+    setPlanarReflection() {},
   };
 }
 

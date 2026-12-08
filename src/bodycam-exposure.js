@@ -13,7 +13,7 @@ export function exposureTarget(pixels) {
     for (let x = 0; x < width; x++) {
       const at = (y * width + x) * 4;
       const radius = ((x + .5) / width - .5) ** 2 + ((y + .5) / height - .5) ** 2;
-      const weight = Math.exp(-6 * radius);
+      const weight = Math.exp(-9 * radius);
       logSum += (logFloor + logSpan * pixels[at] / 255) * weight;
       highlights += pixels[at + 1] / 255 * weight;
       weightSum += weight;
@@ -21,7 +21,7 @@ export function exposureTarget(pixels) {
   }
   const average = 2 ** (logSum / weightSum);
   const brightArea = highlights / weightSum;
-  const highlightGuard = Math.sqrt(Math.max(0, brightArea - .012));
+  const highlightGuard = Math.sqrt(Math.max(0, brightArea - .020));
   return clamp((.135 / Math.max(.012, average)) ** .39 / (1 + 2.9 * highlightGuard), .43, 1.85);
 }
 
@@ -46,7 +46,7 @@ export function createExposureMeter(renderer, worldTexture) {
   const luma = dot(color.max(0), vec3(.2126, .7152, .0722));
   const peak = color.r.max(color.g).max(color.b);
   const average = luma.max(2 ** logFloor).log2().sub(logFloor).div(logSpan).saturate();
-  const hot = peak.smoothstep(.55, 2.4);
+  const hot = peak.smoothstep(.48, 2.3);
   material.fragmentNode = vec4(average, hot, 0, 1);
   const quad = new QuadMesh(material);
   let next = 0, pending = false, unavailable = false, disposed = false;

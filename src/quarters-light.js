@@ -1,5 +1,6 @@
 import { DOOR, FIRE_DOOR_ANGLES, FLOORS, RISE, WALLS } from "./solo-layout.js";
 import { commonReturn, commonReturnAt } from "./quarters-bounce.js";
+import { sampleRoomIrradiance } from "./level-gi.js";
 import { Box3, Vector3 } from "three/webgpu";
 
 // Fit the moon's orthographic shadow camera to the playable shell in light
@@ -118,9 +119,10 @@ function visible(a,x,y,z,doorAngle) {
   return !crosses(local, dx * cos - dz * sin, dy, dx * sin + dz * cos, leaf);
 }
 
-export function quartersLight(p, yaw, pitch, fixtures, doorAngle, apertures = windows) {
+export function quartersLight(p, yaw, pitch, fixtures, doorAngle, apertures = windows, powerBlend = 0) {
   if (typeof doorAngle === "boolean") doorAngle = doorAngle ? FIRE_DOOR_ANGLES.open : 0;
-  let sky = .061, skyPeak = 0, skyX = -1, skyY = .5, skyZ = 0, lamp = 0;
+  const bounce = sampleRoomIrradiance(p, powerBlend);
+  let sky = .038 + bounce.intensity * .33, skyPeak = 0, skyX = -1, skyY = .5, skyZ = 0, lamp = 0;
   let dx = 0, dy = 0, dz = 0, color = 0xffd5ab, peak = 0, meter = 0;
   const fx = -Math.sin(yaw)*Math.cos(pitch), fy = Math.sin(pitch), fz = -Math.cos(yaw)*Math.cos(pitch);
   for (const w of apertures) {
