@@ -73,6 +73,19 @@ test("an ajar leaf gives under sustained shoulder load and creeps home without c
   assert(events.some(event => event.type === "door-slam"));
 });
 
+test("shouldering the opening fire door preserves its full-open target", () => {
+  const { physics } = rig();
+  const door = physics.door;
+  door.setTarget(FIRE_DOOR_ANGLES.ajar, true);
+  door.setTarget(FIRE_DOOR_ANGLES.open);
+  const c = Math.cos(door.angle), s = Math.sin(door.angle);
+  const foot = point(door.hinge.x - .8 * c + .23 * s, 0, door.hinge.z + .8 * s + .23 * c);
+  physics.playerMove(foot, -.055 * s, -.055 * c, PHYSICS_STEP);
+  assert.equal(door.actorId, "player");
+  tick(physics, 520);
+  assert.ok(door.opening > .95);
+});
+
 test("cart blocks a shoulder step, rolls, slews and scrapes along the real corridor wall", () => {
   const { physics, bus, events } = rig();
   const mesh = block(.48, .88, .86);

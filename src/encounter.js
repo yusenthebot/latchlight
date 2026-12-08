@@ -43,9 +43,23 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
     director.reset();
   }
 
-  function launch(origin, direction, speed = 94) {
+  function launch(origin, direction, speed = 94, emission) {
     director.hear(origin, 20);
-    shots.push({ pos: origin.clone(), direction: direction.clone().normalize(), speed, range: 58, started: false });
+    shots.push({ pos: origin.clone(), direction: emission?.bore ?? direction.clone().normalize(),
+      speed, range: 58, started: false, emission });
+  }
+
+  function resolveShot(shot, gun, muzzleContact) {
+    if (!muzzleContact?.face) {
+      launch(shot.muzzle, shot.bore, gun.speed, shot);
+      return;
+    }
+    const { object, point } = muzzleContact;
+    director.hear(shot.muzzle, 20);
+    world.ruin.trace(point.clone().addScaledVector(shot.bore, -.025),
+      point.clone().addScaledVector(shot.bore, .005), audio);
+    world.physics?.hit(object, point, shot.bore, gun.speed >= 90 ? 1.3 : 1);
+    impact(muzzleContact);
   }
 
   function impact(hit) {
@@ -93,8 +107,16 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
     world.ruin.trace(shot.pos, contact?.point ?? end, audio);
     if (target) {
       const rifle = shot.speed >= 90;
-      const injury = director.hit(target, contact, shot.direction, rifle);
-      wounds.emit(contact.point, shot.direction, contact.normal, injury.part, injury.dead, null, injury);
+      const exit = contact.exitPoint;
+      const clearExit = exit && !wallHit(contact.point, shot.direction, exit.distanceTo(contact.point) - .003, false, .002);
+      const inverse = target.root.matrixWorld.clone().invert();
+      const localPoint = contact.point.clone().applyMatrix4(inverse);
+      const localNormal = contact.normal.clone().transformDirection(inverse);
+      const injury = director.hit(target, contact, shot.direction, rifle, event => {
+        Object.assign(event, { exitPoint: clearExit ? exit : null, shot: shot.emission });
+        wounds.emit(contact.point, shot.direction, contact.normal, event.part, event.dead, null,
+          { ...event, actor: target, localPoint, localNormal });
+      });
       if (audio.houseImpact) audio.houseImpact(contact.point, injury.part, injury.dead, false, injury);
       else audio.bodyImpact(contact.point, injury.dead, injury.part);
       if (injury.dead) audio.silenceResident(target.root.position);
@@ -160,7 +182,7 @@ export async function createEncounter(scene, world, audio, maps, interactions) {
 
   reset();
   return {
-    units, reset, launch, fire: launch, tick, living, activeActors: living, contactTarget,
+    units, reset, launch, fire: launch, resolveShot, tick, living, activeActors: living, contactTarget,
     aliveCount: () => living().length,
     get playerDamage() { return playerDamage; },
     debugState: () => units.map(actor => ({

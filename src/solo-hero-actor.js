@@ -1,5 +1,6 @@
 import {
-  AnimationMixer, Box3, Group, LoopOnce, MathUtils, Quaternion, Vector3,
+  AnimationMixer, Box3, BufferAttribute, DynamicDrawUsage, Group, LoopOnce, MathUtils, Quaternion,
+  Raycaster, Triangle, Vector3,
 } from "three/webgpu";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { houseActorGround } from "./solo-actor-ground.js";
@@ -116,6 +117,54 @@ function makeVolumes(find, optional) {
   return { volumes: core, head, neck, chest, hips };
 }
 
+function createBloodSoak(root, meshes) {
+  const receivers = meshes.filter(mesh => /_(Skin|Outfit|Footwear)$/.test(mesh.material.name));
+  for (const mesh of receivers) {
+    mesh.geometry = mesh.geometry.clone();
+    mesh.material.vertexColors = true;
+    const colors = new Float32Array(mesh.geometry.attributes.position.count * 3).fill(1);
+    mesh.geometry.setAttribute("color", new BufferAttribute(colors, 3).setUsage(DynamicDrawUsage));
+    mesh.computeBoundingSphere();
+    mesh.boundingSphere.radius += .65;
+  }
+  const cast = new Raycaster(), contacts = [];
+  const center = new Vector3(), normal = new Vector3(), point = new Vector3(), offset = new Vector3();
+  function stamp(localPoint, localNormal) {
+    const direction = cast.ray.direction.copy(localNormal).transformDirection(root.matrixWorld);
+    if (direction.lengthSq() < .9) return;
+    root.localToWorld(cast.ray.origin.copy(localPoint)).addScaledVector(direction, .16);
+    direction.negate();
+    cast.near = 0;
+    cast.far = .39;
+    contacts.length = 0;
+    const hit = cast.intersectObjects(receivers, false, contacts)[0];
+    if (!hit) return;
+    const { position, normal: normals, color } = hit.object.geometry.attributes;
+    const { a, b, c } = hit.face;
+    Triangle.getInterpolatedAttribute(position, a, b, c, hit.barycoord, center);
+    Triangle.getInterpolatedAttribute(normals, a, b, c, hit.barycoord, normal).normalize();
+    const radius = /_Skin$/.test(hit.object.material.name) ? .082 : .145;
+    for (let i = 0; i < position.count; i++) {
+      offset.fromBufferAttribute(position, i).sub(center);
+      if (Math.abs(offset.dot(normal)) > radius * .32) continue;
+      const strength = (1 - MathUtils.smoothstep(offset.length(), radius * .13, radius)) *
+        MathUtils.smoothstep(point.fromBufferAttribute(normals, i).dot(normal), .05, .7);
+      if (!strength) continue;
+      color.setXYZ(i, Math.min(color.getX(i), 1 - strength * .53),
+        Math.min(color.getY(i), 1 - strength * .86), Math.min(color.getZ(i), 1 - strength * .78));
+    }
+    color.needsUpdate = true;
+    return hit.point;
+  }
+  function reset() {
+    for (const { geometry: { attributes: { color } } } of receivers) {
+      color.array.fill(1);
+      color.needsUpdate = true;
+    }
+  }
+  return { stamp, reset };
+}
+
 export function createHeroActor(spec, asset, fallback = false) {
   const root = new Group();
   root.name = spec.id;
@@ -129,7 +178,21 @@ export function createHeroActor(spec, asset, fallback = false) {
     node.castShadow = node.receiveShadow = true;
     node.frustumCulled = false;
     meshes.push(node);
-    if (fallback && spec.role === "hero_upstairs" && /coverall/i.test(node.name)) {
+    if (!fallback && node.material?.name) {
+      node.material = node.material.clone();
+      const material = node.material;
+      if (/_Skin$/.test(material.name)) {
+        material.roughness = 1;
+        material.envMapIntensity = .65;
+        material.color.multiplyScalar(.64);
+      } else if (/_Eyes$/.test(material.name)) {
+        material.envMapIntensity = Math.max(.85, material.envMapIntensity);
+      } else if (/_(Hair|Eyebrows)$/.test(material.name)) {
+        material.alphaTest = .25;
+        material.depthWrite = true;
+        material.transparent = false;
+      }
+    } else if (fallback && spec.role === "hero_upstairs" && /coverall/i.test(node.name)) {
       node.material = node.material.clone();
       node.material.color.multiplyScalar(.81);
       node.material.color.r *= .91;
@@ -168,10 +231,12 @@ export function createHeroActor(spec, asset, fallback = false) {
   const bounds = new Box3().setFromObject(body, true);
   const height = bounds.max.y - bounds.min.y;
   if (!(height > .1)) throw new Error(`${spec.id}: invalid fitted bounds`);
-  const scale = (spec.role === "hero_downstairs" ? 1.78 : 1.73) / height;
+  const fittedHeight = spec.role === "hero_downstairs" ? (fallback ? 1.78 : 1.76) : (fallback ? 1.73 : 1.84);
+  const scale = fittedHeight / height;
   body.scale.multiplyScalar(scale);
   body.position.y -= bounds.min.y * scale;
   root.updateMatrixWorld(true);
+  const soak = createBloodSoak(root, fallback ? [] : meshes);
   const mixer = new AnimationMixer(body);
   const actions = Object.fromEntries(Object.entries(resolveHeroClips(asset.animations)).map(([state, source]) => {
     const action = mixer.clipAction(inPlace(source, hips, state));
@@ -295,6 +360,8 @@ export function createHeroActor(spec, asset, fallback = false) {
 
   const actor = {
     id: spec.id, spec, root, body, fallback, meshes, volumes, hands, head,
+    applyBloodSoak: soak.stamp,
+    settleFall(world) { if (!fallback) support.settle(world, meshes); },
     get clip() { return state; },
     get phase() { return (action?.time ?? 0) / (action?.getClip().duration || 1); },
     duration(next) { return actions[next].getClip().duration; },
@@ -302,6 +369,7 @@ export function createHeroActor(spec, asset, fallback = false) {
       clearLayers();
       mixer.stopAllAction();
       springs.clear();
+      soak.reset();
       state = action = undefined;
       age = scanPitch = 0;
       gaze.fill(0);
@@ -323,8 +391,10 @@ export function createHeroActor(spec, asset, fallback = false) {
       else if (rate) action.timeScale = rate;
       mixer.update(dt);
       layers(dt, look, Boolean(fallWorld));
-      if (fallWorld) support.solve(fallWorld, fallBlend);
-      else contact(dt, speed, onStep);
+      if (fallWorld) {
+        support.solve(fallWorld, fallBlend);
+        if (!fallback) support.cushion(meshes, fallBlend);
+      } else contact(dt, speed, onStep);
       if (barrier) {
         for (const { shoulder, contact } of arms) {
           shoulder.getWorldPosition(boneA);
@@ -359,7 +429,7 @@ export function createHeroActor(spec, asset, fallback = false) {
       if (scratch.lengthSq() < .0001) scratch.copy(lateral);
       const impulseAxis = scratch.normalize().applyQuaternion(bone.getWorldQuaternion(inv).invert()).clone();
       springs.set(bone, { axis: impulseAxis, age: 0, strength: magnitude });
-      select(clip, .18, true);
+      select(clip, .06, true);
       mixer.update(0);
       layers(0, undefined, clip === "collapse_death");
     },

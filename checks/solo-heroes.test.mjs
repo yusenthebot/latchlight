@@ -40,22 +40,33 @@ function fixture(wallHit = () => true) {
   return { units, advance, director, bus, player, world, events, shoot, bashes, lands };
 }
 
-test("role assets load independently and a missing asset shares only the fallback source", async () => {
+test("role assets load independently with private skeletons", async () => {
   const scene = new Group();
-  const parsed = [], loads = [];
+  const parsed = [];
   const loader = {
-    async loadAsync(path) { loads.push(path); return fallback; },
     async parseAsync(bytes, path) { parsed.push([bytes.byteLength, path]); return fallback; },
   };
-  const request = async path => path === SPAWNS[0].asset ? new Response(new Uint8Array([1])) : new Response(null, { status: 404 });
+  const request = async path => new Response(new Uint8Array(path === SPAWNS[0].asset ? 1 : 2));
   const [lower, upper] = await loadSoloHeroes(scene, { request, loader });
-  assert.deepEqual(parsed, [[1, "assets/infected/"]]);
-  assert.deepEqual(loads, ["assets/infected/custodian_hero.glb"]);
-  assert.deepEqual([lower.fallback, upper.fallback], [false, true]);
+  assert.deepEqual(parsed.sort((a,b)=>a[0]-b[0]), [[1, "assets/infected/"], [2, "assets/infected/"]]);
+  assert.deepEqual([lower.fallback, upper.fallback], [false, false]);
   assert.deepEqual(scene.children.map(node => node.name), SPAWNS.map(spawn => spawn.id));
   assert.notEqual(lower.head, upper.head);
-  await assert.rejects(loadSoloHeroes(scene, { loader, request: async () => new Response(null, { status: 500 }) }), /HTTP 500/);
 });
+
+for (const status of [204, 404, 410, 500]) {
+  test(`a role asset with HTTP ${status} fails startup without a legacy request`, async () => {
+    const scene = new Group();
+    const requested = [];
+    const request = async path => {
+      requested.push(path);
+      return new Response(null, { status });
+    };
+    await assert.rejects(loadSoloHeroes(scene, { request }), new RegExp(`hero_downstairs\\.glb: HTTP ${status}`));
+    assert.deepEqual(requested, SPAWNS.map(spec => spec.asset));
+    assert.equal(scene.children.length, 0);
+  });
+}
 
 test("all ten exact mocap roles take precedence over legacy aliases", () => {
   const aliases = resolveHeroClips(fallback.animations);
@@ -79,6 +90,33 @@ test("capsule entry honors walls, parallel rays, grazing, and segment boundaries
   ray.origin.set(0, .5, 0);
   assert.equal(traceHeroCapsule(ray, capsule, .07).distance, 0);
 });
+
+const verticalCapsule = { a: vec(), b: vec(0, 1), radius: .1 };
+const pointCapsule = { a: vec(), b: vec(), radius: .1 };
+const longDiagonal = vec(0, 1, 1).normalize();
+for (const [name, capsule, origin, direction, limit, expectedEntry, expectedExit] of [
+  ["side to side", verticalCapsule, vec(0,.5,-1), vec(0,0,1), 2, vec(0,.5,-.1), vec(0,.5,.1)],
+  ["top cap to bottom cap", verticalCapsule, vec(0,2), vec(0,-1), 2, vec(0,1.1), vec(0,-.1)],
+  ["bottom cap to top cap", verticalCapsule, vec(0,-1), vec(0,1), 3, vec(0,-.1), vec(0,1.1)],
+  ["bottom hemisphere to wall", verticalCapsule, vec(0,-.10,-.10), longDiagonal, 2,
+    vec(0,-Math.SQRT1_2*.1,-Math.SQRT1_2*.1), vec(0,.1,.1)],
+  ["wall to upper hemisphere", verticalCapsule, vec(0,.9,-.1), longDiagonal, 2,
+    vec(0,.9,-.1), vec(0,1+Math.SQRT1_2*.1,Math.SQRT1_2*.1)],
+  ["enter this frame and exit next", verticalCapsule, vec(0,.5,-1), vec(0,0,1), .93, vec(0,.5,-.1), vec(0,.5,.1)],
+  ["inside cylindrical span", verticalCapsule, vec(0,.5), vec(0,0,1), .3, vec(0,.5), vec(0,.5,.1)],
+  ["inside a cap", verticalCapsule, vec(0,1.04), vec(0,1), .3, vec(0,1.04), vec(0,1.1)],
+  ["side tangent", verticalCapsule, vec(.1,.5,-1), vec(0,0,1), 2, vec(.1,.5,0), null],
+  ["cap tangent", verticalCapsule, vec(0,1.1,-1), vec(0,0,1), 2, vec(0,1.1,0), null],
+  ["degenerate sphere", pointCapsule, vec(0,0,-1), vec(0,0,1), 2, vec(0,0,-.1), vec(0,0,.1)],
+  ["surface facing out", verticalCapsule, vec(0,.5,.1), vec(0,0,1), .3, vec(0,.5,.1), null],
+]) {
+  test(`capsule penetration validates entry and exit: ${name}`, () => {
+    const hit = traceHeroCapsule(new Ray(origin, direction), capsule, limit);
+    assert.ok(hit && hit.point.distanceTo(expectedEntry) < 1e-6);
+    if (expectedExit) assert.ok(hit.exitPoint && hit.exitPoint.distanceTo(expectedExit) < 1e-6);
+    else assert.equal(hit.exitPoint, null);
+  });
+}
 
 test("one direct head hit, two grazes, or four rifle torso hits are lethal", () => {
   const hit = part => ({ capsule: { region: part, part }, directness: 1 });

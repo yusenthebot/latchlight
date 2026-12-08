@@ -1,7 +1,7 @@
 import { MathUtils, Ray, Vector3 } from "three/webgpu";
 import { houseSoundRoute } from "./acoustics-indoor.js";
 import { houseActorGround } from "./solo-actor-ground.js";
-import { DOOR, RISE, houseNext } from "./solo-layout.js";
+import { DOOR, RISE, STAIRS, houseNext } from "./solo-layout.js";
 import { moveHero, recordHeroTrauma } from "./solo-hero-physics.js";
 
 const { clamp, damp, smoothstep } = MathUtils;
@@ -220,7 +220,7 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
     return damage;
   }
 
-  function hit(actor, contact, direction, rifle) {
+  function hit(actor, contact, direction, rifle, beforeImpulse) {
     const injury = recordHeroTrauma(actor.trauma, contact, rifle);
     actor.lunge = null;
     actor.missRecovery = false;
@@ -236,8 +236,16 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
       actor.behavior = "collapse";
       // Death footage rolls back from its forward axis. Align that axis into the impact.
       actor.fallYaw = Math.atan2(-actor.motion.x, -actor.motion.z);
+      const p = actor.root.position;
+      if (p.x >= STAIRS.minX && p.x <= STAIRS.maxX && p.z >= STAIRS.far && p.z <= STAIRS.near) {
+        // On the flight, let the body fall along the treads. A sideways fall
+        // would bridge the entire stair and force the limbs into the walls.
+        actor.fallYaw = actor.motion.z > 0 ? Math.PI : 0;
+        actor.motion.x *= .18;
+      }
       actor.fallDuration = clamp(actor.duration("collapse_death"), .85, 1.50);
     }
+    beforeImpulse?.(injury);
     actor.impulse(contact, direction, injury.clip);
     return injury;
   }
@@ -263,6 +271,7 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
           fallWorld: world, fallBlend: smoothstep(phase, .45, .96),
         });
         if (phase >= 1) {
+          actor.settleFall(world);
           actor.landed = true;
           actor.behavior = "down";
           stop(actor);
@@ -306,7 +315,13 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
       const shut = world.physics?.door?.latched ?? doorIntent === "closed";
       let goal = null;
       let pace = .84;
-      if (atDoor && !world.doorPassable && (doorIntent !== "closed" || actor.alert > 0)) {
+      if (inside && !actor.crossedDoor && doorIntent === "open" && (world.doorOpening ?? 1) < .85) {
+        actor.behavior = "clear-door";
+        const beyondSweep = DOOR.z - DOOR.w - .34;
+        if (p.z > beyondSweep && p.x > DOOR.x - DOOR.w / 2 - .22)
+          goal = actor.goal.set(p.x, p.y, beyondSweep);
+        pace = .88;
+      } else if (atDoor && !world.doorPassable && (doorIntent !== "closed" || actor.alert > 0)) {
         actor.behavior = "peek";
         goal = doorIntent === "closed" ? doorStrike : doorPeek;
         pace = .57;
@@ -352,11 +367,12 @@ export function createSoloHeroDirector(units, world, interactions, wallHit, lamp
       }
       if (goal) {
         const injured = actor.trauma.leg >= .32 || actor.trauma.torso >= .48;
-        approach(actor, goal, pace * (injured ? .72 : 1), dt, options, actor.behavior === "peek");
+        approach(actor, goal, pace * (injured ? .72 : 1), dt, options,
+          actor.behavior === "peek" || actor.behavior === "clear-door");
       } else stop(actor);
       if (actor.downstairs && p.z > DOOR.z + .33) actor.crossedDoor = true;
       const wounded = actor.trauma.leg >= .32 || actor.trauma.torso >= .48;
-      const idle = actor.behavior === "behind-door" ? "idle_sway" : "look_around";
+      const idle = atDoor || actor.visible || actor.behavior === "behind-door" ? "idle_sway" : "look_around";
       const clip = actor.speed > .12 ? wounded ? "hurt_walk" : "stalk_limp" : idle;
       present(actor, dt, clip, atDoor ? { barrier: wallHit } : undefined);
     }

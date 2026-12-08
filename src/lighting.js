@@ -14,7 +14,7 @@ class BodycamBeamNode extends T.SpotLightNode {
     const uv = this.getLightCoord(builder).xy.mul(2).sub(1);
     const offset = this.getLightVector(builder);
     const distance = offset.dot(offset).toVar();
-    const closeProtection = distance.smoothstep(.20, 2.6).oneMinus().mul(1.5);
+    const closeProtection = distance.smoothstep(.20, 9).oneMinus().mul(4.2);
     return flashlightCookie(cosine, uv, cutoff, T.TSL)
       .mul(distance.div(distance.add(near).add(closeProtection)));
   }
@@ -136,7 +136,7 @@ export function shotLight(scene, foreground = false, quarters = false) {
         lamp.shadow.needsUpdate = true;
       }
       if (quarters) lamp.color.setHex(0xffe2b5);
-      peak = (slot ? 1 : 0.64) * (quarters ? pulse*(foreground ? 1.48 : 76) : (foreground ? .78 : 31));
+      peak = (slot ? 1 : 0.64) * (quarters ? pulse*(foreground ? 1.48 : 37) : (foreground ? .78 : 31));
       age = 0;
       fresh = true;
       lamp.intensity = peak;

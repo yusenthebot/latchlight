@@ -149,8 +149,7 @@ const interactions = createInteractionBus({ route: (ear, event) => audio.indoorR
 const captionOption = $("#caption-option"), captionToggle = captionOption.querySelector("input");
 const captionHud = $("#creature-caption");
 const captionPreference = "latchlight-solo-sound-captions";
-let captionUntil = 0, upstairsAt = 3.4, upstairsTake = 0, ballastLevel = 1;
-let upstairsLast = -Infinity, upstairsListening = false;
+let captionUntil = 0, ballastLevel = 1;
 captionOption.hidden = false;
 try { captionToggle.checked = localStorage.getItem(captionPreference) === "1"; }
 catch { /* Captions still work for the session. */ }
@@ -193,26 +192,6 @@ function fireDoorContact(type, intensity) {
   });
 }
 
-function upstairsAmbience(listening) {
-  if (listening && !upstairsListening)
-    upstairsAt = Math.min(upstairsAt, Math.max(elapsed + .48, upstairsLast + 1.7));
-  upstairsListening = listening;
-  if (!world.isUnderUpstairsThreat(player) || elapsed < upstairsAt) return;
-  const { hotspots, surface, floorY } = world.upstairsThreatZone;
-  const nearby = [...hotspots].sort((a, b) =>
-    Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z));
-  const cue = nearby[!listening && upstairsTake % 3 === 1 ? 1 : 0];
-  const type = cue.cue === "locked_door_rattle" ? "door-rattle" :
-    cue.cue === "pipe_creak" || cue.cue === "stair_scrape" ? "ceiling-drag" : "ceiling-thud";
-  interactions.emitInteraction({
-    type, surface: cue.cue === "stair_scrape" ? "metal" : surface,
-    position: { x: cue.x, y: cue.y + .065, z: cue.z }, floorY,
-    intensity: listening ? .78 : .59, actorId: "upstairs-ambience",
-  });
-  upstairsLast = elapsed;
-  upstairsAt = elapsed + (listening ? 2.6 : 5.3) + (upstairsTake % 3) * .91;
-  upstairsTake++;
-}
 function advanceJump(dt) {
   const support = onHurdle(player) ? HURDLE.h : 0;
   if (grounded && height > support+.015) grounded = false;
@@ -346,10 +325,6 @@ function reset() {
   grounded = true;
   medTaken = radioHeld = doorUnbolted = doorOpen = audio.doorOpen = eInteracting = false;
   cracked = false;
-  upstairsAt = 3.4;
-  upstairsTake = 0;
-  upstairsLast = -Infinity;
-  upstairsListening = false;
   ballastLevel = 1;
   world?.setDoor(false, true);
   if (world) interactions.emitInteraction({
@@ -721,7 +696,6 @@ function cameraPose(dt, moving = false) {
   rig?.update(rigPose);
 }
 const muzzleContact = muzzleContactQuery();
-const coverNormal = new T.Vector3(), coverThrough = new T.Vector3();
 const reticleOrigin = new T.Vector3(), reticleBore = new T.Vector3(), reticlePoint = new T.Vector3();
 const reticleCast = new T.Raycaster(), reticleHits = [], reticle = $(".cross");
 function placeClassicReticle() {
@@ -769,16 +743,7 @@ function shoot() {
   flash.fire(shot.muzzle, slot, shot.bore,pulse);
   rig.eject(camera, world.ruin,shot);
   combat.muzzleSmoke(shot.muzzle,shot.bore,slot ? 1.12 : 0.76,contact);
-  if (combat.resolveShot) combat.resolveShot(shot,gun,contact);
-  else if (contact?.face) {
-    coverNormal.copy(contact.face.normal).transformDirection(contact.object.matrixWorld);
-    const surface = contact.object.userData.surface ?? "stone";
-    world.physics.hit(contact.object,contact.point,shot.bore,1);
-    world.ruin.trace(coverThrough.copy(contact.point).addScaledVector(shot.bore,-.025),
-      contact.point.clone().addScaledVector(shot.bore,.005),audio);
-    lamp.contactDebris(contact.point,coverNormal,surface);
-    audio.surface(surface,contact.point);
-  } else combat.launch(shot.muzzle,shot.bore,gun.speed);
+  combat.resolveShot(shot,gun,contact);
   burstLift = Math.min(.055, burstLift*Math.exp(-(simTime-liveShotAt)*6.8) + (slot ? .025 : .012)*(1-.28*rigPose.ads));
   liveShotAt = shot.time;
   cameraImpulse = (slot ? .050 : .034) * (1-.28*rigPose.ads);
@@ -858,11 +823,6 @@ async function run() {
   rig = loadedRig;
   combat = await boot.wait(createEncounter(scene, world, audio, maps, interactions));
   rig.setEnvironment(world.colliders, camera, world.nearbyWalls);
-  // Compatibility with the Round 2 encounter during the hero runtime handoff.
-  // The legacy presentation mutates head topology and spawns solid fragments.
-  for (const actor of combat.units) {
-    if (actor.damageArt) actor.damageArt.strike = () => {};
-  }
   moveOptions.units = combat.units;
   startupStage = "graphics";
   const lens = createLens(renderer, scene, camera, rig, true);
@@ -1072,7 +1032,6 @@ async function run() {
       audio.setListenMode(listening);
       audio.setListenFocus(stance.focus);
       audio.motion(dt, moved && pace > 3, player.x, player.z, player.y);
-      upstairsAmbience(audio.listening);
       combat.tick(dt,elapsed,camera.position,yaw,confirmHit,hurt,player,bodyEye);
       if (mode === "play") {
         damageTint = Math.max(0, damageTint - dt * 1.7);

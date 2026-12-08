@@ -94,7 +94,7 @@ export class DoorPhysics {
     if (edge.z < -.035 || push <= 0 || edge.x > -.1) return;
     const torque = Math.min(104, push / dt * 39) * clamp(-edge.x, .16, this.layout.w);
     this.velocity -= torque * dt / this.inertia;
-    this.detent = false;
+    if (this.target !== FIRE_DOOR_ANGLES.open) this.detent = false;
     this.held = .42;
     this.actorId = "player";
   }
