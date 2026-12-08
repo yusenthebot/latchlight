@@ -10,4 +10,10 @@ export const propBounds = {
   portable_generator: [0.7092, 0.4888],
   wooden_crate_01: [1.1802, 0.5849],
   worn_metal_rack: [0.2409, 0.1579],
+  // Reconstructed Blender 5.2 real-scale worn props (assets/models/reconstructed/)
+  fire_door_assembly: [0.2964, 0.0417],
+  utility_cart: [0.4954, 0.2852],
+  breaker_panel: [0.1713, 0.0725],
+  bulkhead_lamp: [0.3313, 0.2063],
+  fluorescent_troffer: [6.1, 1.7],
 };

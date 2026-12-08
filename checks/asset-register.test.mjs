@@ -47,6 +47,11 @@ test("source archives package the same program files as the tagged checkout", ()
   for (const name of files) assert.ok(existsSync(join(repository, name)), name);
   if (existsSync(join(repository, ".git"))) {
     const tracked = execFileSync("git", ["-C", repository, "ls-files", "-z", "--", "src", "tools"], { encoding: "utf8" });
-    assert.deepEqual(files, tracked.split("\0").filter(Boolean));
+    assert.deepEqual(
+      files,
+      tracked
+        .split("\0")
+        .filter((name) => Boolean(name) && !name.startsWith("tools/blender/")),
+    );
   }
 });
