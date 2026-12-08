@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import * as T from "three/webgpu";
-import { adaptSensorGain, bodycamSmear, createBodycamOptics, createBreakerIris, filterBodycam } from "../src/postfx-bodycam.js";
+import { adaptSensorGain, bodycamSmear, createBodycamOptics, filterBodycam } from "../src/postfx-bodycam.js";
 import { accelerateCollisionMesh } from "../src/near-wall.js";
 import { heroWoundUniforms, upgradeHeroMaterials } from "../src/character-shaders.js";
 import { createHeroWoundSpots, createSoloBloodV2 } from "../src/solo-blood-v2.js";
@@ -40,45 +40,38 @@ test("depth strength respects the actual rig ADS threshold and disables on pause
   assert.equal(rig.shoot, shoot);
 });
 
-test("the iris settles after a metered breaker ignition ramp within 0.90 s", () => {
-  const start = 1.72, target = .79;
-  let gain = start, measured = start;
-  for (let frame = 0; frame < 54; frame++) {
-    // The ballast takes 0.14 s to ignite and another 0.32 s to ramp up.
-    // Poll every three frames and make the HDR result available a frame later.
-    if (frame % 3 === 1) {
-      const lit = T.MathUtils.smoothstep((frame - 1) / 60, .14, .46);
-      measured = T.MathUtils.lerp(start, target, lit);
-    }
-    const next = adaptSensorGain(gain, measured, 1 / 60);
-    assert.ok(next <= gain && next > target);
-    assert.ok(gain - next < .12 * (start - target));
-    if (frame === 27) assert.ok(next > target + .20 * (start - target));
-    gain = next;
-  }
-  assert.ok((gain - target) / (start - target) <= .05);
-  assert.ok(adaptSensorGain(target, start, .90) < start - .20);
-  assert.equal(adaptSensorGain(gain, target, 0), gain);
+test("sensor gain tracks changes symmetrically and never crosses its current meter target", () => {
+  const dt = 1 / 60;
+  const rising = adaptSensorGain(1.49, 1.51, dt);
+  const falling = adaptSensorGain(1.51, 1.49, dt);
+  assert(rising > 1.49 && rising < 1.51);
+  assert(falling > 1.49 && falling < 1.51);
+  assert(Math.abs(rising + falling - 3) < 1e-12);
+  assert.equal(adaptSensorGain(rising, 1.51, 0), rising);
+  assert(Math.abs(adaptSensorGain(rising, 1.51, dt) - adaptSensorGain(1.49, 1.51, 2 * dt)) < 1e-12);
 });
 
-test("breaker iris critically damps a sampled ramp and rejects post-ignition undershoot", () => {
-  const iris=createBreakerIris(), dt=1/60, initial=1.735, steady=1.51;
-  let gain=initial;
-  const frames=[];
-  for(let frame=0;frame<250;frame++){
-    const seconds=frame*dt;
-    if(frame===11) iris.start(gain);
-    const meter=T.MathUtils.lerp(initial,steady,T.MathUtils.smoothstep(seconds,.235,.747))
-      - .025*T.MathUtils.smoothstep(seconds,1.05,1.36)*(1-T.MathUtils.smoothstep(seconds,1.8,2.3));
-    const next=iris.advance(gain,meter,dt);
-    assert(next>=steady-1e-6 && next<=initial+1e-6);
-    assert(Math.abs(next-gain)<.038);
+test("the sampled ignition ramp settles against the long-trace gain and still tracks small late changes", () => {
+  const dt = 1 / 60, initial = 1.735, steady = 1.495;
+  let gain = initial, meter = initial, nextRead = 0;
+  const frames = [];
+  for (let frame = 0; frame <= 6.5 / dt; frame++) {
+    const seconds = frame * dt;
+    if (seconds >= nextRead) {
+      meter = T.MathUtils.lerp(initial, steady, T.MathUtils.smoothstep(seconds - dt, .235, .725));
+      if (seconds > 4.6 && seconds < 5) meter += .006;
+      nextRead += seconds < 1.2 ? .042 : .125;
+    }
+    const next = adaptSensorGain(gain, meter, dt);
+    assert(next >= Math.min(gain, meter) && next <= Math.max(gain, meter));
+    assert(Math.abs(next - gain) < .038);
     frames.push(next);
-    gain=next;
+    gain = next;
   }
-  const lastOutside=frames.findLastIndex(gain=>gain-steady>(initial-steady)*.05);
-  assert((lastOutside+1)*dt<=.85);
-  assert.equal(iris.advance(gain,gain+.04,dt),gain);
+  const lastOutside = frames.findLastIndex(value => Math.abs(value - steady) > (initial - steady) * .05);
+  assert((lastOutside + 1) * dt <= .85);
+  assert(frames[4.8 / dt] > steady + .005);
+  assert(Math.abs(frames.at(-1) - steady) < 1e-9);
 });
 
 test("accelerated rigid receiver raycasts preserve exact faces and moving transforms", () => {

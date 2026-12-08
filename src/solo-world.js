@@ -1469,9 +1469,11 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
     ruin.update(dt, time, audio, eye, supplied ? Infinity : -Infinity);
     sliceFixtures.forEach((spec, i) => {
       const sinceIgnition = age - pickup[i];
+      // Ballast flicker falls away as the tube reaches operating brightness.
+      const flicker = powerOn && sinceIgnition > 0 && sinceIgnition < .25 &&
+        Math.sin(sinceIgnition * (104 + i * 8)) < -.24 ? .76 * (1 - T.MathUtils.smoothstep(sinceIgnition, .13, .25)) : 0;
       const ignition = powerOn
-        ? T.MathUtils.smoothstep(sinceIgnition, 0, .32) *
-          (sinceIgnition < .32 && Math.sin(sinceIgnition * (104 + i * 8)) < -.24 ? .24 : 1)
+        ? T.MathUtils.smoothstep(sinceIgnition, 0, .32) * (1 - flicker)
         : drop[i] * (1 - T.MathUtils.smoothstep(age, 0, .15));
       const emergency = spec.kind === "bulkhead" ? .28 : 0;
       const supply = supplied ? emergency + (1 - emergency) * ignition : 1;
