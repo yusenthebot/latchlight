@@ -1,10 +1,85 @@
 import * as T from "three/webgpu";
 import { eveningSky, workshopEnvironment, shotLight } from "./lighting.js";
 import { rifleSockets } from "./rifle-sockets.js";
+import { weaponClearance } from "./near-wall.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 // A separate camera keeps the foreground rig clear of walls while preserving the bodycam lens pass.
 import { createParticles } from "./particles.js";
+
+function finishMap(source, process) {
+  const image = source.image;
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const context = canvas.getContext("2d");
+  if (!context) return source;
+  process(context, image);
+  const map = source.clone();
+  map.source = new T.Source(canvas);
+  map.needsUpdate = true;
+  return map;
+}
+
+function weaponWear(context, image) {
+  context.drawImage(image, 0, 0);
+  const pixels = context.getImageData(0, 0, image.width, image.height);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    // glTF packs roughness in green and metalness in blue. Open up the
+    // roughness range and tighten highlights on exposed steel particularly.
+    const metal = pixels.data[i+2]/255;
+    const roughness = (pixels.data[i+1]-128)*(1.13+.16*metal) + 128 - 14*metal;
+    pixels.data[i+1] = T.MathUtils.clamp(roughness, 24, 250);
+  }
+  context.putImageData(pixels, 0, 0);
+}
+
+function finishTacticalMaterials(root) {
+  const seen = new Set();
+  const neutralMaps = new Map();
+  const weaponMaps = new Map();
+  root.traverse(node => {
+    const mat = node.material;
+    if (!mat?.isMeshStandardMaterial || seen.has(mat)) return;
+    seen.add(mat);
+    // Preserve the authored steel/wood wear and fine stitching maps. Adjust
+    // the response of each mapped material separately under the vest light.
+    if (mat.metalness > 0 && mat.metalnessMap?.image && mat.roughnessMap === mat.metalnessMap) {
+      if (!weaponMaps.has(mat.metalnessMap))
+        weaponMaps.set(mat.metalnessMap, finishMap(mat.metalnessMap, weaponWear));
+      mat.roughnessMap = mat.metalnessMap = weaponMaps.get(mat.metalnessMap);
+      mat.normalScale.multiplyScalar(1.16);
+      return;
+    }
+    const finish = {
+      "Work glove / saddle-leather back": [0x687687, .98, 1.30],
+      "Work glove / burnished hide": [0x737b85, .88, 1.22],
+      "Work glove / molded finger guards": [0x84919d, .93, 1.18],
+      "Work glove / folded dark binding": [0x87919c, 1, 1.22],
+      "Work glove / faded cuff tape": [0x879097, 1, 1.16],
+      "Shift jacket / washed indigo twill": [0x9fa7ab, 1, 1.26],
+    }[mat.name];
+    if (!finish) return;
+    const [tint, roughness, texture] = finish;
+    mat.color.multiply(new T.Color(tint));
+    mat.roughness *= roughness;
+    mat.normalScale.multiplyScalar(texture);
+    if (!mat.name.startsWith("Work glove") || !mat.map?.image) return;
+    if (!neutralMaps.has(mat.map)) {
+      neutralMaps.set(mat.map, finishMap(mat.map, (context, image) => {
+        context.filter = "grayscale(.94)";
+        context.drawImage(image, 0, 0);
+      }));
+    }
+    mat.map = neutralMaps.get(mat.map);
+  });
+}
+
+export function projectBore(tip, forward, viewToWorld, muzzle, direction) {
+  muzzle.copy(tip).applyMatrix4(viewToWorld);
+  direction.copy(forward).transformDirection(viewToWorld);
+}
+
 export async function createViewModel(renderer, particleMaps, quarters = false) {
   const loader = new GLTFLoader();
   const [asset, longarm, environment, maps] = await Promise.all([
@@ -13,6 +88,10 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     workshopEnvironment(),
     particleMaps,
   ]);
+  if (quarters) {
+    finishTacticalMaterials(asset.scene);
+    finishTacticalMaterials(longarm.scene);
+  }
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(76, innerWidth / innerHeight, 0.012, 4);
   scene.environment = environment;
@@ -132,15 +211,16 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     clearance = 0,
     probeTime = 0,
     obstruction = 0;
-  let walls = [],
-    worldEye, nearbyWalls;
+  let walls = [], worldEye, nearbyWalls, threats;
+  const retention = weaponClearance();
   const wallRay = new T.Raycaster(),
     origin = new T.Vector3(),
     aimLine = new T.Vector3();
-  function setEnvironment(colliders, eye, nearby) {
+  function setEnvironment(colliders, eye, nearby, units) {
     nearbyWalls = nearby;
     walls = colliders;
     worldEye = eye;
+    threats = units;
   }
   function probe(dt) {
     probeTime -= dt;
@@ -206,6 +286,8 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
   sideBody.worldToLocal(sideTip);
   sideBody.worldToLocal(sideBack);
   const eyeRotation = new T.Quaternion();
+  const boreCorrection = new T.Quaternion(), boreAxis = new T.Vector3();
+  const boreAngles = new T.Euler(0, 0, 0, "YXZ");
   const upAxis = new T.Vector3(0, 1, 0);
   let movingWeight = 0,
     runWeight = 0,
@@ -218,6 +300,10 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     practical = new T.DirectionalLight(0xffd299, 0);
   scene.add(windowLight, practical);
   let stow = 0;
+  let wrist = 0, wristSign = 1, inspectWeight = 0, breathPhase = 0;
+  // The source cameras frame oversized first-person meshes. Bring their
+  // reach into world scale around the camera origin without changing framing.
+  const bodycamRigScale = .68;
   // A one-shot contributes no pose on the mixer tick that ends it. Keep the
   // grip animation at full weight on that tick, especially at low frame rates.
   function contributesAt(action, dt) {
@@ -240,7 +326,14 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     bodyRise = 0,
     vestYaw = 0,
     vestPitch = 0,
+    aimVector,
+    torque = 0,
+    focus = 0,
+    strain = 0,
+    inspect = false,
+    cameraMotion = 1,
   }) {
+    const boreRig = quarters && aimVector;
     const lerp = (a, b, rate) =>
       T.MathUtils.lerp(a, b, 1 - Math.exp(-dt * rate));
     stow = lerp(stow, operating ? 1 : 0, 20);
@@ -261,7 +354,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     if (weapon === 0) mixer.update(dt);
     else {
       recentShot = Math.max(0, recentShot - dt);
-      probe(dt);
+      if (!boreRig) probe(dt);
       runWeight = lerp(
         runWeight,
         sprint && moving && !aim && !overlay && !recentShot ? 1 : 0,
@@ -302,7 +395,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     if (worldEye) worldEye.getWorldQuaternion(eyeRotation).invert();
     else eyeRotation.setFromAxisAngle(upAxis, -yaw);
     scene.environmentRotation.setFromQuaternion(eyeRotation);
-    if (weapon === 1) {
+    if (weapon === 1 && !boreRig) {
       carrier.position.x += 0.035;
       carrier.position.y -= 0.023;
       carrier.rotation.x -= 0.015 + 0.11 * runWeight + 0.32 * clearance;
@@ -321,15 +414,56 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
       const lowReady=(1-zoom)*(1-stow);
       // The eye and fixture are below the shoulder line. Swing the whole
       // authored grip in camera space to preserve both hands on the weapon.
-      carrier.position.x += .033*lowReady;
-      carrier.position.y -= .036*lowReady;
-      carrier.rotation.y += .036*lowReady - .46*vestYaw;
-      carrier.rotation.x += .028*lowReady - .40*vestPitch;
-      carrier.rotation.z -= .032*lowReady;
+      if (!boreRig) {
+        carrier.position.x += .033*lowReady;
+        carrier.position.y -= .036*lowReady;
+        carrier.rotation.y += .036*lowReady - .46*vestYaw;
+        carrier.rotation.x += .028*lowReady - .40*vestPitch;
+        carrier.rotation.z -= .032*lowReady;
+      }
       windowLight.position.set(light.skyX,light.skyY,light.skyZ).normalize();
     } else windowLight.position.copy(eveningSky);
-    if (quarters && flareTime > 0) {
+    if (boreRig) {
+      const tight = retention.advance(dt, worldEye.position, aimVector, walls, nearbyWalls, threats, weapon === 1);
+      const ready = zoom*(1-tight);
+      const loose = 1-ready;
+      const carry = runWeight * (1-tight);
+      const breath = cameraMotion * (1-.9*focus) * (1+.9*strain) * (1-.8*ready);
+      breathPhase = (breathPhase + dt*(1.75+strain*1.5)) % (2*Math.PI);
+      inspectWeight = lerp(inspectWeight, inspect && !overlay && !aim && !operating ? 1 : 0, 8);
+      wrist *= Math.exp(-dt*29);
+      carrier.position.x += .088*loose + .033*carry - .05*tight;
+      carrier.position.y -= (weapon ? .051 : .019)*loose + .035*tight + .044*carry;
+      carrier.position.z += (weapon ? .37+.28*tight : .21)*tight - .025*ready;
+      carrier.rotation.z += .083*ready - .43*tight - .34*inspectWeight - .21*carry + .048*torque;
+      carrier.position.multiplyScalar(bodycamRigScale);
+      carrier.scale.setScalar(bodycamRigScale);
+      if (!overlay && !operating) {
+        // Reconcile the animated barrel with the chosen bore around the
+        // shoulder pivot, retaining roll and both authored hand contacts.
+        boreAxis.copy(aimVector).applyQuaternion(eyeRotation);
+        boreAngles.set(
+          Math.sin(breathPhase*2+.4)*.0031*breath + kick*(weapon ? .066 : .047) + .024*wrist
+            - .26*tight*(1-.72*zoom) - .19*carry - .09*inspectWeight,
+          Math.sin(breathPhase)*.0048*breath + .026*wrist*wristSign + .025*torque
+            + .12*tight*(1-.68*zoom) - .32*carry + .14*inspectWeight,
+          0,
+        );
+        boreAxis.applyEuler(boreAngles).normalize();
+        measureMuzzle();
+        // Transform the socket and axis by the same rotation, then use the
+        // socket to put the sights into the shoulder's cheek weld on ADS.
+        boreCorrection.setFromUnitVectors(forward, boreAxis);
+        carrier.quaternion.premultiply(boreCorrection);
+        tip.sub(carrier.position).applyQuaternion(boreCorrection).add(carrier.position);
+        const distance = Math.max(.10, -tip.z);
+        carrier.position.x += (boreAxis.x*distance-tip.x)*ready;
+        carrier.position.y += (boreAxis.y*distance-tip.y-.028)*ready;
+      }
       measureMuzzle();
+    }
+    if (quarters && flareTime > 0) {
+      if (!boreRig) measureMuzzle();
       muzzleAnchor.position.copy(tip);
       muzzleAnchor.quaternion.setFromUnitVectors(localForward,forward);
       flare.follow(tip);
@@ -344,7 +478,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
       practical.color.setHex(light.color);
       practical.position.set(light.dx, light.dy, light.dz).applyQuaternion(eyeRotation);
     }
-    const aspect=innerWidth/innerHeight, fov=76-zoom*9;
+    const aspect=innerWidth/innerHeight, fov=boreRig ? worldEye.fov : 76-zoom*9;
     if (aspect!==camera.aspect || Math.abs(fov-camera.fov)>.002) {
       camera.aspect=aspect; camera.fov=fov; camera.updateProjectionMatrix();
     }
@@ -368,7 +502,9 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
   }
   function shoot(pulse=1) {
     recentShot = .22;
-    shotTravel = quarters ? (weapon ? .051 : .030) : (weapon ? .024 : .016);
+    shotTravel = weapon ? .024 : .016;
+    wrist = 1;
+    wristSign *= -1;
     longDraw.stop();
     measureMuzzle();
     let burst;
@@ -393,6 +529,17 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     return tip;
   }
   function projectShot(worldCamera, target, direction) {
+    if (quarters) {
+      projectBore(tip, forward, worldCamera.matrixWorld, target, direction);
+      worldCamera.getWorldPosition(origin);
+      aimLine.subVectors(target, origin);
+      wallRay.far = aimLine.length();
+      wallRay.set(origin, aimLine.normalize());
+      const wall = wallRay.intersectObjects(nearbyWalls ? nearbyWalls(wallRay) : walls, false)[0];
+      // Leave enough room for the encounter ray's near plane to catch cover.
+      if (wall) target.copy(origin).addScaledVector(aimLine, Math.max(.015, wall.distance-.065));
+      return;
+    }
     // Preserve the screen position when the world and foreground cameras use different FOVs.
     const fovRatio =
       Math.tan(T.MathUtils.degToRad(worldCamera.fov * 0.5)) /
@@ -432,6 +579,9 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     idle.reset().play();
     walk.reset().play();
     clearance = obstruction = probeTime = recentShot = shotTravel = 0;
+    retention.reset();
+    wrist = inspectWeight = breathPhase = 0;
+    wristSign = 1;
     movingWeight = runWeight = zoom = leanX = leanY = 0;
   }
   function externalPistol() {
@@ -469,6 +619,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     update,
     shoot,
     projectShot,
+    boreDirection(worldCamera, target) { return target.copy(forward).transformDirection(worldCamera.matrixWorld); },
     eject(worldCamera, ruin) {
       const side = new T.Vector3(1, 0.1, 0).transformDirection(
         worldCamera.matrixWorld,

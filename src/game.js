@@ -1,5 +1,5 @@
 import { menuFrames } from "./menu-frames.js";
-import { lookScale, motionScale } from "./camera-preferences.js";
+import { freeAimEnabled, lookScale, motionScale } from "./camera-preferences.js";
 import { englishHud } from "./hud-english.js";
 import { english, copy } from "./locale.js";
 import { quartersFireMode, quartersObjective, quartersPrompt, quartersScreen } from "./solo-copy.js";
@@ -20,18 +20,21 @@ import { loadParticles } from "./particles.js";
 import { bodycamBackendOptions } from "./webgpu-bodycam.js";
 import { shotLight, bodycamShoulderLamp } from "./lighting.js";
 import { spring, kickShot, feelSwipe } from "./kick.js";
-import { chestMount } from "./chest-mount.js";
+import { chestMount, freeAimRig } from "./chest-mount.js";
 import { createSoloTrigger } from "./solo-trigger.js";
 import { createLungeShove } from "./resident-lunge.js";
 import { meterExposure, focusQuartersShadows } from "./quarters-light.js";
 import { leanClearance } from "./near-wall.js";
-import { tacticalPace, tacticalStance } from "./stance.js";
+import { locomotion, tacticalPace, tacticalStance } from "./stance.js";
+import { setBeamDirection } from "./shoulder-beam.js";
 import { createInteractionBus } from "./interaction-bus.js";
 import { interactionCaption } from "./sound-captions.js";
 const vest=chestMount();
+const freeAim = freeAimRig();
 const trigger = createSoloTrigger();
 const contactPush = createLungeShove();
 const stance = tacticalStance();
+const gait = locomotion();
 const clearLean = leanClearance();
 let sensitivityMeter, shotExposure, resolution;
 const shoulderSpring = spring(26, 17),
@@ -46,14 +49,18 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(76, 1, 0.055, 65);
 const player = { ...START },
   keys = new Set(),
-  ray = new T.Raycaster(),
-  center = new T.Vector2(),
+  aimVector = new T.Vector3(),
+  beamAxis = new T.Vector3(),
   bodyEye = new T.Vector3();
 const moveOptions = {doorOpen:false,jump:0,units:null};
 const paceOptions = {crouch:false,aim:false,sprint:false,retreat:false,listening:false};
 const springs = [shoulderSpring,chestSpring,rollSpring];
 const clockHud = $("#clock"), transitionHud = $("#transition"), damageHud = $("#damage"),
   hitHud = $("#hitmark"), promptHud = $("#prompt");
+const magHud = document.createElement("span"), exertionHud = document.createElement("div");
+magHud.className = "bodycam-mag";
+exertionHud.className = "bodycam-exertion";
+damageHud.before(exertionHud, magHud);
 const navKeys = new Set(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space"]);
 const timedKeys = new Set(["KeyW","KeyA","KeyS","KeyD","KeyQ","KeyE","KeyV","KeyX","KeyZ","KeyI","KeyC",
   "KeyR","KeyF","KeyL","ShiftLeft","ShiftRight", ...navKeys]);
@@ -135,6 +142,7 @@ const clock = (t) =>
 let lampOn = true, doorOpen = false, doorUnbolted = false, medTaken = false, radioHeld = false, tuning = 0;
 let height = 0, lift = 0, grounded = true;
 let actualLean = 0, eInteracting = false, nextHUD = 0;
+let magUntil = 0, exertion = 0;
 let cracked = false;
 const interactions = createInteractionBus({ route: (ear, event) => audio.indoorRoute(ear, event) });
 const captionOption = $("#caption-option"), captionToggle = captionOption.querySelector("input");
@@ -165,9 +173,9 @@ function movePlayer(x,z) {
   moveOptions.jump = height;
   moveHouse(player,x,z,moveOptions);
 }
-function playerFootstep(intensity, mountLoad = intensity) {
+function playerFootstep(intensity, mountLoad = intensity, landing = false) {
   const floorY = player.y + height;
-  vest.step(mountLoad);
+  vest.step(mountLoad, landing);
   interactions.emitInteraction({
     type: "footstep",
     surface: height >= HURDLE.h && onHurdle(player) ? "wood" : world.surfaceAt(player).surface,
@@ -215,7 +223,7 @@ function advanceJump(dt) {
       const effort = Math.min(1,Math.abs(lift)/4);
       height = support; lift = 0; grounded = true;
       chestSpring.impulse(-12*effort);
-      playerFootstep(.62 * effort, effort);
+      playerFootstep(.62 * effort, effort, true);
     } else height = Math.max(0,next);
   }
 }
@@ -294,6 +302,7 @@ function state(next) {
     captionHud.textContent = "";
     captionUntil = 0;
     trigger.clear();
+    gait.reset();
     pendingPull = false;
   }
 }
@@ -321,6 +330,13 @@ function updateRounds() {
   copy($("#rounds"), name+"　"+left+" / "+capacity+"　"+fireModeLabel(false),
     englishHud(name)+"  "+left+" / "+capacity+"  "+fireModeLabel(true));
 }
+function magazineStatus(duration) {
+  magUntil = simTime + duration;
+  magHud.dataset.show = "";
+  const left = String(rounds).padStart(2,"0");
+  copy(magHud, refill ? "正在换弹" : "弹匣 " + left, refill ? "MAG CHANGE" : "MAG " + left);
+  magHud.style.setProperty("--mag", refill ? 0 : rounds / LOADOUT[slot].capacity);
+}
 function updatePlace() {
   const place = world.roomZoneAt(player);
   copy($("#place"), place.labelZh, place.label);
@@ -345,6 +361,8 @@ function reset() {
   yaw = 0.025;
   pitch = -0.025;
   vest.reset(player,yaw,pitch);
+  freeAim.reset(yaw,pitch);
+  gait.reset();
   if(sensitivityMeter) sensitivityMeter.value=1;
   walk = elapsed = shots = hits = kick = sway = stepAt = 0;
   shotAt = -1;
@@ -355,6 +373,10 @@ function reset() {
   stance.reset();
   actualLean = 0;
   nextHUD = noticeUntil = 0;
+  magUntil = exertion = 0;
+  delete magHud.dataset.show;
+  delete damageHud.dataset.swipe;
+  exertionHud.style.opacity = 0;
   fallbackUsed = pendingPull = false;
   if (shotExposure) shotExposure.value = 1;
   crouch = 0;
@@ -506,14 +528,17 @@ addEventListener("keydown", (e) => {
     mapOpen = !mapOpen;
     $("#mapbox").hidden = !mapOpen;
   }
-  if (e.code === "KeyR" && rounds < LOADOUT[slot].capacity && !refill) {
-    inhibitTrigger();
-    radioHeld = false;
-    tuning = 0;
-    refill = LOADOUT[slot].refill;
-    audio.gear();
-    rig.refill(refill);
-    aim = false;
+  if (e.code === "KeyR" && !e.repeat) {
+    if (rounds < LOADOUT[slot].capacity && !refill) {
+      inhibitTrigger();
+      radioHeld = false;
+      tuning = 0;
+      refill = LOADOUT[slot].refill;
+      audio.gear();
+      rig.refill(refill);
+      aim = false;
+    }
+    magazineStatus(refill ? refill+.1 : .95);
   }
   if (e.code === "KeyE" && !e.repeat) {
     const target = actionTarget();
@@ -585,7 +610,7 @@ addEventListener("mouseup", (e) => {
 document.addEventListener("mousemove", (e) => {
   if (
     mode !== "play" ||
-    (!document.pointerLockElement && !(lockedFallback && drag))
+    (!document.pointerLockElement && !(lockedFallback && (drag || aim)))
   )
     return;
   if (document.pointerLockElement && performance.now() - lockStarted < 120)
@@ -603,7 +628,8 @@ function cameraPose(dt, moving = false) {
   const damp = 1 - Math.exp(-dt * 9);
   travel = T.MathUtils.lerp(travel, moving ? 1 : 0, damp);
   const motion = motionScale();
-  const mount=vest.advance(player,yaw,pitch,dt,aim);
+  const recorder = freeAim.follow(yaw, pitch, dt, aim, freeAimEnabled());
+  const mount=vest.advance(player,recorder.yaw,recorder.pitch,dt,aim);
   const age = simTime - liveShotAt;
   // The weapon takes the impulse first. The chest-mounted camera follows a
   // fraction later, then settles independently of the authored bolt cycle.
@@ -614,16 +640,16 @@ function cameraPose(dt, moving = false) {
   // on the contact frame, with a slower lift as weight passes over the foot.
   const heel = Math.pow((Math.cos(walk*2)+1)*.5,5);
   const bob = (1-.92*stance.focus) * (
-    travel * (.017*stride - .025*heel + .005) +
+    travel * (.015*stride - .010*heel + .005) - vest.drop +
     Math.sin(simTime * 1.35) * 0.005);
   const lateral = (Math.sin(walk)*travel*.030 - mount.side)*motion;
-  const sn=Math.sin(yaw), cs=Math.cos(yaw);
+  const sn=Math.sin(recorder.yaw), cs=Math.cos(recorder.yaw);
   bodyEye.set(
     player.x + cs*lateral - sn*mount.forward*motion,
     player.y + height + 1.55 - crouch * 0.51 + motion * (bob-.2*snap),
     player.z - sn*lateral - cs*mount.forward*motion,
   );
-  actualLean = Math.abs(stance.lean) > .002 ? clearLean(bodyEye,yaw,stance.lean*.34,world) : 0;
+  actualLean = Math.abs(stance.lean) > .002 ? clearLean(bodyEye,recorder.yaw,stance.lean*.34,world) : 0;
   camera.position.copy(bodyEye);
   camera.position.x += cs * actualLean;
   camera.position.z -= sn * actualLean;
@@ -631,12 +657,12 @@ function cameraPose(dt, moving = false) {
   bodyEye.set(player.x,bodyEye.y,player.z);
   camera.rotation.order = "YXZ";
   camera.rotation.set(
-    pitch + motion * (mount.pitch + snap + liftBack + chestSpring.value * .057 + travel * (stride*.005-.004*heel)),
-    yaw + motion * (mount.yaw + Math.sin(walk)*travel*.006),
-    motion * (mount.roll + Math.sin(walk)*.014*travel - sway*.00045 + rollSpring.value*.018 - actualLean*.20),
+    recorder.pitch + motion * (.46*mount.pitch + snap + liftBack + chestSpring.value * .057 + travel * (stride*.005-.004*heel)),
+    recorder.yaw + motion * (.46*mount.yaw + Math.sin(walk)*travel*.006),
+    motion * (mount.roll + Math.sin(walk)*.011*travel - sway*.00045 + rollSpring.value*.018 - actualLean*.20 - .033*recorder.ads),
   );
   const inspect = keys.has("KeyI") && actionTarget();
-  const fov = bodycamVerticalFov(aim, camera.aspect) * (inspect && !aim ? .89 : 1);
+  const fov = bodycamVerticalFov(false, camera.aspect) * (inspect && !aim ? .94 : 1);
   if (Math.abs(camera.fov - fov) > 0.02) {
     camera.fov = T.MathUtils.lerp(camera.fov, fov, 1 - Math.exp(-dt * 12));
     camera.updateProjectionMatrix();
@@ -662,7 +688,13 @@ function cameraPose(dt, moving = false) {
   rigPose.turn = sway;
   rigPose.tilt = tilt;
   rigPose.kick = kick;
-  rigPose.yaw = yaw;
+  rigPose.yaw = recorder.yaw;
+  rigPose.aimVector = setBeamDirection(aimVector, yaw, pitch);
+  rigPose.torque = rollSpring.value;
+  rigPose.focus = stance.focus;
+  rigPose.strain = Math.max(1-stance.stamina, (100-armor)/100);
+  rigPose.inspect = keys.has("KeyI");
+  rigPose.cameraMotion = motion;
   rigPose.light = light;
   rigPose.dip = refill ? Math.sin(Math.PI * refill / LOADOUT[slot].refill) : 0;
   rig?.update(rigPose);
@@ -675,13 +707,14 @@ function shoot() {
   shotAt = now;
   if (!rounds) {
     inhibitTrigger();
-    message("R　换弹", "R  Reload", 0.7);
+    magazineStatus(.9);
+    if (document.body.dataset.bodycamHud === "1") message("R　换弹", "R  Reload", 0.7);
     audio.tone(135, 75, 0.045, 0.07, "triangle");
     return;
   }
   rounds--;
   shots++;
-  cameraPose(0);
+  if (rounds <= 3) magazineStatus(.68);
   const pulse=.80+Math.random()*.37;
   rig.shoot(pulse);
   rig.projectShot(camera, worldMuzzle, shotDirection);
@@ -690,16 +723,10 @@ function shoot() {
   flash.fire(worldMuzzle, slot, shotDirection,pulse);
   rig.eject(camera, world.ruin);
   combat.muzzleSmoke(worldMuzzle, shotDirection, slot ? 1.12 : 0.76);
-  ray.setFromCamera(center, camera);
-  combat.launch(
-    ray.ray.origin,
-    ray.ray.direction,
-    gun.speed,
-    worldMuzzle,
-  );
+  combat.launch(worldMuzzle, shotDirection, gun.speed);
   burstLift = Math.min(.055, burstLift*Math.exp(-(simTime-liveShotAt)*6.8) + (slot ? .025 : .012)*(aim ? .72 : 1));
   liveShotAt = simTime;
-  cameraImpulse = (slot ? .071 : .041) * (aim ? .72 : 1);
+  cameraImpulse = (slot ? .050 : .034) * (aim ? .72 : 1);
 }
 function resize() {
   applyQuality(renderer, camera, world);
@@ -773,8 +800,8 @@ async function run() {
   });
   prepareHouseRoutes();
   rig = loadedRig;
-  rig.setEnvironment(world.colliders, camera, world.nearbyWalls);
   combat = await boot.wait(createEncounter(scene, world, audio, maps, interactions));
+  rig.setEnvironment(world.colliders, camera, world.nearbyWalls, combat.units);
   moveOptions.units = combat.units;
   startupStage = "graphics";
   const lens = createLens(renderer, scene, camera, rig, true);
@@ -796,7 +823,7 @@ async function run() {
   // Compile the same draws used by the first indoor firefight before entry.
   rig.shoot();
   rig.projectShot(camera,worldMuzzle,shotDirection);
-  lamp.update(camera.position,yaw,pitch,true,0);
+  lamp.update(camera.position,Math.atan2(-shotDirection.x,-shotDirection.z),Math.asin(shotDirection.y),true,0);
   flash.fire(worldMuzzle,slot,shotDirection);
   combat.muzzleSmoke(worldMuzzle,shotDirection,1.12);
   combat.prepareImpactFrames(camera.position);
@@ -899,6 +926,7 @@ async function run() {
         if (!refill) {
           rounds = LOADOUT[slot].capacity;
           audio.latch();
+          magazineStatus(.55);
         }
       }
       if (drag && lockedFallback && !fallbackUsed && dragged < 5 && LOADOUT[slot].automatic &&
@@ -906,14 +934,10 @@ async function run() {
         fallbackUsed = true;
         pullTrigger("mouse");
       }
-      if (pendingPull || trigger.repeating(LOADOUT[slot].automatic)) {
-        pendingPull = false;
-        shoot();
-      }
       const listening = keys.has("KeyX") && grounded;
       const peek = Number(keys.has("KeyV") || (keys.has("KeyE") && !eInteracting)) - Number(keys.has("KeyQ"));
       const step = stance.advance(dt,listening,peek);
-      let dx = Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
+      const dx = Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
         dz = Number(keys.has("KeyS")) - Number(keys.has("KeyW"));
       yaw +=
         (Number(keys.has("ArrowLeft")) - Number(keys.has("ArrowRight"))) *
@@ -927,35 +951,40 @@ async function run() {
         -1.36,
         1.36,
       );
-      const length = Math.hypot(dx,dz);
+      const length = Math.hypot(dx,dz) || 1;
       paceOptions.crouch = crouch > .5;
       paceOptions.aim = aim;
       paceOptions.sprint = keys.has("ShiftLeft") || keys.has("ShiftRight");
       paceOptions.retreat = dz > 0;
       paceOptions.listening = listening;
-      const speed = tacticalPace(paceOptions);
+      const targetPace = tacticalPace(paceOptions);
+      const speed = targetPace > 3 ? targetPace*(.74+.26*stance.stamina) : targetPace;
       const sin = Math.sin(yaw), cos = Math.cos(yaw);
       let moved = false;
       advanceJump(dt);
       contactPush.advance(dt,movePlayer);
       if (step) movePlayer(step*cos,-step*sin);
-      if (length && speed && !step) {
-        dx /= length;
-        dz /= length;
-        const x = player.x,
-          z = player.z;
-        movePlayer((dx*cos+dz*sin)*speed*dt,(-dx*sin+dz*cos)*speed*dt);
-        const dist = Math.hypot(x - player.x, z - player.z);
+      const target = step ? 0 : speed/length;
+      const displacement = gait.advance((dx*cos+dz*sin)*target,(-dx*sin+dz*cos)*target,
+        dt, world.frictionAt?.(player), grounded, listening || !!step);
+      const pace = Math.hypot(gait.velocity.x,gait.velocity.z);
+      if (Math.abs(displacement.x)+Math.abs(displacement.z) > .00005) {
+        const x = player.x, z = player.z;
+        movePlayer(displacement.x,displacement.z);
+        gait.constrain(player.x-x,player.z-z);
+        const dist = Math.hypot(player.x-x,player.z-z);
         moved = dist > 0.0001;
-        const stride = strideLength(speed, crouch > 0.5);
+        const stride = strideLength(pace, crouch > 0.5);
         if (grounded) walk += (Math.PI * dist) / stride;
         if (grounded) stepAt += dist / stride;
         if (stepAt >= 1) {
           stepAt %= 1;
-          playerFootstep(crouch > .5 ? .36 : speed > 3 ? 1.22 : .82,
-            crouch > .5 ? .45 : speed > 3 ? 1.25 : .8);
+          playerFootstep(crouch > .5 ? .36 : pace > 3 ? 1.22 : .82,
+            crouch > .5 ? .45 : pace > 3 ? 1.25 : .8);
         }
       }
+      if (moved && grounded && paceOptions.sprint && speed > 2.5)
+        stance.stamina = Math.max(0,stance.stamina-dt*.55);
       for (const axis of springs) axis.advance(dt);
       kick = shoulderSpring.value;
 
@@ -963,17 +992,29 @@ async function run() {
       tilt *= Math.exp(-dt * 9);
 
       cameraPose(dt, moved && grounded);
+      if (pendingPull || trigger.repeating(LOADOUT[slot].automatic)) {
+        pendingPull = false;
+        shoot();
+      }
       audio.listener(camera.position.x, camera.position.z, camera.rotation.y, camera.position.y, {
         pitch: camera.rotation.x, roll: camera.rotation.z, floorY: player.y,
       });
       audio.setListenMode(listening);
       audio.setListenFocus(stance.focus);
-      audio.motion(dt, moved && speed > 3, player.x, player.z, player.y);
+      audio.motion(dt, moved && pace > 3, player.x, player.z, player.y);
       upstairsAmbience(audio.listening);
       combat.tick(dt,elapsed,camera.position,yaw,confirmHit,hurt,player,bodyEye);
       if (mode === "play") {
         damageTint = Math.max(0, damageTint - dt * 1.7);
         if (damageHud.style.opacity !== String(damageTint)) damageHud.style.opacity = damageTint;
+        const stress = Math.max((1-stance.stamina)*.54, (100-armor)*.0045);
+        exertion = T.MathUtils.damp(exertion, stress, 3, dt);
+        const peripheral = String(Math.round(exertion*(.69+.22*Math.sin(simTime*(pace>3 ? 9 : 6)))*1000)/1000);
+        if (exertionHud.style.opacity !== peripheral) exertionHud.style.opacity = peripheral;
+        if (magUntil && simTime >= magUntil) {
+          magUntil = 0;
+          delete magHud.dataset.show;
+        }
         if (radioHeld && actionTarget() !== "radio") radioHeld = false;
         const receiving = radioHeld && keys.has("KeyE");
         tuning = receiving ? tuning + dt : 0;
@@ -1017,7 +1058,9 @@ async function run() {
         });
       }
     }
-    lamp.update(mode === "play" ? camera.position : null, camera.rotation.y, camera.rotation.x-.016, lampOn, simTime);
+    rig.boreDirection(camera,beamAxis);
+    lamp.update(mode === "play" ? camera.position : null,
+      Math.atan2(-beamAxis.x,-beamAxis.z),Math.asin(T.MathUtils.clamp(beamAxis.y,-1,1)),lampOn,simTime);
     flash.update(dt);
     seed.value = Math.floor(simTime * 23) % 300;
     const sceneMoving = mode === "play" || (mode === "fail" && damageTint > 0);

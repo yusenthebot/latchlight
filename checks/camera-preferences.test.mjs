@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {bindCameraPreferences, cameraUrl, lookScale, motionScale} from "../src/camera-preferences.js";
+import {bindCameraPreferences, cameraUrl, freeAimEnabled, lookScale, motionScale} from "../src/camera-preferences.js";
 
 function fixture(t, address, storage, denied = false) {
   const elements = new Map();
   class Element extends EventTarget {
     setAttribute(key, value) { this[key] = value; }
   }
-  for (const id of ["camera-preferences", "look-scale", "look-value", "camera-motion", "camera-osd"])
+  for (const id of ["camera-preferences", "look-scale", "look-value", "camera-motion", "camera-osd", "camera-free-aim", "camera-hud"])
     elements.set(id, new Element());
   const doc = Object.assign(new EventTarget(), {body: {dataset: {}}, getElementById: id => elements.get(id)});
   const globals = {document: doc, location: new URL(address),
@@ -44,6 +44,35 @@ test("live mouse response and stabilization persist to a personal launcher port"
   assert.equal(same.search,"?menu=1");
   const other=cameraUrl(new URL("http://localhost:43188/?coop=1"));
   assert.deepEqual(Object.fromEntries(other.searchParams),{coop:"1",look:"1.75",motion:"stable"});
+});
+
+test("solo starts with free aim and raw HUD, with independent classic controls",t=>{
+  const storage = new Map();
+  const controls = fixture(t,"http://host/?solo=1",storage);
+  assert.equal(freeAimEnabled(),true);
+  assert.equal(document.body.dataset.bodycamHud,"0");
+  controls["camera-hud"].checked = true;
+  controls["camera-hud"].dispatchEvent(new Event("change"));
+  assert.equal(document.body.dataset.bodycamHud,"1");
+  assert.equal(freeAimEnabled(),true);
+  controls["camera-motion"].value = "stable";
+  controls["camera-motion"].dispatchEvent(new Event("change"));
+  assert.equal(freeAimEnabled(),false);
+  assert.equal(controls["camera-free-aim"].disabled,true);
+  controls["camera-motion"].value = "full";
+  controls["camera-motion"].dispatchEvent(new Event("change"));
+  assert.equal(freeAimEnabled(),true);
+  assert.equal(JSON.parse(storage.get("latchlight-camera-preferences")).hud,true);
+});
+
+test("classic aim and HUD query parameters still work with storage disabled",t=>{
+  const controls = fixture(t,"http://host/?solo=1&freeAim=0&hud=1",new Map(),true);
+  assert.equal(freeAimEnabled(),false);
+  assert.equal(controls["camera-free-aim"].disabled,false);
+  assert.equal(controls["camera-hud"].checked,true);
+  const target = cameraUrl(new URL("/menu",location));
+  assert.equal(target.searchParams.get("freeAim"),"0");
+  assert.equal(target.searchParams.get("hud"),"1");
 });
 
 test("denied browser storage preserves both preferences through reload and mode switch",t=>{

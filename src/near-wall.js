@@ -22,6 +22,58 @@ export function leanClearance() {
   };
 }
 
+export function weaponClearance() {
+  const cast = new Raycaster();
+  const contacts = [], right = new Vector3(), relative = new Vector3();
+  let time = 0, compression = 0, target = 0;
+  function advance(dt, position, direction, colliders, nearby, units, rifle = true) {
+    time -= dt;
+    if (time <= 0) {
+      time = .034;
+      const reach = rifle ? .97 : .72;
+      cast.near = .015;
+      cast.far = reach;
+      cast.ray.direction.copy(direction);
+      right.set(-direction.z, 0, direction.x).normalize();
+      // Sweep the receiver's lateral envelope. A jamb can catch a shoulder
+      // or handguard before it crosses the aiming line.
+      for (const side of [.10, -.075, .26]) {
+        cast.ray.origin.copy(position).addScaledVector(right, side);
+        cast.ray.origin.y -= side < 0 ? .13 : .24;
+        contacts.length = 0;
+        cast.intersectObjects(nearby?.(cast) ?? colliders, false, contacts);
+        if (contacts.length) cast.far = contacts[0].distance;
+      }
+      if (cast.far > .76 && right.lengthSq() > .5) {
+        // A waist-high cart still crowds the elbows while the muzzle can
+        // see over it. Look along the floor plane so a downward aim does
+        // not count the floor itself as an obstruction.
+        const upperContact = cast.far;
+        cast.far = .76;
+        cast.ray.direction.set(right.z, 0, -right.x);
+        cast.ray.origin.copy(position).addScaledVector(right, .12);
+        cast.ray.origin.y -= .74;
+        contacts.length = 0;
+        cast.intersectObjects(nearby?.(cast) ?? colliders, false, contacts);
+        cast.far = contacts[0]?.distance ?? upperContact;
+      }
+      let load = Math.max(0, Math.min(1, (reach-cast.far)/(reach-.23)));
+      for (const unit of units ?? []) {
+        if (!unit.hp || unit.sleeping) continue;
+        const p = unit.root.position;
+        if (Math.abs(position.y-1.4-p.y) > .7) continue;
+        relative.set(p.x-position.x, 0, p.z-position.z);
+        if (relative.dot(direction) < .04 || Math.abs(relative.dot(right)) > .38) continue;
+        load = Math.max(load, Math.max(0, Math.min(1, (.82-relative.length())/.31)));
+      }
+      target = load*load*(3-2*load);
+    }
+    compression += (target-compression)*(-Math.expm1(-dt*(target>compression ? 24 : 8)));
+    return compression;
+  }
+  return { advance, reset() { time=compression=target=0; } };
+}
+
 // The solo world supplies the hinge publicly when available. On the original
 // map the collidable leaf is the steel box attached to the jamb hinge group.
 export function fireDoorCrack(world, door) {
