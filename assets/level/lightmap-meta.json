@@ -1,0 +1,138 @@
+{
+  "schemaVersion": "1.0.0",
+  "generator": "Blender 5.2 Cycles Metal GPU (tools/blender/build_m1_architecture.py)",
+  "device": "GPU (Apple M5 Max (GPU - 40 cores))",
+  "resolution": [
+    2048,
+    2048
+  ],
+  "bakeSamples": 160,
+  "maxBounces": 6,
+  "diffuseBounces": 4,
+  "uvChannel": 1,
+  "gltfTexCoord": "TEXCOORD_1",
+  "uvLayerName": "UVMap_Light",
+  "flipY": false,
+  "colorSpace": "sRGB",
+  "encoding": "srgb_scaled_irradiance",
+  "irradianceScale": 2.0,
+  "threeJsUsage": {
+    "textureColorSpace": "THREE.SRGBColorSpace",
+    "textureFlipY": false,
+    "textureChannel": 1,
+    "materialLightMapIntensity": 2.0,
+    "notes": "Baked diffuse incident irradiance (direct + multi-bounce indirect, albedo excluded). Linear irradiance = srgbToLinear(texel) * irradianceScale."
+  },
+  "files": {
+    "powerOff": {
+      "webp": "assets/level/lightmap-poweroff.webp",
+      "png": "assets/level/lightmap-poweroff.png"
+    },
+    "powerOn": {
+      "webp": "assets/level/lightmap-poweron.webp",
+      "png": "assets/level/lightmap-poweron.png"
+    }
+  },
+  "states": {
+    "powerOff": {
+      "activeTexelFraction": 0.414,
+      "p10Luma": 0.00138,
+      "p50Luma": 0.03707,
+      "p95Luma": 0.5925,
+      "p99Luma": 2.37588,
+      "maxLuma": 21.89976,
+      "zoneAverageIrradiance": {
+        "corridor_entry": [
+          0.04,
+          0.029,
+          0.0178
+        ],
+        "corridor_main": [
+          0.1064,
+          0.1009,
+          0.111
+        ],
+        "duty_records_room": [
+          0.1283,
+          0.1638,
+          0.2254
+        ],
+        "north_vestibule": [
+          0.0755,
+          0.0998,
+          0.1312
+        ],
+        "stairwell_return": [
+          0.0245,
+          0.0168,
+          0.0088
+        ],
+        "stairwell": [
+          0.1351,
+          0.1459,
+          0.1816
+        ],
+        "upper_landing": [
+          0.0588,
+          0.0603,
+          0.0636
+        ],
+        "upper_duty_gallery": [
+          0.0843,
+          0.1046,
+          0.1342
+        ]
+      }
+    },
+    "powerOn": {
+      "activeTexelFraction": 0.4144,
+      "p10Luma": 0.00218,
+      "p50Luma": 0.08174,
+      "p95Luma": 1.46741,
+      "p99Luma": 3.23011,
+      "maxLuma": 24.88017,
+      "zoneAverageIrradiance": {
+        "corridor_entry": [
+          0.485,
+          0.6196,
+          0.5591
+        ],
+        "corridor_main": [
+          0.7038,
+          0.8887,
+          0.8489
+        ],
+        "duty_records_room": [
+          0.2126,
+          0.2731,
+          0.3065
+        ],
+        "north_vestibule": [
+          0.829,
+          1.0603,
+          1.0212
+        ],
+        "stairwell_return": [
+          0.225,
+          0.2851,
+          0.2601
+        ],
+        "stairwell": [
+          0.1002,
+          0.1142,
+          0.1474
+        ],
+        "upper_landing": [
+          0.3187,
+          0.3968,
+          0.3667
+        ],
+        "upper_duty_gallery": [
+          0.3193,
+          0.3787,
+          0.3744
+        ]
+      }
+    }
+  }
+}

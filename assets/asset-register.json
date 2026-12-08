@@ -1858,5 +1858,28 @@
       "infected/hero_downstairs.glb": "c709b183c27cc004cc579f85c59a1445730fe2687ad5d7cb9a51c768be65b804",
       "infected/hero_upstairs.glb": "145b5255cae5f073784989b18b69a6d25f03c70ee82b353cdfce17143389ef25"
     }
+  },
+  {
+    "title": "Milestone M1 Night Quarters Architectural Shell, Hero Props & Dual-State Cycles GI Lightmaps",
+    "titleZh": "M1 里程碑夜班宿舍建筑壳体、核心道具与双态 Cycles 全局光照贴图",
+    "creators": "Latchlight contributors; Poly Haven (Plastered Wall 03 - Rob Tuytel, Damaged Plaster - Amal Kumar, Concrete Floor Worn 02 - Dimitrios Savva, Rusty Metal 02 - Rob Tuytel)",
+    "license": "MIT / CC0 1.0",
+    "notes": "Headless Blender 5.2 static architectural shell matching src/solo-layout.js bounds (49,872 tris, 5.73 MB WebP-embedded GLB with UV0 material coords and non-overlapping UV1/TEXCOORD_1 lightmap atlas), multi-layered suspended T-bar acoustic ceilings with missing tiles exposing concrete plenum, HVAC ducts, pipes and cables, non-repeating institutional wall atlases, translucent low-roughness wet puddles (WetPuddle_*), named window glass meshes (WindowGlass_*), and hero storytelling props (Hero_DutyRadio, Hero_CRTMonitor + CRT_Screen, Hero_Noticeboard, Hero_BreakerCabinet + BreakerLever). Paired with two 2048x2048 Cycles Metal GPU diffuse irradiance lightmaps (power-off emergency and power-on breaker-restored) plus lightmap-meta.json.",
+    "notesZh": "在 Blender 5.2 无头管线中严格对齐 src/solo-layout.js 碰撞边界生成的静态建筑壳体、核心叙事道具与双态 2K Cycles Metal GPU 烘焙全局光照贴图（断电应急态与通电荧光灯态），纹理融合项目已有 Poly Haven CC0 扫描并导出为 WebP 嵌入 GLB。",
+    "source": [
+      "https://polyhaven.com/a/plastered_wall_03",
+      "https://polyhaven.com/a/damaged_plaster",
+      "https://polyhaven.com/a/concrete_floor_worn_02",
+      "https://polyhaven.com/a/rusty_metal_02",
+      "https://polyhaven.com/license"
+    ],
+    "files": {
+      "level/lightmap-meta.json": "9d664462671ad1b0568ff366173a0f92f87cc800342f2057f96fc0ee9489f012",
+      "level/lightmap-poweroff.png": "33e41f44584980bc7cdf7dee206dad6c85510c1aff36507a4d9caa3144f8fe30",
+      "level/lightmap-poweroff.webp": "3811488bb51e7eab3cde49212ff2aee83f3686782b78b121b8cbd65d4469276c",
+      "level/lightmap-poweron.png": "a1eb3ce5b78b91df4cf0976606717d79d4d760b9839d6e90c029569464cf0c81",
+      "level/lightmap-poweron.webp": "202aba76acb2063d618fce24b528a38674120d2adefadc1aa7e48ea7615a0ad7",
+      "level/night-quarters-arch.glb": "c242ab60139ec83780ce3cb9f3d76cacbe4987c45a22fec8ad87ab07783c09ad"
+    }
   }
 ]
