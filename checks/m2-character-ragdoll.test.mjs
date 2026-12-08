@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Color, Mesh, MeshPhysicalMaterial, Quaternion, Texture, Vector3 } from "three/webgpu";
+import { Color, DoubleSide, Mesh, MeshPhysicalMaterial, Quaternion, Texture, Vector3 } from "three/webgpu";
 import {
   createEyeNodeMaterial, createHairNodeMaterial, createSkinNodeMaterial, upgradeClothMaterial, upgradeHeroMaterials,
 } from "../src/character-shaders.js";
@@ -144,6 +144,44 @@ for (const [name, pose, direction, floor] of [
   });
 }
 
+for (const index of [0, 1]) {
+  for (const stair of [false, true]) {
+    test(`Hero ${index + 1} settles within joint limits in the ${stair ? "stairs" : "corridor"}`, t => {
+      const physics = createRagdollWorld();
+      t.after(() => physics.dispose());
+      const actor = stage(index, ...(stair ? [4.2, 2.08, -.90, Math.PI] : [1.46, 0, .75, 0]));
+      const direction = new Vector3(...(stair ? [-.05, -.15, 1] : [.96, -.14, -.34])).normalize();
+      const hit = headHit(actor);
+      actor.impulse(hit, direction, "hit_head", .50);
+      actor.die(physics, hit, direction, 29);
+      const { ragdoll } = actor;
+      const limited = [...ragdoll.parts.values()].filter(part => part.constraint?.frameA);
+      assert.equal(limited.length, 8);
+      let maxOverrun = 0;
+      const measure = () => limited.map(part => {
+        const { frameA, frameB } = part.constraint;
+        const parent = ragdoll.parts.get(part.parent);
+        const frame = new Quaternion().copy(parent.body.rotation()).multiply(frameA).invert()
+          .multiply(new Quaternion().copy(part.body.rotation()).multiply(frameB));
+        const swing = 2 * Math.atan2(Math.hypot(frame.y, frame.z), Math.hypot(frame.x, frame.w));
+        const twist = 2 * Math.atan2(Math.abs(frame.x), Math.abs(frame.w));
+        return { name: part.name, swing, twist, limit: part.swing,
+          overrun: Math.max(swing - part.swing, twist - part.twist) };
+      });
+      for (let i = 0; i < 1080 && !ragdoll.settled; i++) {
+        physics.advance(dt);
+        maxOverrun = Math.max(maxOverrun, ...measure().map(joint => joint.overrun));
+      }
+      const joints = measure();
+      assert(ragdoll.settled, `Active at ${ragdoll.age}s: ${JSON.stringify(joints)}`);
+      assert(joints.every(joint => joint.overrun < .002), JSON.stringify(joints));
+      assert(maxOverrun <= Math.PI / 60, `Peak overrun ${maxOverrun} rad`);
+      assert(ragdoll.maxPenetration < .02, JSON.stringify(ragdoll.peakContact));
+      assert([...ragdoll.parts.values()].every(({ body }) => body.isSleeping()));
+    });
+  }
+}
+
 const facs = ("blink_L blink_R eyeWide_L eyeWide_R browDown_L browDown_R browInnerUp noseSneer_L noseSneer_R " +
   "cheekSquint_L cheekSquint_R jawOpen mouthSnarl mouthOpenFrown painWince headTwitchOffset").split(" ");
 function face(names = facs) {
@@ -211,8 +249,11 @@ test("character nodes retain baked textures and add material effects and room fi
   assert.equal(createEyeNodeMaterial(base).clearcoatRoughness, .04);
   assert.equal(upgradeClothMaterial(base).sheen, .25);
   const hair = createHairNodeMaterial(base);
-  assert.equal(hair.alphaHash, true);
-  assert.equal(hair.alphaTest, 0);
+  assert.equal(hair.alphaHash, false);
+  assert.equal(hair.alphaTest, .47);
+  assert.equal(hair.side, DoubleSide);
+  assert(hair.depthWrite);
+  assert.equal(createHairNodeMaterial(new MeshPhysicalMaterial({ alphaTest: .49 })).alphaTest, .49);
   assert(!hair.transparent && hair.anisotropyNode && hair.colorNode);
   for (const material of [skin, hair, createEyeNodeMaterial(base), upgradeClothMaterial(base)]) {
     const textures = Object.values(material).filter(value => value?.isTexture);

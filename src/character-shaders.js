@@ -1,4 +1,4 @@
-import { Color, MathUtils, MeshPhysicalNodeMaterial, PhysicalLightingModel } from "three/webgpu";
+import { Color, DoubleSide, MathUtils, MeshPhysicalNodeMaterial, PhysicalLightingModel } from "three/webgpu";
 import {
   context, diffuseContribution, materialColor, materialRoughness, mix, normalView, normalViewGeometry,
   positionViewDirection, uniform, vec2, vec3, vec4,
@@ -52,36 +52,42 @@ export function createSkinNodeMaterial(source, irradiance) {
   if (!material.roughnessMap && material.roughness === 1) material.roughness = .53;
   material.metalness = 0;
   const limbs = /_Limbs_Skin$/i.test(source.name);
-  material.clearcoat = limbs ? .14 : .28;
-  material.clearcoatRoughness = .22;
-  material.specularIntensity = limbs ? .42 : .61;
+  material.clearcoat = limbs ? .025 : .28;
+  material.clearcoatRoughness = limbs ? .52 : .22;
+  material.specularIntensity = limbs ? .18 : .61;
+  if (limbs) material.roughnessNode = materialRoughness.mul(.75).add(.22).clamp(.46, .95);
   return addRoomFill(material, irradiance, 1.15);
 }
 
 export function createHairNodeMaterial(source, irradiance) {
   const material = fromMaterial(source);
   // The tint floor is in linear color, after sampling the baked strands.
-  const floor = new Color(0x2a211e);
+  const floor = new Color(0x1f1814);
   material.colorNode = vec4(materialColor.rgb.mul(.92).add(vec3(floor.r, floor.g, floor.b)), materialColor.a);
-  material.alphaHash = true;
-  material.alphaTest = 0;
+  material.alphaHash = false;
+  material.alphaTest = source.alphaTest > 0 ? source.alphaTest : .47;
   material.transparent = false;
   material.depthWrite = true;
+  material.side = DoubleSide;
   material.metalness = 0;
-  const cards = source.transparent || !!source.alphaMap;
-  material.sheen = cards ? .19 : .35;
-  if (cards) material.specularIntensity = .38;
+  const cards = source.transparent || source.alphaTest > 0 || !!source.alphaMap;
+  material.sheen = cards ? .08 : .30;
+  if (cards) {
+    material.specularIntensity = .10;
+    material.envMapIntensity = .42;
+    material.ior = 1.35;
+  }
   material.sheenRoughness = .45;
   material.sheenColor.setHex(0x837362);
   // A small warm multiple-scattering floor keeps the darkest strands legible
   // when the shoulder lamp grazes them and scene radiance is low.
   const rim = normalView.dot(positionViewDirection).clamp().oneMinus().pow(2);
-  material.emissiveNode = material.colorNode.rgb.mul(rim.mul(.22).add(.16))
-    .add(vec3(.013, .009, .006).mul(rim.mul(.6).add(.72)));
+  material.emissiveNode = material.colorNode.rgb.mul(rim.mul(.12).add(.12))
+    .add(vec3(.009, .006, .004).mul(rim.mul(.28).add(.65)));
   // The strand cards run along UV V. Use the derivative-based UV frame when
   // the mesh doesn't carry tangents, without an anisotropy texture.
-  material.anisotropyNode = vec2(0, .72);
-  material.roughnessNode = materialRoughness.mul(.78).clamp(.26, .66);
+  material.anisotropyNode = vec2(0, cards ? .49 : .72);
+  material.roughnessNode = materialRoughness.mul(.78).clamp(cards ? .44 : .26, cards ? .78 : .66);
   return addRoomFill(material, irradiance, 1.13);
 }
 
@@ -105,10 +111,13 @@ export function upgradeClothMaterial(source, irradiance) {
   material.sheenRoughness = .75;
   material.sheenColor.setHex(0x88858b);
   if (/_Smock$/i.test(source.name)) {
-    material.sheen = .17;
-    material.specularIntensity = .34;
-  }
-  material.roughnessNode = materialRoughness.sub(.55).mul(1.22).add(.57).clamp(.27, .88);
+    material.colorNode = vec4(materialColor.rgb.mul(.80), materialColor.a);
+    material.sheen = .065;
+    material.sheenRoughness = .86;
+    material.sheenColor.setHex(0x625b57);
+    material.specularIntensity = .20;
+    material.roughnessNode = materialRoughness.mul(.90).add(.09).clamp(.38, .95);
+  } else material.roughnessNode = materialRoughness.sub(.55).mul(1.22).add(.57).clamp(.27, .88);
   return addRoomFill(material, irradiance, 1.03);
 }
 

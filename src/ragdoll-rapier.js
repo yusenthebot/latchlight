@@ -322,9 +322,7 @@ function attachJoint(world, part, parent, rootRotation) {
   return { joint, anchor1, frameA, frameB };
 }
 
-// Rapier's spherical joint holds the translation. A selective angular impulse
-// adds the swing cone and twist stops that its JS spherical API doesn't expose.
-function limitBall(part, parent) {
+function ballAngles(part, parent) {
   const { frameA, frameB } = part.constraint;
   const a = new Quaternion().copy(parent.body.rotation()).multiply(frameA);
   const b = new Quaternion().copy(part.body.rotation()).multiply(frameB);
@@ -332,17 +330,27 @@ function limitBall(part, parent) {
   if (relative.w < 0) relative.set(-relative.x, -relative.y, -relative.z, -relative.w);
   const twist = new Quaternion(relative.x, 0, 0, relative.w).normalize();
   const swing = relative.clone().multiply(twist.clone().invert()).normalize();
-  const angle = 2 * Math.atan2(Math.hypot(swing.y, swing.z), swing.w);
-  const twistAngle = 2 * Math.atan2(twist.x, twist.w);
-  if (angle <= part.swing && Math.abs(twistAngle) <= part.twist) return;
-  const target = new Quaternion().slerp(swing, angle > part.swing ? part.swing / angle : 1)
-    .multiply(new Quaternion().setFromAxisAngle(right, clamp(twistAngle, -part.twist, part.twist)));
-  const error = angularVelocity(b, a.clone().multiply(target), step * 8);
+  return { a, b, swing, angle: 2 * Math.atan2(Math.hypot(swing.y, swing.z), swing.w),
+    twist: 2 * Math.atan2(twist.x, twist.w) };
+}
+
+function ballTarget({ a, swing, angle, twist }, swingLimit, twistLimit) {
+  return a.clone().multiply(new Quaternion().slerp(swing, angle > swingLimit ? swingLimit / angle : 1))
+    .multiply(new Quaternion().setFromAxisAngle(right, clamp(twist, -twistLimit, twistLimit)));
+}
+
+// A damped angular spring starts inboard of the hard stop so incoming
+// momentum is absorbed by the solver before a position correction is needed.
+function limitBall(part, parent) {
+  const angles = ballAngles(part, parent);
+  const swing = part.swing * .96, twist = part.twist * .96;
+  if (angles.angle <= swing && Math.abs(angles.twist) <= twist) return;
+  const error = angularVelocity(angles.b, ballTarget(angles, swing, twist), step * 3);
   const magnitude = error.length();
   if (magnitude < .005) return;
   const axis = error.divideScalar(magnitude);
   const relativeSpeed = vector(part.body.angvel()).sub(parent.body.angvel()).dot(axis);
-  const delta = clamp(magnitude - relativeSpeed, 0, 5);
+  const delta = clamp(magnitude - 1.15 * relativeSpeed, 0, 8);
   if (!delta) return;
   const effective = body => {
     const inverse = body.effectiveWorldInvInertia();
@@ -353,6 +361,28 @@ function limitBall(part, parent) {
   const correction = axis.multiplyScalar(delta / (effective(part.body) + effective(parent.body)));
   part.body.applyTorqueImpulse(correction, true);
   parent.body.applyTorqueImpulse(correction.negate(), true);
+}
+
+function projectBall(part, parent) {
+  const angles = ballAngles(part, parent);
+  if (angles.angle <= part.swing + 1e-6 && Math.abs(angles.twist) <= part.twist + 1e-6) return false;
+  const target = ballTarget(angles, part.swing, part.twist);
+  const correction = target.clone().multiply(angles.b.clone().invert()).normalize();
+  const axis = angularVelocity(angles.b, target, step).normalize();
+  const outward = Math.min(0, vector(part.body.angvel()).sub(parent.body.angvel()).dot(axis));
+  const pivot = vector(part.body.translation());
+  const anchor = part.constraint.anchor1.clone()
+    .applyQuaternion(parent.body.rotation()).add(parent.body.translation());
+  // Move the child chain about the same joint pivot. Rotating one body in
+  // isolation would stretch the next joint or invalidate its revolute limit.
+  const orientation = new Quaternion();
+  for (const { body } of part.chain) {
+    const position = vector(body.translation()).sub(pivot).applyQuaternion(correction).add(anchor);
+    body.setTranslation(position, true);
+    body.setRotation(orientation.copy(body.rotation()).premultiply(correction), true);
+    if (outward) body.setAngvel(vector(body.angvel()).addScaledVector(axis, -outward), true);
+  }
+  return true;
 }
 
 export function createRagdollWorld(layout = {}) {
@@ -372,7 +402,7 @@ export function createRagdollWorld(layout = {}) {
       .setFriction(clamp(spec.friction ?? .72, .4, .85)).setRestitution(.025);
     const collider = fixed ? world.createCollider(desc, fixed) :
       world.createCollider(desc.setTranslation(spec.x, spec.y, spec.z));
-    statics.set(collider.handle, { ...spec, collider });
+    statics.set(collider.handle, { ...spec, collider, radius: Math.hypot(spec.w, spec.h, spec.d) / 2 });
     return collider;
   }
 
@@ -402,13 +432,15 @@ export function createRagdollWorld(layout = {}) {
   }
   syncDoor(true);
 
-  function clearSpawnOverlap(doll) {
+  function clearStaticOverlap(doll) {
     const parts = [...doll.parts.values()];
     for (let pass = 0; pass < 5; pass++) {
       let deepest = null;
       for (const { colliders } of parts) {
         for (const collider of colliders) {
+          const center = vector(collider.translation());
           for (const surface of statics.values()) {
+            if (center.distanceToSquared(surface.collider.translation()) > (surface.radius + .65) ** 2) continue;
             const contact = collider.contactCollider(surface.collider, 0);
             if (contact && contact.distance < (deepest?.distance ?? -.013)) deepest = contact;
           }
@@ -436,7 +468,7 @@ export function createRagdollWorld(layout = {}) {
       const body = world.createRigidBody(Rapier.RigidBodyDesc.dynamic()
         .setTranslation(position.x, position.y, position.z).setRotation(orientation)
         .setLinearDamping(1.08).setAngularDamping(4.2).setCcdEnabled(true).setSoftCcdPrediction(.055)
-        .setAdditionalSolverIterations(3));
+        .setAdditionalSolverIterations(3).setCanSleep(false));
       const colliders = [];
       const inverse = orientation.clone().invert();
       for (const shape of part.shapes) {
@@ -468,12 +500,14 @@ export function createRagdollWorld(layout = {}) {
         body.setLinvel(linear, true);
         body.setAngvel(angular, true);
       }
-      doll.parts.set(part.name, { ...part, position, orientation, inverse, body, colliders, find });
+      doll.parts.set(part.name, { ...part, position, orientation, inverse, body, colliders, find, chain: [],
+        stepPosition: new Vector3(), stepRotation: new Quaternion() });
     }
     for (const part of doll.parts.values()) {
       if (part.parent) part.constraint = attachJoint(world, part, doll.parts.get(part.parent), actor.root.quaternion);
+      for (let ancestor = part; ancestor; ancestor = doll.parts.get(ancestor.parent)) ancestor.chain.push(part);
     }
-    clearSpawnOverlap(doll);
+    clearStaticOverlap(doll);
     const mapped = new Map([...doll.parts.values()].map(part => [part.bone, part]));
     let hitBone = hit.capsule.impulseBone ?? hit.capsule.bone;
     while (hitBone && !mapped.has(hitBone)) hitBone = hitBone.parent;
@@ -560,6 +594,8 @@ export function createRagdollWorld(layout = {}) {
       for (const doll of moving) {
         doll.age += step;
         for (const part of doll.parts.values()) {
+          part.stepPosition.copy(part.body.translation());
+          part.stepRotation.copy(part.body.rotation());
           if (part.constraint?.frameA) limitBall(part, doll.parts.get(part.parent));
         }
       }
@@ -570,6 +606,29 @@ export function createRagdollWorld(layout = {}) {
           doll.settled = false;
           doll.quiet = 0;
           moving.push(doll);
+        }
+      }
+      for (const doll of moving) {
+        let projected = false;
+        for (const part of doll.parts.values()) {
+          if (part.constraint?.frameA) projected = projectBall(part, doll.parts.get(part.parent)) || projected;
+        }
+        if (projected) {
+          world.propagateModifiedBodyPositionsToColliders();
+          clearStaticOverlap(doll);
+          // A stopped pose can retain forbidden motion in the solver buffers.
+          // Discard only energy the body did not make use of in this step.
+          if (doll.age > .45) {
+            const motion = new Vector3(), orientation = new Quaternion();
+            for (const { body, stepPosition, stepRotation } of doll.parts.values()) {
+              const linear = Math.max(.04, stepPosition.distanceTo(body.translation()) / step * 1.12);
+              const angular = Math.max(.25, stepRotation.angleTo(orientation.copy(body.rotation())) / step * 1.12);
+              const linvel = motion.copy(body.linvel());
+              if (linvel.lengthSq() > linear ** 2) body.setLinvel(linvel.setLength(linear), true);
+              const angvel = motion.copy(body.angvel());
+              if (angvel.lengthSq() > angular ** 2) body.setAngvel(angvel.setLength(angular), true);
+            }
+          }
         }
       }
       const forces = new Map();
@@ -601,11 +660,21 @@ export function createRagdollWorld(layout = {}) {
           doll.thudAt = doll.age + .30;
           doll.impacted = true;
         }
-        let speed = 0, spin = 0, supported = false, floorSupported = false, torsoSupported = false, braceNormal;
-        for (const { body, colliders, name } of doll.parts.values()) {
+        let speed = 0, spin = 0, observedSpeed = 0, observedSpin = 0;
+        let mass = 0, translationEnergy = 0, rotationEnergy = 0;
+        let supported = false, floorSupported = false, torsoSupported = false, treadSupported = false, braceNormal;
+        const orientation = new Quaternion();
+        for (const { body, colliders, name, mass: partMass, stepPosition, stepRotation } of doll.parts.values()) {
           speed = Math.max(speed, motion.copy(body.linvel()).lengthSq());
           const angular = motion.copy(body.angvel()).lengthSq();
           spin = Math.max(spin, angular);
+          const poseSpeed = stepPosition.distanceToSquared(body.translation()) / step ** 2;
+          const poseSpin = (stepRotation.angleTo(orientation.copy(body.rotation())) / step) ** 2;
+          observedSpeed = Math.max(observedSpeed, poseSpeed);
+          observedSpin = Math.max(observedSpin, poseSpin);
+          mass += partMass;
+          translationEnergy += poseSpeed * partMass;
+          rotationEnergy += poseSpin * partMass;
           if (angular > 18 ** 2) body.setAngvel(motion.setLength(18), false);
           for (const collider of colliders) {
             world.contactPairsWith(collider, other => {
@@ -619,6 +688,7 @@ export function createRagdollWorld(layout = {}) {
                     doll.contacts.add(surface.id);
                     supported ||= surface.kind !== "wall";
                     floorSupported ||= surface.kind === "floor";
+                    treadSupported ||= surface.kind === "tread";
                     torsoSupported ||= surface.kind !== "wall" && /^(?:Hips|Spine1?)$/.test(name);
                     if (!braceNormal && surface.kind === "wall") {
                       const contact = collider.contactCollider(other, supportDistance);
@@ -637,46 +707,62 @@ export function createRagdollWorld(layout = {}) {
         const pelvis = doll.parts.get("Hips").body.translation();
         const hipClearance = pelvis.y - houseActorGround.surfaceAt(pelvis.x, pelvis.z, doll.actor.root.position.y);
         const chest = doll.parts.get("Spine1").body;
-        const chestRise = chest.translation().y - pelvis.y;
+        const chestAt = chest.translation();
+        const chestRise = chestAt.y - pelvis.y;
+        const chestClearance = chestAt.y - houseActorGround.surfaceAt(chestAt.x, chestAt.z, doll.actor.root.position.y);
+        const stairBrace = treadSupported && chestClearance > .52 && doll.age > 1.25;
         const hungUp = doll.age > 2.2 && floorSupported && hipClearance > .62 && chestRise > .12;
         const upright = hungUp || (hipClearance > .68 && chestRise > .23);
         const pushedIntoWall = braceNormal && motion.copy(braceNormal).dot(doll.fallHeading) < -.25;
         if (braceNormal && upright) doll.braceNormal = braceNormal;
         const caughtBrace = floorSupported && pushedIntoWall && !torsoSupported && hipClearance > .44;
         const standing = upright && (supported || braceNormal);
-        if ((caughtBrace || standing) && doll.age > .50 && speed < .42 ** 2) {
+        if ((caughtBrace || standing || stairBrace) && doll.age > .50 &&
+            Math.min(speed, observedSpeed) < .42 ** 2) {
           // Rapier can balance a limp skeleton on its heels against a wall.
           // Release that standing brace before allowing the body to sleep.
           const away = braceNormal ?? doll.braceNormal;
-          const tip = away ? motion.copy(away).setY(0).normalize() : motion.copy(doll.fallHeading).negate();
+          const tip = stairBrace ? motion.set(0, 0, 1) :
+            away ? motion.copy(away).setY(0).normalize() : motion.copy(doll.fallHeading).negate();
           if (tip.lengthSq() < 1e-5) tip.set(0, 0, 1).applyQuaternion(doll.actor.root.quaternion);
-          if (hungUp) {
+          if (hungUp || stairBrace) {
             // Release the boot brace when the torso stays suspended between
             // a wall and a fixture. The regular contact solver still owns
             // every subsequent collision and the final pose.
             for (const name of ["LeftLeg", "RightLeg"]) {
               for (const collider of doll.parts.get(name).colliders) collider.setFriction(.12);
             }
-            doll.parts.get("Hips").body.applyImpulse(tip.clone().multiplyScalar(1.4), true);
+            doll.parts.get("Hips").body.applyImpulse(tip.clone().multiplyScalar(stairBrace ? 2.2 : 1.4), true);
           }
-          chest.applyImpulse(tip.multiplyScalar(hungUp ? 2.7 : upright ? 1.8 : .92), true);
+          chest.applyImpulse(tip.multiplyScalar(hungUp ? 2.7 : upright || stairBrace ? 1.8 : .92), true);
           doll.quiet = 0;
           continue;
         }
         // Multiple stair contacts can keep an unloaded limb rocking even when
         // the body has stopped travelling. Quench that residual oscillation.
         const residualMotion = doll.age > 2.35 && speed < .43 ** 2;
-        const draped = torsoSupported && doll.age > .88 && speed < .42 ** 2 && spin < 2.6 ** 2;
+        const bodySupported = torsoSupported || (supported && hipClearance < .43 && chestClearance < .50);
+        const draped = bodySupported && doll.age > .88 && speed < 1.15 ** 2 && spin < 5.5 ** 2;
         const settling = draped || (supported && doll.age > .92 && speed < .48 ** 2 && (spin < 1.65 ** 2 || residualMotion));
         for (const { body } of doll.parts.values()) {
-          body.setLinearDamping(draped ? 35 : settling ? 19 : 1.08);
-          body.setAngularDamping(draped || settling && residualMotion ? 27 : settling ? 18 : 5.2);
+          body.setLinearDamping(draped ? 42 : settling ? 19 : 1.08);
+          body.setAngularDamping(draped ? 35 : settling && residualMotion ? 27 : settling ? 18 : 5.2);
         }
-        const coasting = supported && !upright && speed < (draped ? .23 : .12) ** 2 &&
-          spin < (residualMotion || draped ? 1.25 : .95) ** 2;
+        // A small joint can jitter while the mass of the body is at rest.
+        // Require both low mass-weighted motion and bounded individual motion.
+        const lowPoseMotion = doll.age > 1.4 && translationEnergy < mass * .125 ** 2 &&
+          rotationEnergy < mass * 1.15 ** 2 && observedSpeed < .32 ** 2 && observedSpin < 2.7 ** 2;
+        const coasting = supported && !upright && !stairBrace && (lowPoseMotion ||
+          (speed < (draped ? .23 : .12) ** 2 && spin < (residualMotion || draped ? 1.25 : .95) ** 2));
         doll.quiet = coasting ? doll.quiet + step : 0;
-        if (doll.quiet < .15 || speed >= (draped ? .18 : .058) ** 2 ||
-            spin >= (residualMotion || draped ? 1.0 : .68) ** 2) continue;
+        if (doll.quiet < .15 || (!lowPoseMotion && (speed >= (draped ? .18 : .058) ** 2 ||
+            spin >= (residualMotion || draped ? 1.0 : .68) ** 2))) continue;
+        const sleepTolerance = Math.PI / 60;
+        if ([...doll.parts.values()].some(part => {
+          if (!part.constraint?.frameA) return false;
+          const { angle, twist } = ballAngles(part, doll.parts.get(part.parent));
+          return angle > part.swing + sleepTolerance || Math.abs(twist) > part.twist + sleepTolerance;
+        })) continue;
         doll.settled = true;
         seatVisibleMesh(doll);
         for (const { body } of doll.parts.values()) body.sleep();

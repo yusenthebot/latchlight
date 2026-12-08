@@ -121,9 +121,9 @@ try {
     stage(name) {
       combat.reset();
       world.setPowerState(true, true);
-      const stair = name === "stairs";
+      const stair = name.startsWith("stairs");
       const face = name.startsWith("face");
-      const upper = stair || name === "face2";
+      const upper = ["stairs", "face2", "corridor2"].includes(name);
       const actor = combat.units[Number(upper)];
       const other = combat.units[Number(!upper)];
       other.root.visible = false;
@@ -141,7 +141,7 @@ try {
       const target = face ? hit.clone().add(new T.Vector3(0, -.045, 0)) :
         new T.Vector3(x + (stair ? 0 : .11), stair ? 2.23 : .55, z + (stair ? .55 : 0));
       const floor = new T.Vector3(eye.x, stair ? 2.7 : 0, eye.z);
-      this.view = { eye, target, floor, actor, other, head, name, face };
+      this.view = { eye, target, floor, actor, other, head, name, face, stair };
       if (!face) {
         const direction = new T.Vector3(stair ? -.05 : .96, stair ? -.15 : -.14, stair ? 1 : -.34).normalize();
         const origin = hit.clone().addScaledVector(direction, stair ? -.58 : -.65);
@@ -154,6 +154,7 @@ try {
         materials: Object.fromEntries(actor.meshes.flatMap(mesh => [mesh.material].flat())
           .map(material => [material.name, {
             physical: !!material.isMeshPhysicalNodeMaterial, alphaHash: material.alphaHash,
+            alphaTest: material.alphaTest, side: material.side, transparent: material.transparent, depthWrite: material.depthWrite,
             roughnessMapped: !!material.roughnessMap, roughness: material.roughness, clearcoat: material.clearcoat,
             vertexColors: material.vertexColors, roomFill: !!material.contextNode,
           }])) };
@@ -240,9 +241,11 @@ try {
   const names = backend === "webgpu" ? {
     face1: "hero1-face-08m-webgpu", face2: "hero2-face-08m-webgpu",
     corridor: "ragdoll-corridor-webgpu", stairs: "ragdoll-stairs-webgpu",
+    corridor2: "webgpu-hero2-corridor", stairs1: "webgpu-hero1-stairs",
   } : {
     face1: "webgl2-face-hero1", face2: "webgl2-face-hero2",
     corridor: "webgl2-ragdoll-corridor", stairs: "webgl2-ragdoll-stairs",
+    corridor2: "webgl2-hero2-corridor", stairs1: "webgl2-hero1-stairs",
   };
   for (const [name, filename] of Object.entries(names)) {
     const stage = await page.evaluate(name => window.m2.stage(name), name);
@@ -275,6 +278,19 @@ try {
       const point = actor.root.position.clone();
       const pose = actor.ragdoll && Object.fromEntries([...actor.ragdoll.parts].map(([name, part]) =>
         [name, part.bone.getWorldPosition(point).toArray()]));
+      const joints = actor.ragdoll && [...actor.ragdoll.parts.values()].filter(part => part.constraint?.frameA).map(part => {
+        const { frameA, frameB } = part.constraint;
+        const parent = actor.ragdoll.parts.get(part.parent);
+        const rotation = frameA.clone().copy(parent.body.rotation()).multiply(frameA).invert()
+          .multiply(frameB.clone().copy(part.body.rotation()).multiply(frameB));
+        const degrees = 360 / Math.PI;
+        return {
+          name: part.name,
+          swingDegrees: Math.atan2(Math.hypot(rotation.y, rotation.z), Math.hypot(rotation.x, rotation.w)) * degrees,
+          twistDegrees: Math.atan2(Math.abs(rotation.x), Math.abs(rotation.w)) * degrees,
+          swingLimitDegrees: part.swing * 180 / Math.PI, twistLimitDegrees: part.twist * 180 / Math.PI,
+        };
+      });
       let meshContact = null;
       if (actor.ragdoll) {
         const { houseActorGround } = await import("/src/solo-actor-ground.js");
@@ -287,7 +303,7 @@ try {
         for (const mesh of actor.meshes) {
           for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
             mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
-            if (window.m2.view.name === "stairs") {
+            if (window.m2.view.stair) {
               wallDepth = Math.max(wallDepth, point.x - (outside.x - outside.w / 2),
                 spine.x + spine.w / 2 - point.x);
               if (point.x < STAIRS.minX || point.x > STAIRS.maxX) continue;
@@ -308,7 +324,7 @@ try {
           restAdjustment: actor.ragdoll.restAdjustment, settleSeconds: actor.ragdoll.age,
           contacts: [...actor.ragdoll.contacts] };
       }
-      return { frames, pose, meshContact,
+      return { frames, pose, meshContact, joints,
         diagnostics: document.querySelector("canvas[data-backend]").bodycamDiagnostics(),
         actor: window.m2.combat.debugState().find(actor => actor.id === window.m2.view.actor.id) };
     });
@@ -348,7 +364,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(gpu.errors, []);
   const maximum = Math.max(...Object.values(gpu.textures), 0);
-  if (backend === "webgpu") assert(maximum > 0 && maximum <= 16, "WebGPU fragment textures: " + maximum);
+  if (backend === "webgpu") assert(maximum > 0 && maximum <= 15, "WebGPU fragment textures: " + maximum);
   for (const [name, result] of Object.entries(results)) {
     assert.deepEqual(result.diagnostics.canvas, [1920, 1080]);
     assert.equal(result.diagnostics.worldScale, 1);
@@ -359,7 +375,9 @@ try {
       const eyes = result.materials.Hero_Eye ?? result.materials.Hero_Eye_Cornea;
       assert(skin.physical && skin.clearcoat === .28 && skin.roughnessMapped && skin.vertexColors);
       assert(eyes.physical && eyes.clearcoat === 1 && eyes.roughness === .04);
-      assert(hair.physical && hair.alphaHash);
+      assert(hair.physical && !hair.alphaHash && hair.alphaTest >= .45 && hair.alphaTest <= .50);
+      assert.equal(hair.side, 2);
+      assert(!hair.transparent && hair.depthWrite);
       assert(result.materials.Hero_Teeth.clearcoat > 0);
       assert(Object.values(result.materials).every(material => material.physical && material.roomFill));
       assert(Object.entries(result.materials).filter(([name]) => /^Hero_(Cloth_|Boots|Limbs_Skin)/.test(name))
@@ -367,6 +385,11 @@ try {
       continue;
     }
     assert(result.actor.ragdoll.settled);
+    assert.equal(result.joints.length, 8);
+    for (const joint of result.joints) {
+      assert(joint.swingDegrees <= joint.swingLimitDegrees + .1 &&
+        joint.twistDegrees <= joint.twistLimitDegrees + .1, JSON.stringify(joint));
+    }
     assert(result.actor.ragdoll.maxPenetration < .02, JSON.stringify(result.actor.ragdoll));
     assert(result.meshContact.floorDepth < .02 && result.meshContact.wallDepth < .02,
       JSON.stringify(result.meshContact));
