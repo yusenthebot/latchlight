@@ -1,7 +1,9 @@
 import { TSL } from "three/webgpu";
 
 export const bodycamGrade = Object.freeze({
-  toe: .004,
+  toe: .0022,
+  highlightKnee: .80,
+  highlightCompression: .61,
   midtoneSaturation: .79,
   peakSaturation: .97,
   bloomThreshold: 1.05,
@@ -23,9 +25,12 @@ export const gradeBodycam = TSL.Fn(([linear]) => {
   const saturation = mix(bodycamGrade.midtoneSaturation, bodycamGrade.peakSaturation, colorContrast);
   const mids = smoothstep(.025, .25, luma).mul(smoothstep(.48, 1.55, luma).oneMinus());
   const balance = vec3(1).add(vec3(-.105, .032, .049).mul(mids));
-  const toe = mix(.71, 1.025, smoothstep(.015, .23, luma));
-  const graded = mix(vec3(luma), linear, saturation).mul(balance).sub(bodycamGrade.toe).max(0).mul(toe);
-  return mix(graded, vec3(5), smoothstep(2.8, 8, peak)).min(5);
+  const toe = mix(.76, 1.025, smoothstep(.015, .23, luma));
+  const graded = mix(vec3(luma), linear.max(0), saturation).mul(balance).mul(toe);
+  const headroom = peak.sub(bodycamGrade.highlightKnee).max(0);
+  const compression = headroom.div(headroom.mul(bodycamGrade.highlightCompression).add(1));
+  const shoulder = peak.min(bodycamGrade.highlightKnee).add(compression).div(peak.max(.0001));
+  return graded.mul(shoulder).add(vec3(bodycamGrade.toe));
 });
 
 // Extract energy above the sensor knee. The peak channel also participates

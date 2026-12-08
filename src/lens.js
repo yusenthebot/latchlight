@@ -6,6 +6,9 @@ import { adaptBodycamGain, createExposureMeter, sensorIsoForGain } from "./bodyc
 import { createBodycamScatter } from "./bodycam-scatter.js";
 import { motionScale, updateBodycamOsd } from "./camera-preferences.js";
 import { bodycamBackend, bodycamContactMode, createFrameMetrics } from "./webgpu-bodycam.js";
+import { applyMacroBreakup } from "./level-gi.js";
+import { prepareQuartersYard } from "./quarters-yard-light.js";
+import { createWetFloorSSR } from "./wet-floor-ssr.js";
 
 const distortion = { centerScale: .859, barrel: .126, chromatic: .005 };
 
@@ -22,7 +25,7 @@ export function bodycamWarp({ x, y }, aspect, channel = 0) {
   return { x: .5 + x * scale, y: .5 + y * scale };
 }
 
-export function createLens(renderer, scene, camera, rig, quarters = false) {
+export function createLens(renderer, scene, camera, rig, quarters = false, options = {}) {
   if (!quarters) return createRoomLens(renderer, scene, camera, rig);
   const { dot, exp, floor, pass, renderOutput, screenCoordinate, screenUV, smoothstep,
     uniform, vec2, vec3, vec4 } = T.TSL;
@@ -31,6 +34,24 @@ export function createLens(renderer, scene, camera, rig, quarters = false) {
   const front = pass(rig.scene, rig.camera).getTextureNode("output");
   const depth = passNode.getTextureNode("depth");
   const backend = bodycamBackend(renderer);
+  const query = new URLSearchParams(location.search);
+  const exterior = prepareQuartersYard(scene, options.windowApertures);
+  const macro = new Map();
+  const macroMeshes = new Map();
+  if (!options.architecture) {
+    for (const mesh of scene.children) {
+      const { material, userData } = mesh;
+      if (!mesh.isMesh || mesh.name || !mesh.castShadow || !material?.isMeshStandardMaterial || !material.map ||
+          !["concrete", "tile", "linoleum"].includes(userData.surface)) continue;
+      if (!macro.has(material)) macro.set(material, applyMacroBreakup(material));
+      mesh.material = macro.get(material);
+      macroMeshes.set(mesh, material);
+    }
+  }
+  const reflectedFloor = query.get("ssr") === "0" ? null : createWetFloorSSR({
+    backend, worldPass: passNode, camera, scene,
+  });
+  const gi = options.levelGI && options.architecture ? options.levelGI.apply(options.architecture) : null;
   const contactMode = bodycamContactMode(backend);
   const contact = contactMode === "gtao" ? ao(depth, null, camera) : null;
   if (contact) {
@@ -40,7 +61,6 @@ export function createLens(renderer, scene, camera, rig, quarters = false) {
     contact.thickness.value = .18;
     contact.scale.value = 1.25;
   }
-  const query = new URLSearchParams(location.search);
   const lamp = scene.getObjectByName("Bodycam shoulder LED");
   const scatterSteps = lamp ? (backend === "webgpu" && query.get("gpuScatter") === "1" ? 12 : 6) : 0;
   const scatter = lamp ? createBodycamScatter(camera, lamp, scatterSteps) : null;
@@ -82,6 +102,7 @@ export function createLens(renderer, scene, camera, rig, quarters = false) {
     const contactStrength = smoothstep(.22, 1.15, reflected).mul(-.35).add(.61);
     world = background.mul(occlusion.mul(contactStrength).oneMinus());
   }
+  if (reflectedFloor) world = world.add(reflectedFloor.sample(uv));
   const linear = composite(world.add(air), uv).mul(sensorGain).add(glare.mul(shotExposure));
   const vignette = exp(radius.mul(-.45)).mul(smoothstep(.42, 1, radius).mul(-.26).add(1));
   const corrected = gradeBodycam(linear).mul(vignette);
@@ -92,6 +113,8 @@ export function createLens(renderer, scene, camera, rig, quarters = false) {
   const meter = createExposureMeter(renderer, passNode.renderTarget.texture);
   const metrics = createFrameMetrics(renderer, query.get("renderStats") === "1", () => ({
     gain: gain.value, iso: Math.round(iso.value), contactMode, scatterSteps,
+    wetFloorMode: reflectedFloor?.mode ?? "environment",
+    powerBlend: options.levelGI?.powerBlend ?? null,
     worldScale: passNode.getResolutionScale(), ...meter.stats(),
   }));
   const render = pipeline.render.bind(pipeline), dispose = pipeline.dispose.bind(pipeline);
@@ -111,6 +134,8 @@ export function createLens(renderer, scene, camera, rig, quarters = false) {
     gain.value = active ? adaptBodycamGain(gain.value, meter.desired(now, exposure.value), dt) : exposure.value;
     iso.value = sensorIsoForGain(gain.value);
     scatter?.update();
+    exterior?.update?.();
+    if (options.readPowerState) options.levelGI?.setPowerState(options.readPowerState(), dt);
     render();
     if (active && shotExposure.value > .97) meter.sample(now);
     if (active && document.body.dataset.bodycamOsd !== "0") updateBodycamOsd?.(now, shotExposure.value);
@@ -120,13 +145,23 @@ export function createLens(renderer, scene, camera, rig, quarters = false) {
     metrics.dispose();
     meter.dispose();
     contact?.dispose();
+    reflectedFloor?.dispose();
+    exterior?.dispose();
+    for (const [mesh, material] of macroMeshes) {
+      if (mesh.material === macro.get(material)) mesh.material = material;
+    }
+    for (const material of macro.values()) material.dispose();
     halation.dispose();
     passNode.dispose();
     front.passNode.dispose();
     dispose();
   };
   return { seed, exposure, shotExposure, pipeline,
-    compileWorld: () => passNode.compileAsync(renderer),
+    setWetFloorReflections(active) { reflectedFloor?.setEnabled(active); },
+    async compileWorld() {
+      await gi;
+      await passNode.compileAsync(renderer);
+    },
     compileForeground: () => front.passNode.compileAsync(renderer),
     setWorldScale(scale) { passNode.setResolutionScale(scale); } };
 }

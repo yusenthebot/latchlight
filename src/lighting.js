@@ -22,14 +22,17 @@ class BodycamBeamNode extends T.SpotLightNode {
 class BodycamBeamLight extends T.SpotLight {}
 BodycamBeamLight.registerNode(BodycamBeamNode);
 
+export const shoulderShadow = Object.freeze({ size: 2048, near: .10, bias: -.000085, normalBias: .0028, radius: 3.2 });
+
 export function bodycamShoulderLamp(scene) {
   const light = new BodycamBeamLight(shoulderOptics.color, 0, lampRange, shoulderOptics.cutoff, .72, 2);
   light.name = "Bodycam shoulder LED";
   light.castShadow = true;
-  light.shadow.mapSize.set(1024, 1024);
-  light.shadow.camera.near = .10;
-  light.shadow.bias = -.00010;
-  light.shadow.normalBias = .0035;
+  light.shadow.mapSize.setScalar(shoulderShadow.size);
+  light.shadow.camera.near = shoulderShadow.near;
+  light.shadow.bias = shoulderShadow.bias;
+  light.shadow.normalBias = shoulderShadow.normalBias;
+  light.shadow.radius = shoulderShadow.radius;
   light.shadow.autoUpdate = false;
   scene.add(light, light.target);
   const indirect = shoulderReturn(scene);
