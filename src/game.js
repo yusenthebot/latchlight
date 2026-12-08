@@ -238,32 +238,14 @@ function clearDoorSwing() {
 }
 function interact(target) {
   if (target === "breaker") {
-    world.setPowerState(!world.powerOn);
+    const lever = world.breakerLever;
+    rig.triggerInteraction("breaker", point => lever.localToWorld(point.set(.055, .155, .062)),
+      () => world.setPowerState(!world.powerOn), world.powerOn ? -1 : 1);
   } else if (target === "door") {
-    if (keys.has("KeyI")) {
-      if (!clearDoorSwing()) return;
-      cracked = !cracked;
-      if (cracked) {
-        world.setDoorAjar();
-        combat.crackDoor();
-        fireDoorContact("door-latch", .72);
-      } else {
-        world.setDoor(false);
-        combat.closeDoor();
-      }
-      return;
-    }
     if (!clearDoorSwing()) return;
-    cracked = false;
-    doorUnbolted = doorOpen = audio.doorOpen = true;
-    world.setDoor(true);
-    combat.openDoor(player);
-    fireDoorContact("door-latch", .84);
-    updateMission();
+    swingDoor(keys.has("KeyI") ? "crack" : "open");
   } else if (target === "close-door") {
-    doorOpen = audio.doorOpen = false;
-    world.setDoor(false);
-    combat.closeDoor();
+    swingDoor("close");
   } else if (target === "kit" && armor < 100) {
     armor = Math.min(100,armor+45);
     medTaken = true;
@@ -274,8 +256,39 @@ function interact(target) {
     radioHeld = true;
     trigger.transition("radio",weaponTime);
     aim = false;
-    audio.latch();
+    const radio = world.archRoot?.getObjectByName("Hero_DutyRadio");
+    const dial = radio?.localToWorld(new T.Vector3(.195, .104, -.018))
+      ?? new T.Vector3(RADIO.x + .079, RADIO.y + .913, RADIO.z - .17);
+    rig.triggerInteraction("radio", dial, () => audio.latch());
   }
+}
+function swingDoor(action) {
+  const toward = Math.sign(player.z - DOOR.z) || 1;
+  const hinge = scene.getObjectByName("Fire door hinge");
+  rig.triggerInteraction("door", point => hinge.localToWorld(point.set(-.81, 1.08, toward * DOOR.d * .5)), () => {
+    if (!clearDoorSwing()) return;
+    if (action === "crack") {
+      cracked = !cracked;
+      if (cracked) {
+        world.setDoorAjar();
+        combat.crackDoor();
+        fireDoorContact("door-latch", .72);
+        return;
+      }
+    }
+    if (action !== "open") {
+      doorOpen = audio.doorOpen = false;
+      world.setDoor(false);
+      combat.closeDoor();
+      return;
+    }
+    cracked = false;
+    doorUnbolted = doorOpen = audio.doorOpen = true;
+    world.setDoor(true);
+    combat.openDoor(player);
+    fireDoorContact("door-latch", .84);
+    updateMission();
+  });
 }
 const lamp = bodycamShoulderLamp(scene);
 const flash = shotLight(scene, false, true),
@@ -425,11 +438,16 @@ function useDragControls() {
   message("拖动转向，单击射击。连发时可长按，F 也可射击。",
     "Drag to look. Click or press F to fire. Hold in AUTO.", 4);
 }
-function releaseRadio() {
+function releaseRadio(toCombat = false) {
   if (!radioHeld && trigger.state !== "radio") return;
   radioHeld = false;
   tuning = 0;
-  trigger.transition("draw",weaponTime,.18);
+  if (toCombat) {
+    rig.cancelInteraction();
+    trigger.transition("ready",weaponTime);
+  } else {
+    trigger.transition("draw",weaponTime,.18);
+  }
 }
 function pause(pointerLost = false) {
   if (mode !== "play") return;
@@ -597,12 +615,16 @@ function inhibitTrigger() {
   if (drag) fallbackUsed = true;
 }
 function pullTrigger(source) {
+  releaseRadio(true);
   trigger.press(source,weaponTime);
 }
 canvas.addEventListener("mousedown", (e) => {
   if (mode !== "play") return;
   noteInput(e);
-  if (e.button === 2) aim = true;
+  if (e.button === 2) {
+    releaseRadio(true);
+    aim = true;
+  }
   if (e.button === 0) {
     drag = true;
     dragged = 0;
@@ -702,7 +724,6 @@ function cameraPose(dt, moving = false) {
   rigPose.bodyRise = motion * lift;
   rigPose.vestYaw = motion*mount.yaw;
   rigPose.vestPitch = motion*mount.pitch;
-  rigPose.operating = radioHeld;
   rigPose.turn = sway;
   rigPose.tilt = tilt;
   rigPose.kick = kick;
@@ -803,7 +824,7 @@ async function run() {
   const [maps, loadedWorld, loadedRig] = await boot.wait(Promise.all([
     particleMaps,
     buildSoloWorld(scene, renderer, interactions, { gi: levelGI, rainExterior: createRainExterior }),
-    createViewModel(renderer, particleMaps, true),
+    createViewModel(renderer, particleMaps, true, { levelGI, playerPosition: player }),
     audio.prepare().catch((e) => console.warn("声音预加载", e)),
   ]));
   world = loadedWorld;

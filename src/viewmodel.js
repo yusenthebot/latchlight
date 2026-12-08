@@ -3,11 +3,13 @@ import { eveningSky, workshopEnvironment, shotLight } from "./lighting.js";
 import { rifleSockets, weaponSockets, zeroedBore } from "./rifle-sockets.js";
 import { weaponClearance } from "./near-wall.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { createRoomFill, createSupportArm } from "./first-person-rig.js";
+import { createWeaponInteractions } from "./weapon-interactions.js";
 
 // A separate camera keeps the foreground rig clear of walls while preserving the bodycam lens pass.
 import { createParticles } from "./particles.js";
 
-function finishMap(source, process) {
+export function finishMap(source, process) {
   const image = source.image;
   const canvas = document.createElement("canvas");
   canvas.width = image.width;
@@ -16,7 +18,7 @@ function finishMap(source, process) {
   if (!context) return source;
   process(context, image);
   const map = source.clone();
-  map.source = new T.Source(canvas);
+  map.source = new T.TextureSource(canvas);
   map.needsUpdate = true;
   return map;
 }
@@ -27,9 +29,12 @@ function weaponWear(context, image) {
   for (let i = 0; i < pixels.data.length; i += 4) {
     // glTF packs roughness in green and metalness in blue. Open up the
     // roughness range and tighten highlights on exposed steel particularly.
-    const metal = pixels.data[i+2]/255;
-    const roughness = (pixels.data[i+1]-128)*(1.13+.16*metal) + 128 - 14*metal;
-    pixels.data[i+1] = T.MathUtils.clamp(roughness, 24, 250);
+    const mask = T.MathUtils.smoothstep(pixels.data[i+2] / 255, .12, .73);
+    const detail = pixels.data[i+1] / 255;
+    const steel = T.MathUtils.clamp(.37 + (detail - .47) * .96, .24, .52);
+    const polymer = T.MathUtils.lerp(.78, .88, detail);
+    pixels.data[i+1] = Math.round(T.MathUtils.lerp(polymer, steel, mask) * 255);
+    pixels.data[i+2] = Math.round(mask * T.MathUtils.lerp(.90, .78, detail) * 255);
   }
   context.putImageData(pixels, 0, 0);
 }
@@ -38,8 +43,7 @@ function finishTacticalMaterials(root) {
   const seen = new Set();
   const neutralMaps = new Map();
   const weaponMaps = new Map();
-  root.traverse(node => {
-    const mat = node.material;
+  function finishMaterial(mat) {
     if (!mat?.isMeshStandardMaterial || seen.has(mat)) return;
     seen.add(mat);
     // Preserve the authored steel/wood wear and fine stitching maps. Adjust
@@ -48,16 +52,16 @@ function finishTacticalMaterials(root) {
       if (!weaponMaps.has(mat.metalnessMap))
         weaponMaps.set(mat.metalnessMap, finishMap(mat.metalnessMap, weaponWear));
       mat.roughnessMap = mat.metalnessMap = weaponMaps.get(mat.metalnessMap);
-      mat.normalScale.multiplyScalar(1.16);
+      mat.normalScale.multiplyScalar(1.23);
       return;
     }
     const finish = {
-      "Work glove / saddle-leather back": [0x687687, .98, 1.30],
-      "Work glove / burnished hide": [0x737b85, .88, 1.22],
-      "Work glove / molded finger guards": [0x84919d, .93, 1.18],
-      "Work glove / folded dark binding": [0x87919c, 1, 1.22],
-      "Work glove / faded cuff tape": [0x879097, 1, 1.16],
-      "Shift jacket / washed indigo twill": [0x9fa7ab, 1, 1.26],
+      "Work glove / saddle-leather back": [0x717c8a, .98, 1.43],
+      "Work glove / burnished hide": [0x64717e, .80, 1.37],
+      "Work glove / molded finger guards": [0x85919d, .94, 1.32],
+      "Work glove / folded dark binding": [0x87919c, 1, 1.28],
+      "Work glove / faded cuff tape": [0x879097, 1, 1.24],
+      "Shift jacket / washed indigo twill": [0x86909a, 1, 1.42],
     }[mat.name];
     if (!finish) return;
     const [tint, roughness, texture] = finish;
@@ -72,7 +76,23 @@ function finishTacticalMaterials(root) {
       }));
     }
     mat.map = neutralMaps.get(mat.map);
+  }
+  root.traverse(node => {
+    if (Array.isArray(node.material)) node.material.forEach(finishMaterial);
+    else finishMaterial(node.material);
   });
+}
+
+function sightMarker(parent, point, radius) {
+  const marker = new T.Mesh(
+    new T.SphereGeometry(radius, 8, 5),
+    new T.MeshStandardMaterial({
+      color: 0x537c59, emissive: 0x7bc69d, emissiveIntensity: .72, roughness: .46,
+    }),
+  );
+  marker.name = "Front sight insert";
+  marker.position.copy(parent.worldToLocal(point.clone()));
+  parent.add(marker);
 }
 
 export function projectBore(tip, forward, viewToWorld, muzzle, direction) {
@@ -93,7 +113,7 @@ export function immutableShot(id, muzzle, bore, port, time) {
   return Object.freeze({ id, muzzle:Object.freeze(muzzle), bore:Object.freeze(bore), port:Object.freeze(port), time });
 }
 
-export async function createViewModel(renderer, particleMaps, quarters = false) {
+export async function createViewModel(renderer, particleMaps, quarters = false, { levelGI, playerPosition } = {}) {
   const loader = new GLTFLoader();
   const [asset, longarm, environment, maps] = await Promise.all([
     loader.loadAsync("assets/sidearm/field.glb"),
@@ -197,8 +217,19 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
   art.deleteAttribute("skinWeight");
   art.computeVertexNormals();
   art.computeBoundingBox();
-  const measureRifle = rifleSockets(longarm.scene.getObjectByName("PBody"),
-    longarm.scene.getObjectByName("Rif"),positions,art.boundingBox,carrier);
+  const rifleBody = longarm.scene.getObjectByName("PBody");
+  const rifleBolt = longarm.scene.getObjectByName("Rif");
+  let measureRifle = rifleSockets(rifleBody, rifleBolt, positions, art.boundingBox, carrier);
+  if (quarters) {
+    const muzzle = new T.Vector3(), port = new T.Vector3(), axis = new T.Vector3();
+    const rear = new T.Vector3(), front = new T.Vector3();
+    measureRifle(muzzle, port, axis, rear, front);
+    // The imported sight notch sits left and above the rear leaf's origin.
+    rear.add(new T.Vector3(-.010, .008, 0));
+    measureRifle = weaponSockets(rifleBody, muzzle, zeroedBore(muzzle, rear, front),
+      rear, front, port, carrier);
+    sightMarker(rifleBody, front, .0028);
+  }
   const ejection = new T.Vector3();
   // Other players wear the prop in the author's model space.
   art.applyMatrix4(longarm.scene.matrixWorld.clone().invert());
@@ -254,6 +285,8 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     clearance = T.MathUtils.damp(clearance, obstruction, 16, dt);
   }
   function equip(slot) {
+    interactions?.cancel(true);
+    arms?.[weapon].restore();
     activeShot = null;
     weapon = slot;
     recentShot = shotTravel = 0;
@@ -305,8 +338,16 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
   const front = sideTip.clone().lerp(sideBack,.11);
   rear.y = slideBounds.max.y - .002;
   front.y = slideBounds.max.y - .002;
+  if (quarters) {
+    rear.x -= .001;
+    rear.y -= .004;
+    front.x -= .001;
+  }
   const port = sideBack.clone().add(new T.Vector3(slideSize.x*.40,slideSize.y*.32,-sideLength*.05));
   const measureSide = weaponSockets(sideBody,sideTip,zeroedBore(sideTip,rear,front),rear,front,port,carrier);
+  const interactions = quarters ? createWeaponInteractions() : null;
+  const arms = quarters ? [createSupportArm(asset.scene, true), createSupportArm(longarm.scene)] : null;
+  if (quarters) sightMarker(asset.scene.getObjectByName("Rif_059"), front, .00175);
   const eyeRotation = new T.Quaternion();
   const boreCorrection = new T.Quaternion(), boreAxis = new T.Vector3();
   const boreAngles = new T.Euler(0, 0, 0, "YXZ");
@@ -318,6 +359,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     leanY = 0;
   const sky = new T.HemisphereLight(0xc1d3e4, 0x938374, 0.5);
   scene.add(sky);
+  const roomFill = levelGI && playerPosition ? createRoomFill(levelGI, sky, scene) : null;
   const windowLight = new T.DirectionalLight(0xc4d7ed, 1),
     practical = new T.DirectionalLight(0xffd299, 0);
   scene.add(windowLight, practical);
@@ -356,6 +398,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     inspect = false,
     cameraMotion = 1,
   }) {
+    arms?.[weapon].restore();
     const boreRig = quarters && aimVector;
     const lerp = (a, b, rate) =>
       T.MathUtils.lerp(a, b, 1 - Math.exp(-dt * rate));
@@ -367,6 +410,8 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     const overlay = weapon
       ? contributesAt(longReload,dt) || contributesAt(longDraw,dt)
       : contributesAt(sideReload,dt);
+    recentShot = Math.max(0, recentShot - dt);
+    const gesture = interactions?.advance(dt, aim || overlay || Boolean(recentShot));
     const baseWeight = overlay
       ? 0
       : contributesAt(weapon ? longFire : fire,dt)
@@ -376,7 +421,6 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     walk.setEffectiveWeight(baseWeight * movingWeight);
     if (weapon === 0) mixer.update(dt);
     else {
-      recentShot = Math.max(0, recentShot - dt);
       if (!boreRig) probe(dt);
       runWeight = lerp(
         runWeight,
@@ -455,7 +499,7 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
       carrier.position.x += .088*loose + .033*carry;
       carrier.position.y -= (weapon ? .051 : .019)*loose + .044*carry;
       carrier.position.z -= .025*ready;
-      carrier.rotation.z += .083*ready - .34*inspectWeight - .21*carry + .048*torque;
+      carrier.rotation.z -= .018*ready + .34*inspectWeight + .21*carry - .048*torque;
       carrier.position.multiplyScalar(bodycamRigScale);
       carrier.scale.setScalar(bodycamRigScale);
       measureMuzzle();
@@ -485,8 +529,11 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     }
     windowLight.position.applyQuaternion(eyeRotation);
     windowLight.intensity = daylight * (quarters ? 1.17 : 1.45);
-    sky.intensity = (quarters ? .16 : .24) + daylight * 0.77 + lamp * 0.24;
-    scene.environmentIntensity = (quarters ? .10 : .14) + daylight * 0.37 + lamp * 0.17;
+    if (roomFill) roomFill.update(playerPosition, dt, daylight);
+    else {
+      sky.intensity = (quarters ? .16 : .24) + daylight * 0.77 + lamp * 0.24;
+      scene.environmentIntensity = (quarters ? .10 : .14) + daylight * 0.37 + lamp * 0.17;
+    }
     practical.intensity = lamp * 1.6;
     if (lamp > 0) {
       practical.color.setHex(light.color);
@@ -496,8 +543,11 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     if (aspect!==camera.aspect || Math.abs(fov-camera.fov)>.002) {
       camera.aspect=aspect; camera.fov=fov; camera.updateProjectionMatrix();
     }
+    if (gesture && worldEye) arms[weapon].pose(gesture, worldEye);
   }
   function refill(duration) {
+    interactions?.cancel(true);
+    arms?.[weapon].restore();
     const action = weapon ? longReload : sideReload;
     longDraw.stop();
     fire.stop();
@@ -525,6 +575,8 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     flare.follow(muzzleAnchor.position);
   }
   function shoot(pulse=1, shot=null) {
+    interactions?.cancel(true);
+    arms?.[weapon].restore();
     recentShot = .22;
     shotTravel = weapon ? .024 : .016;
     longDraw.stop();
@@ -586,6 +638,8 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     carrier.visible = true;
   }
   function reset() {
+    interactions?.reset();
+    roomFill?.reset();
     releaseStarter();
     equip(0);
     longIdle.reset().play();
@@ -629,6 +683,9 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     group.scale.setScalar(0.205 / Math.max(size.x, size.y, size.z));
     return group;
   }
+  function forwardReach(point) {
+    return worldEye?.localToWorld(point.set(-.15, -.14, -.55));
+  }
   return {
     scene,
     camera,
@@ -636,6 +693,13 @@ export async function createViewModel(renderer, particleMaps, quarters = false) 
     shoot,
     projectShot,
     captureShot,
+    triggerInteraction(kind, target = forwardReach, onContact, direction) {
+      return interactions?.trigger(kind, target, onContact, direction);
+    },
+    cancelInteraction() {
+      interactions?.cancel(true);
+      arms?.[weapon].restore();
+    },
     barrelLength() { return weapon ? .50 : .14; },
     sightPoints(worldCamera,rear,front) {
       rear.copy(rearSight).applyMatrix4(worldCamera.matrixWorld);
