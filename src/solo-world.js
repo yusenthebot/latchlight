@@ -7,12 +7,17 @@ import { nearWallIndex } from "./near-wall.js";
 import { createWreckage } from "./wreckage.js";
 import { workshopEnvironment } from "./lighting.js";
 import { seededRandom } from "./seeded-random.js";
-import { cacheFixtureCone, quartersFixtures, quartersLight, windows } from "./quarters-light.js";
+import { cacheFixtureCone, quartersLight } from "./quarters-light.js";
 import { quartersAmbient } from "./quarters-bounce.js";
 import { eveningYard } from "./quarters-yard-light.js";
-import { heatingPipework, leakingFloor, plasterFlakes } from "./quarters-surfaces.js";
-
-import { drapedCloth, dressFireDoor, loadQuartersFurnishings, mountFurnishing, sleptPillow } from "./quarters-furnishings.js";
+import { heatingPipework, leakingFloor, plasterFlakes, sideRoomFloorCables } from "./quarters-surfaces.js";
+import {
+  drapedCloth,
+  loadQuartersFurnishings,
+  loadReconstructedModels,
+  mountFurnishing,
+  mountReconstructedPart,
+} from "./quarters-furnishings.js";
 import { dutyBoard, handoverSlip, timeCards } from "./quarters-paper.js";
 
 function paint(width, height, draw) {
@@ -26,67 +31,281 @@ function paint(width, height, draw) {
   return map;
 }
 
-// Re-cut individual boards from the existing wooden-crate photogrammetry atlas.
-// Stagger their joints and preserve scratches and knots from the original scan.
-function boardMap(image, albedo) {
-  const map=paint(1024,1024,(c,w,h)=>{
-    const pick=seededRandom(66532), strips=[.022,.128,.368,.482,.61];
-    const count=12, pitch=w/count;
-    for(let i=0;i<count;i++) {
-      const joint=Math.floor((.22+pick()*.56)*h);
-      for(const [a,b] of [[0,joint],[joint,h]]) {
-        const sx=strips[Math.floor(pick()*strips.length)], sy=.664+pick()*.025;
-        c.drawImage(image,sx*image.width,sy*image.height,.053*image.width,.272*image.height,
-          i*pitch,a,pitch+1,b-a+1);
-        if(albedo) {
-          c.fillStyle="rgba(133,129,111,"+(.12+pick()*.13)+")";
-          c.fillRect(i*pitch,a,pitch,b-a);
-        } else pick();
+// High-resolution procedural institutional linoleum/terrazzo tile floor with grout seams,
+// central heel-scuff tracks, and edge grime (replaces flat repeating boxes).
+function linoleumFloorMaps(colorMode) {
+  const map = paint(1024, 1024, (c, w, h) => {
+    const r = seededRandom(41911);
+    const cells = 4;
+    const step = w / cells;
+    if (colorMode === "albedo") {
+      c.fillStyle = "#5c625b";
+      c.fillRect(0, 0, w, h);
+    } else {
+      c.fillStyle = "#b8b8b8";
+      c.fillRect(0, 0, w, h);
+    }
+    for (let gy = 0; gy < cells; gy++) {
+      for (let gx = 0; gx < cells; gx++) {
+        const shade = (r() - 0.5) * 14;
+        if (colorMode === "albedo") {
+          const rr = Math.round(108 + shade);
+          const gg = Math.round(114 + shade);
+          const bb = Math.round(106 + shade);
+          c.fillStyle = `rgb(${rr},${gg},${bb})`;
+        } else {
+          const rv = Math.round(156 + shade * 1.6);
+          c.fillStyle = `rgb(${rv},${rv},${rv})`;
+        }
+        c.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
+        // Subtle terrazzo mineral flecks & scuff streaks
+        for (let i = 0; i < 160; i++) {
+          const px = gx * step + 4 + r() * (step - 8);
+          const py = gy * step + 4 + r() * (step - 8);
+          const sz = 1 + r() * 4;
+          if (colorMode === "albedo") {
+            c.fillStyle = i % 3 === 0 ? "rgba(42,46,42,0.22)" : "rgba(168,166,154,0.16)";
+          } else {
+            c.fillStyle = i % 2 === 0 ? "rgba(95,95,95,0.20)" : "rgba(215,215,215,0.18)";
+          }
+          c.fillRect(px, py, sz, 1 + r() * 2);
+        }
       }
-      if(albedo) {
-        c.fillStyle="#201c16a8";
-        c.fillRect(i*pitch,0,1.4,h);
-        c.fillRect(i*pitch,joint,pitch,1.5);
+    }
+    // Dark grimy mortar seams & corner scuffs
+    c.strokeStyle = colorMode === "albedo" ? "rgba(24,27,25,0.72)" : "rgba(235,235,235,0.85)";
+    c.lineWidth = 5;
+    for (let i = 0; i <= cells; i++) {
+      c.beginPath();
+      c.moveTo(i * step, 0);
+      c.lineTo(i * step, h);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(0, i * step);
+      c.lineTo(w, i * step);
+      c.stroke();
+    }
+    // Rubber heel/cart wheel scuff marks
+    for (let i = 0; i < 95; i++) {
+      const sx = r() * w,
+        sy = r() * h,
+        len = 16 + r() * 68,
+        ang = (r() - 0.5) * 0.7;
+      c.strokeStyle = colorMode === "albedo" ? "rgba(28,28,26,0.24)" : "rgba(198,198,198,0.28)";
+      c.lineWidth = 1.5 + r() * 3.5;
+      c.beginPath();
+      c.moveTo(sx, sy);
+      c.lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len);
+      c.stroke();
+    }
+  });
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  if (colorMode !== "albedo") map.colorSpace = T.NoColorSpace;
+  return map;
+}
+
+// Weathered 2F institutional hardwood plank floor with realistic board variation,
+// wood grain & nail heads (eliminates the old cropped-crate boardMap hack).
+function weatheredPlankMaps(colorMode) {
+  const map = paint(1024, 1024, (c, w, h) => {
+    const r = seededRandom(77319);
+    const planks = 10;
+    const pw = w / planks;
+    c.fillStyle = colorMode === "albedo" ? "#3b352d" : "#c4c4c4";
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < planks; i++) {
+      const joint = Math.floor((0.18 + r() * 0.64) * h);
+      for (const [y0, y1] of [
+        [0, joint],
+        [joint, h],
+      ]) {
+        const tone = (r() - 0.5) * 20;
+        if (colorMode === "albedo") {
+          c.fillStyle = `rgb(${Math.round(98 + tone)},${Math.round(86 + tone * 0.9)},${Math.round(72 + tone * 0.75)})`;
+        } else {
+          const rv = Math.round(172 + tone * 1.4);
+          c.fillStyle = `rgb(${rv},${rv},${rv})`;
+        }
+        c.fillRect(i * pw + 1.5, y0 + 1, pw - 3, y1 - y0 - 2);
+        // Longitudinal wood grain fibers
+        for (let g = 0; g < 36; g++) {
+          const gx = i * pw + 2 + r() * (pw - 4);
+          c.fillStyle =
+            colorMode === "albedo"
+              ? g % 2
+                ? "rgba(42,35,28,0.22)"
+                : "rgba(148,134,114,0.14)"
+              : g % 2
+                ? "rgba(130,130,130,0.22)"
+                : "rgba(218,218,218,0.18)";
+          c.fillRect(gx, y0, 1 + r() * 2.2, y1 - y0);
+        }
+        // Subtle wear darkening along board joints
+        if (colorMode === "albedo") {
+          c.fillStyle = "rgba(20,17,13,0.68)";
+          c.fillRect(i * pw, y0, 2, y1 - y0);
+          c.fillRect(i * pw, joint - 1, pw, 2.5);
+        }
       }
     }
   });
-  map.wrapS=map.wrapT=T.RepeatWrapping;
-  if(!albedo) map.colorSpace=T.NoColorSpace;
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  if (colorMode !== "albedo") map.colorSpace = T.NoColorSpace;
   return map;
 }
 
 function label(title, subtitle, bg = "#2a403d", ink = "#e3ddc6") {
   return new T.MeshStandardMaterial({
-    map: paint(768, 192, (c,w,h) => {
+    map: paint(768, 192, (c, w, h) => {
       c.fillStyle = bg;
-      c.fillRect(0,0,w,h);
+      c.fillRect(0, 0, w, h);
       c.strokeStyle = ink;
       c.lineWidth = 3;
-      c.strokeRect(9,9,w-18,h-18);
+      c.strokeRect(9, 9, w - 18, h - 18);
       c.fillStyle = ink;
       c.font = "bold 65px Arial, sans-serif";
-      c.fillText(title, 35, 90, w-70);
-      c.fillRect(36,103,w-72,2);
+      c.fillText(title, 35, 90, w - 70);
+      c.fillRect(36, 103, w - 72, 2);
       c.font = "bold 32px Arial, sans-serif";
-      c.fillText(subtitle, 36, 151, w-72);
-      for (const x of [19,w-19]) for (const y of [19,h-19]) {
-        c.fillStyle="#a49a82"; c.beginPath(); c.arc(x,y,3.7,0,Math.PI*2); c.fill();
-        c.strokeStyle="#554d3e"; c.lineWidth=1.5; c.beginPath(); c.moveTo(x-2,y+1); c.lineTo(x+2,y-1); c.stroke();
-      }
+      c.fillText(subtitle, 36, 151, w - 72);
+      for (const x of [19, w - 19])
+        for (const y of [19, h - 19]) {
+          c.fillStyle = "#a49a82";
+          c.beginPath();
+          c.arc(x, y, 3.7, 0, Math.PI * 2);
+          c.fill();
+          c.strokeStyle = "#554d3e";
+          c.lineWidth = 1.5;
+          c.beginPath();
+          c.moveTo(x - 2, y + 1);
+          c.lineTo(x + 2, y - 1);
+          c.stroke();
+        }
       const r = seededRandom(381);
-      for(let i=0;i<2400;i++) {
-        c.fillStyle = i%2 ? "#b2a68c4a" : "#221a133a";
-        c.fillRect(r()*w, r()*h, 1+r()*4, 1);
+      for (let i = 0; i < 2400; i++) {
+        c.fillStyle = i % 2 ? "#b2a68c4a" : "#221a133a";
+        c.fillRect(r() * w, r() * h, 1 + r() * 4, 1);
       }
     }),
-    metalness: .18, roughness: .77,
+    metalness: 0.18,
+    roughness: 0.77,
   });
 }
 
+// Focused practical light rig for the 1-Corridor + 1-Staircase + 1-Room vertical slice.
+// Matches Concept #4: pale cyan-green fluorescent corridor/room spill + warm amber bulkhead accents.
+const sliceFixtures = [
+  // 0: Corridor south fluorescent troffer (over entry & hurdle)
+  {
+    kind: "troffer",
+    x: 0.94,
+    z: 2.85,
+    ground: 0,
+    color: 0xc2ddd4,
+    power: 12.5,
+    aim: [0.94, 0.25, 2.35],
+    angle: 1.18,
+    penumbra: 0.78,
+    ry: Math.PI / 2,
+  },
+  // 1: Corridor north-mid fluorescent troffer (rakes across utility cart, ajar side door & fire door)
+  {
+    kind: "troffer",
+    x: 0.94,
+    z: -0.25,
+    ground: 0,
+    color: 0xbdd8cf,
+    power: 14.5,
+    aim: [0.62, 0.32, -0.55],
+    angle: 1.14,
+    penumbra: 0.74,
+    ry: Math.PI / 2,
+  },
+  // 2: Side Room fluorescent troffer (cool clinic spill over desk, shelving & breaker panel)
+  {
+    kind: "troffer",
+    x: -2.45,
+    z: 0.45,
+    ground: 0,
+    color: 0xb9d6cc,
+    power: 16.0,
+    aim: [-2.55, 0.3, -0.15],
+    angle: 1.16,
+    penumbra: 0.72,
+    ry: 0,
+  },
+  // 3: North Fire Vestibule flickering fluorescent troffer (eerie spill through fire-door vision slit)
+  {
+    kind: "troffer",
+    x: 0.95,
+    z: -3.65,
+    ground: 0,
+    color: 0xbad4cc,
+    power: 11.5,
+    aim: [0.85, 0.28, -3.05],
+    angle: 1.12,
+    penumbra: 0.72,
+    flutters: true,
+    ry: Math.PI / 2,
+  },
+  // 4: East Stairwell mid-flight warm amber caged bulkhead lamp
+  {
+    kind: "bulkhead",
+    x: 5.42,
+    y: 2.25,
+    z: 1.15,
+    ground: 0,
+    color: 0xffb366,
+    power: 15.0,
+    aim: [4.15, 0.45, 0.25],
+    angle: 1.18,
+    penumbra: 0.76,
+    ry: -Math.PI / 2,
+  },
+  // 5: 2F Stairwell north landing warm amber bulkhead lamp
+  {
+    kind: "bulkhead",
+    x: 5.42,
+    y: house.RISE + 1.95,
+    z: -3.95,
+    ground: house.RISE,
+    color: 0xffb86e,
+    power: 13.5,
+    aim: [3.65, 0.25, -3.75],
+    angle: 1.16,
+    penumbra: 0.74,
+    ry: -Math.PI / 2,
+  },
+  // 6: 2F Overhead Maintenance Gallery & Duty Radio warm desk spill
+  {
+    kind: "troffer",
+    x: -3.55,
+    z: 3.95,
+    ground: house.RISE,
+    color: 0xffc688,
+    power: 13.5,
+    aim: [-4.45, 0.75, 4.65],
+    angle: 1.06,
+    penumbra: 0.68,
+    ry: 0,
+  },
+];
+
+// Exterior window apertures aligned with our reconstructed vertical slice envelope
+const sliceWindows = [
+  { x: -5.2, z: 0.25, width: 2.35, bottom: 0.92, top: 2.28 },
+  { x: -5.2, z: -0.35, width: 2.2, bottom: house.RISE + 0.92, top: house.RISE + 2.28 },
+  { x: 5.5, z: -0.85, width: 2.45, bottom: 2.55, top: 4.75 },
+];
+
 export async function buildSoloWorld(scene) {
-  const colliders = [], clearance = nearWallIndex(), batches = new Map();
-  const lowerFurnishings=new T.Group(), bedroomFurnishings=new T.Group();
-  scene.add(lowerFurnishings,bedroomFurnishings);
+  const colliders = [],
+    clearance = nearWallIndex(),
+    batches = new Map();
+  const lowerFurnishings = new T.Group(),
+    upperFurnishings = new T.Group();
+  scene.add(lowerFurnishings, upperFurnishings);
+
   const loader = new T.TextureLoader();
   const gltf = new GLTFLoader();
   async function texture(path, color = false) {
@@ -96,556 +315,944 @@ export async function buildSoloWorld(scene) {
     if (color) tex.colorSpace = T.SRGBColorSpace;
     return tex;
   }
-  const [furnishingModels, wallColor, wallNormal, linenColor, linenNormal, linenRough, limeImage, limeNormal, worn, floorNormal, metal, metalNormal, yard, environment, debris, debrisNormal, dampMap, roughFloor, roughWall, tileColor, tileNormal, tileRough] =
-    await Promise.all([
-      loadQuartersFurnishings(gltf),
-      texture("quarters-furnishings/wall-color.webp",true), texture("quarters-furnishings/wall-normal.webp"),
-      texture("quarters-furnishings/linen-color.webp",true),texture("quarters-furnishings/linen-normal.webp"),texture("quarters-furnishings/linen-rough.webp"),
-      new T.ImageLoader().loadAsync("assets/ceiling-color.jpg"), texture("plastered_wall_03-normal.jpg"),
-      texture("floor-color.jpg", true), texture("concrete_floor_worn_02-normal.jpg"),
-      texture("rusty_metal_02-color.jpg", true), texture("rusty_metal_02-normal.jpg"),
-      new T.ImageLoader().loadAsync("assets/courtyard.jpg"), workshopEnvironment(),
-      texture("fx/plaster-color.jpg",true), texture("fx/plaster-normal.jpg"),
-      texture("wetness.jpg"), texture("concrete_floor_worn_02-rough.jpg"), texture("quarters-furnishings/wall-rough.webp"),
-      texture("quarters-tile/tile-color.webp",true),texture("quarters-tile/tile-normal.webp"),texture("quarters-tile/tile-rough.webp"),
-    ]);
-  // A shard may start at head height downstairs, directly under an occupied room.
-  // Pick the highest actual floor below the shard, independent of the actor floor state.
+
+  const [
+    furnishingModels,
+    reconstructedModels,
+    wallColor,
+    wallNormal,
+    linenColor,
+    linenNormal,
+    linenRough,
+    limeImage,
+    limeNormal,
+    worn,
+    floorNormal,
+    metal,
+    metalNormal,
+    yard,
+    environment,
+    debris,
+    debrisNormal,
+    dampMap,
+    roughFloor,
+    roughWall,
+    tileColor,
+    tileNormal,
+    tileRough,
+  ] = await Promise.all([
+    loadQuartersFurnishings(gltf),
+    loadReconstructedModels(gltf),
+    texture("quarters-furnishings/wall-color.webp", true),
+    texture("quarters-furnishings/wall-normal.webp"),
+    texture("quarters-furnishings/linen-color.webp", true),
+    texture("quarters-furnishings/linen-normal.webp"),
+    texture("quarters-furnishings/linen-rough.webp"),
+    new T.ImageLoader().loadAsync("assets/ceiling-color.jpg"),
+    texture("plastered_wall_03-normal.jpg"),
+    texture("floor-color.jpg", true),
+    texture("concrete_floor_worn_02-normal.jpg"),
+    texture("rusty_metal_02-color.jpg", true),
+    texture("rusty_metal_02-normal.jpg"),
+    new T.ImageLoader().loadAsync("assets/courtyard.jpg"),
+    workshopEnvironment(),
+    texture("fx/plaster-color.jpg", true),
+    texture("fx/plaster-normal.jpg"),
+    texture("wetness.jpg"),
+    texture("concrete_floor_worn_02-rough.jpg"),
+    texture("quarters-furnishings/wall-rough.webp"),
+    texture("quarters-tile/tile-color.webp", true),
+    texture("quarters-tile/tile-normal.webp"),
+    texture("quarters-tile/tile-rough.webp"),
+  ]);
+
   const stair = house.STAIRS;
   function supportBelow(x, z, y) {
     if (x >= stair.minX && x <= stair.maxX && z >= stair.far && z <= stair.near) {
-      const index = Math.min(stair.steps, 1 + Math.floor((stair.near-z)*stair.steps/(stair.near-stair.far)));
-      const tread = index*stair.rise/stair.steps;
-      return tread <= y+.035 ? tread : 0;
+      const index = Math.min(stair.steps, 1 + Math.floor(((stair.near - z) * stair.steps) / (stair.near - stair.far)));
+      const tread = (index * stair.rise) / stair.steps;
+      return tread <= y + 0.035 ? tread : 0;
     }
-    return y >= house.RISE-.045 ? house.RISE : 0;
+    return y >= house.RISE - 0.045 ? house.RISE : 0;
   }
-  const [timberColor,timberRelief]=await Promise.all(["diff","nor_gl"].map(tag=>
-    new T.ImageLoader().loadAsync("assets/props/wooden_crate_01/textures/wooden_crate_01_"+tag+"_1k.jpg")));
-  const ruin = createWreckage(scene, supportBelow);
-  ruin.plaster = {map:debris, normalMap:debrisNormal};
-  scene.background = new T.Color(0x151e2b);
-  scene.environment = environment;
-  scene.environmentIntensity = .14;
-  scene.fog = new T.FogExp2(0x1a2027,.021);
-  const standard = (color, opts = {}) => new T.MeshStandardMaterial({ color, roughness:.87, ...opts });
-  const ceramic = standard(0xc8c9bb,{roughness:.34});
-  const iron = standard(0x474a42,{map: metal,normalMap:metalNormal,metalness:.48});
-  const brass = standard(0x998866,{metalness:.65,roughness:.42});
-  const rubber = standard(0x222826);
-  const boardColor = boardMap(timberColor,true), boardNormal = boardMap(timberRelief,false);
-  const wood = standard(0xb8a38d,{map:boardColor,normalMap:boardNormal,normalScale:new T.Vector2(.43,.43),roughness:.73});
-  const floor = standard(0xc3c4b9,{map:worn,normalMap:floorNormal,roughnessMap:roughFloor,roughness:.94});
-  const tile=standard(0xe6e4da,{map:tileColor,normalMap:tileNormal,normalScale:new T.Vector2(.76,.76),roughnessMap:tileRough,roughness:.91});
-  const timber = standard(0xbfc1bb,{map:boardColor,normalMap:boardNormal,normalScale:new T.Vector2(.36,.36),roughness:.76});
-  const lime=paint(1024,512,(c,w,h)=>{
-    c.fillStyle="#b8b6ab";c.fillRect(0,0,w,h);
-    c.globalAlpha=.46;c.drawImage(limeImage,0,0,w,h);
-  });
-  lime.wrapS=lime.wrapT=T.MirroredRepeatWrapping;
-  const ceiling = new T.MeshStandardNodeMaterial({color:0xd1d1cb,map:lime,normalMap:limeNormal,normalScale:new T.Vector2(.23,.23),roughness:.97});
-  // Indirect diffuse from the lit room reaches the underside of its slab.
-  // Driving this from the live bulbs also lets the plaster fall dark on a trip.
-  const {positionWorld,normalWorld,vec2,vec3,uniform}=T.TSL;
-  const bounceLevels=quartersFixtures.map(()=>uniform(1));
-  let bounced=vec3(0);
-  for(const [i,{x,ground,z,color,aim}] of quartersFixtures.entries()) {
-    const roof=ground===0?house.RISE-.2:house.RISE*2;
-    const spread=positionWorld.xz.sub(vec2(x*.68+aim[0]*.32,z*.68+aim[2]*.32));
-    const limit=positionWorld.y.sub(roof).abs().smoothstep(.1,.45).oneMinus();
-    const energy=bounceLevels[i].mul(.049).mul(limit).div(spread.dot(spread).mul(.76).add(1));
-    bounced=bounced.add(vec3(new T.Color(color)).mul(energy));
-  }
-  ceiling.emissiveNode=T.TSL.texture(lime).rgb.mul(bounced).mul(normalWorld.y.negate().max(0));
-  const enamel = {map:worn,normalMap:floorNormal,normalScale:new T.Vector2(.09,.09),roughness:.61,metalness:.16};
-  const basePaint = standard(0xabafa4,enamel);
-  const doorPaint = standard(0x82928b,{map:metal,normalMap:metalNormal,normalScale:new T.Vector2(.14,.14),roughness:.69,metalness:.24});
-  const wallPaint=standard(0xeae8e1,{map:wallColor,normalMap:wallNormal,normalScale:new T.Vector2(.68,.68),roughnessMap:roughWall,roughness:.98});
-  const textile={map:linenColor,normalMap:linenNormal,normalScale:new T.Vector2(.78,.78),roughnessMap:linenRough,roughness:1};
-  const ticking=standard(0xc8bda3,textile), wool=standard(0x838880,{...textile,side:T.DoubleSide,vertexColors:true});
-  const cushion=standard(0x987a65,textile);
-  const seal = standard(0x59463c);
-  const vector = new T.Vector3(), rotation = new T.Euler(), matrix = new T.Matrix4(), quat = new T.Quaternion();
-  const scale = new T.Vector3(1,1,1);
 
-  function piece(geo, mat, x,y,z, options = {}) {
-    const {rx=0,ry=0,rz=0, tile=1.75, collide=true, surface="stone"} = options;
-    matrix.compose(vector.set(x,y,z), quat.setFromEuler(rotation.set(rx,ry,rz)),scale);
+  const ruin = createWreckage(scene, supportBelow);
+  ruin.plaster = { map: debris, normalMap: debrisNormal };
+  scene.background = new T.Color(0x121922);
+  scene.environment = environment;
+  scene.environmentIntensity = 0.13;
+  scene.fog = new T.FogExp2(0x161d23, 0.024);
+
+  const standard = (color, opts = {}) => new T.MeshStandardMaterial({ color, roughness: 0.87, ...opts });
+  const ceramic = standard(0xc4c5b8, { roughness: 0.36 });
+  const iron = standard(0x454841, { map: metal, normalMap: metalNormal, metalness: 0.52, roughness: 0.68 });
+  const brass = standard(0x968562, { metalness: 0.68, roughness: 0.4 });
+  const rubber = standard(0x1d2220, { normalMap: floorNormal, normalScale: new T.Vector2(0.18, 0.18), roughness: 0.86 });
+
+  const linoleumAlbedo = linoleumFloorMaps("albedo");
+  const linoleumRough = linoleumFloorMaps("rough");
+  const linoleum = standard(0xd8dcd4, {
+    map: linoleumAlbedo,
+    normalMap: tileNormal,
+    normalScale: new T.Vector2(0.42, 0.42),
+    roughnessMap: linoleumRough,
+    roughness: 0.84,
+  });
+
+  const plankAlbedo = weatheredPlankMaps("albedo");
+  const plankRough = weatheredPlankMaps("rough");
+  const timber = standard(0xcac4b8, {
+    map: plankAlbedo,
+    normalMap: floorNormal,
+    normalScale: new T.Vector2(0.28, 0.28),
+    roughnessMap: plankRough,
+    roughness: 0.82,
+  });
+  const wood = standard(0xb09b84, {
+    map: plankAlbedo,
+    normalMap: floorNormal,
+    normalScale: new T.Vector2(0.22, 0.22),
+    roughness: 0.74,
+  });
+
+  const concrete = standard(0xb3b6ad, {
+    map: worn,
+    normalMap: floorNormal,
+    normalScale: new T.Vector2(0.68, 0.68),
+    roughnessMap: roughFloor,
+    roughness: 0.94,
+  });
+  const tile = standard(0xdce0d8, {
+    map: tileColor,
+    normalMap: tileNormal,
+    normalScale: new T.Vector2(0.76, 0.76),
+    roughnessMap: tileRough,
+    roughness: 0.88,
+  });
+
+  const lime = paint(1024, 512, (c, w, h) => {
+    c.fillStyle = "#adafa6";
+    c.fillRect(0, 0, w, h);
+    c.globalAlpha = 0.52;
+    c.drawImage(limeImage, 0, 0, w, h);
+  });
+  lime.wrapS = lime.wrapT = T.MirroredRepeatWrapping;
+  const ceiling = new T.MeshStandardNodeMaterial({
+    color: 0xc9cbc4,
+    map: lime,
+    normalMap: limeNormal,
+    normalScale: new T.Vector2(0.28, 0.28),
+    roughness: 0.97,
+  });
+
+  const { positionWorld, normalWorld, vec2, vec3, uniform } = T.TSL;
+  const bounceLevels = sliceFixtures.map(() => uniform(1));
+  let bounced = vec3(0);
+  for (const [i, { x, ground, z, color, aim }] of sliceFixtures.entries()) {
+    const roof = ground === 0 ? house.CLEAR_HEIGHT : house.RISE * 2;
+    const spread = positionWorld.xz.sub(vec2(x * 0.68 + aim[0] * 0.32, z * 0.68 + aim[2] * 0.32));
+    const limit = positionWorld.y.sub(roof).abs().smoothstep(0.1, 0.45).oneMinus();
+    const energy = bounceLevels[i].mul(0.052).mul(limit).div(spread.dot(spread).mul(0.78).add(1));
+    bounced = bounced.add(vec3(new T.Color(color)).mul(energy));
+  }
+  ceiling.emissiveNode = T.TSL.texture(lime).rgb.mul(bounced).mul(normalWorld.y.negate().max(0));
+
+  const enamel = { map: worn, normalMap: floorNormal, normalScale: new T.Vector2(0.11, 0.11), roughness: 0.6, metalness: 0.18 };
+  const basePaint = standard(0xa2a79c, enamel);
+  const doorPaint = standard(0x74857e, {
+    map: metal,
+    normalMap: metalNormal,
+    normalScale: new T.Vector2(0.16, 0.16),
+    roughness: 0.68,
+    metalness: 0.26,
+  });
+  const wallPaint = standard(0xe2e2da, {
+    map: wallColor,
+    normalMap: wallNormal,
+    normalScale: new T.Vector2(0.72, 0.72),
+    roughnessMap: roughWall,
+    roughness: 0.96,
+  });
+  const stairConcreteWall = standard(0xb5b9b0, {
+    map: worn,
+    normalMap: floorNormal,
+    normalScale: new T.Vector2(0.62, 0.62),
+    roughnessMap: roughFloor,
+    roughness: 0.93,
+  });
+  const textile = {
+    map: linenColor,
+    normalMap: linenNormal,
+    normalScale: new T.Vector2(0.78, 0.78),
+    roughnessMap: linenRough,
+    roughness: 1,
+  };
+  const wool = standard(0x838880, { ...textile, side: T.DoubleSide, vertexColors: true });
+  const seal = standard(0x524036);
+
+  const vector = new T.Vector3(),
+    rotation = new T.Euler(),
+    matrix = new T.Matrix4(),
+    quat = new T.Quaternion(),
+    scale = new T.Vector3(1, 1, 1);
+
+  function piece(geo, mat, x, y, z, options = {}) {
+    const { rx = 0, ry = 0, rz = 0, tile: tileScale = 1.75, collide = true, surface = "concrete" } = options;
+    matrix.compose(vector.set(x, y, z), quat.setFromEuler(rotation.set(rx, ry, rz)), scale);
     geo.applyMatrix4(matrix);
-    if(tile) {
-      const n=geo.attributes.normal, p=geo.attributes.position, uv=geo.attributes.uv;
-      for(let i=0;i<p.count;i++) {
-        const dx=Math.abs(n.getX(i)), dy=Math.abs(n.getY(i)), dz=Math.abs(n.getZ(i));
-        const horiz=dy>=dx && dy>=dz;
-        const along=horiz || dz>=dx ? p.getX(i):p.getZ(i);
-        if(mat===wallPaint) uv.setXY(i,along/3.8+(dx>dz?.33:.05)+(y>3?.62:0),(horiz?p.getZ(i):p.getY(i))/house.RISE);
-        else uv.setXY(i,along/tile, (horiz ? p.getZ(i):p.getY(i))/tile);
+    if (tileScale) {
+      const n = geo.attributes.normal,
+        p = geo.attributes.position,
+        uv = geo.attributes.uv;
+      for (let i = 0; i < p.count; i++) {
+        const dx = Math.abs(n.getX(i)),
+          dy = Math.abs(n.getY(i)),
+          dz = Math.abs(n.getZ(i));
+        const horiz = dy >= dx && dy >= dz;
+        const along = horiz || dz >= dx ? p.getX(i) : p.getZ(i);
+        if (mat === wallPaint) {
+          uv.setXY(i, along / 3.6 + (dx > dz ? 0.33 : 0.05) + (y > 2.8 ? 0.62 : 0), (horiz ? p.getZ(i) : p.getY(i)) / house.RISE);
+        } else {
+          uv.setXY(i, along / tileScale, (horiz ? p.getZ(i) : p.getY(i)) / tileScale);
+        }
       }
     }
-    const key=[mat.uuid,collide,surface,y<house.RISE?"down":"up"].join("/");
-    if(!batches.has(key)) batches.set(key,{geos:[],mat,collide,surface,upper:y>=house.RISE});
+    const key = [mat.uuid, collide, surface, y < house.RISE ? "down" : "up"].join("/");
+    if (!batches.has(key)) batches.set(key, { geos: [], mat, collide, surface, upper: y >= house.RISE });
     batches.get(key).geos.push(geo);
   }
-  const box=(x,y,z,w,h,d,mat,options) =>
-    piece(new T.BoxGeometry(w,h,d),mat,x,y,z,options);
-  function soft(x,y,z,w,h,d,mat,rot=0) {
-    const geo = new RoundedBoxGeometry(w,h,d,2,Math.min(w,h,d)*.24);
-    // RoundedBoxGeometry is non-indexed. Index it for the shared material batch.
-    geo.setIndex(Array.from({length:geo.attributes.position.count},(_,i)=>i));
-    piece(geo,mat,x,y,z,{ry:rot,tile:.35,surface:"wood"});
+  const box = (x, y, z, w, h, d, mat, options) => piece(new T.BoxGeometry(w, h, d), mat, x, y, z, options);
+  function rod(a, b, r, mat, collide = false) {
+    const d = new T.Vector3().fromArray(b).sub(new T.Vector3().fromArray(a));
+    if (d.lengthSq() < 1e-8) return;
+    const e = new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.clone().normalize()));
+    piece(new T.CylinderGeometry(r, r, d.length(), 10), mat, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, {
+      rx: e.x,
+      ry: e.y,
+      rz: e.z,
+      collide,
+      surface: "metal",
+    });
   }
-  function rod(a,b,r,mat,collide=false) {
-    const d=new T.Vector3().fromArray(b).sub(new T.Vector3().fromArray(a));
-    const e=new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.clone().normalize()));
-    piece(new T.CylinderGeometry(r,r,d.length(),10),mat,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,
-      {rx:e.x,ry:e.y,rz:e.z,collide,surface:"metal"});
-  }
-  function placard(x,y,z,w,h,angle,material) {
-    piece(new T.PlaneGeometry(w,h),material,x,y,z,{ry:angle,tile:0,collide:false});
+  function placard(x, y, z, w, h, angle, material) {
+    piece(new T.PlaneGeometry(w, h), material, x, y, z, { ry: angle, tile: 0, collide: false });
   }
 
-  const glazingDirt=paint(384,384,(c,w,h)=>{
-    c.fillStyle="#b7c5c5"; c.fillRect(0,0,w,h);
-    const r=seededRandom(729);
-    for(let i=0;i<150;i++) {
-      const x=r()*w,y=r()*h, length=5+r()**3*95;
-      c.strokeStyle=i%4?"#66736b1f":"#e1e9df4a"; c.lineWidth=.4+r()*1.1;
-      c.beginPath(); c.moveTo(x,y); c.bezierCurveTo(x-1,y+length*.4,x+1,y+length*.7,x-.6,y+length); c.stroke();
+  // Dusty streaked glazing with subtle wired-glass diamond grid for corridor observation window
+  const glazingDirt = paint(384, 384, (c, w, h) => {
+    c.fillStyle = "#b0bfbf";
+    c.fillRect(0, 0, w, h);
+    const r = seededRandom(729);
+    for (let i = 0; i < 160; i++) {
+      const x = r() * w,
+        y = r() * h,
+        length = 6 + r() ** 3 * 95;
+      c.strokeStyle = i % 4 ? "#5a676024" : "#dfe8de4d";
+      c.lineWidth = 0.5 + r() * 1.1;
+      c.beginPath();
+      c.moveTo(x, y);
+      c.bezierCurveTo(x - 1, y + length * 0.4, x + 1, y + length * 0.7, x - 0.6, y + length);
+      c.stroke();
     }
-    const g=c.createRadialGradient(w*.5,h*.5,w*.38,w*.5,h*.5,w*.69);
-    g.addColorStop(0,"#514b3800"); g.addColorStop(1,"#423f3195");
-    c.fillStyle=g; c.fillRect(0,0,w,h);
+    const g = c.createRadialGradient(w * 0.5, h * 0.5, w * 0.35, w * 0.5, h * 0.5, w * 0.69);
+    g.addColorStop(0, "#514b3800");
+    g.addColorStop(1, "#3b382ba8");
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
   });
-  const glass = new T.MeshBasicMaterial({map:glazingDirt,color:0x8c9c9e,transparent:true,opacity:.10,depthWrite:false,side:T.DoubleSide});
-  const outside=eveningYard(yard);
-  // A real opening through the envelope gives the bars and furniture directional shadows.
-  function aperture(wall, openingRect) {
-    const {x,y,z,d,w,h}=wall, ground=y-h/2;
-    const {width}=openingRect, sill=openingRect.bottom-ground, head=openingRect.top-ground;
-    const inward=x<0?1:-1;
-    const side=(d-width)/2;
-    for(const sign of [-1,1]) wallSegment(x,y,z+sign*(width+side)/2,w,h,side);
-    wallSegment(x,ground+sill/2,z,w,sill,width);
-    wallSegment(x,ground+(h+head)/2,z,w,h-head,width);
-    const inside=x+inward*(w/2+.035), opening=head-sill;
-    box(inside,ground+sill-.025,z,.31,.09,width+.16,ceramic);
-    for(const end of [-1,1]) box(inside,ground+(head+sill)/2,z+end*width/2,.095,opening,.08,iron);
-    for(const l of [sill,(sill+head)/2,head]) box(inside,ground+l,z,.085,.055,width,iron);
-    for(const sign of [-1,1]) {
-      const wz=z+width*sign/4;
-      for(const v of [sill+opening*.25,sill+opening*.75]) {
-        const cracked=Math.abs(ground-house.RISE)<.001 && z===-5 && sign===1 && v>sill+opening*.5;
-        ruin.panel(x,ground+v,wz,width/2-.06,opening/2-.065,glass,cracked);
+  const glass = new T.MeshBasicMaterial({
+    map: glazingDirt,
+    color: 0x8fa1a3,
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  const outside = eveningYard(yard);
+
+  function wallSegment(x, y, z, w, h, d, mat = wallPaint) {
+    const bottom = y - h / 2;
+    box(x, y, z, w, h, d, mat, { surface: mat === stairConcreteWall ? "concrete" : "concrete" });
+    for (const ground of [0, house.RISE]) {
+      if (Math.abs(bottom - ground) < 0.02 || (ground > bottom && ground + 0.12 < bottom + h)) {
+        box(x, ground + 0.057, z, w + 0.016, 0.114, d + 0.016, doorPaint, { surface: "metal" });
+        box(x, ground + 0.114, z, w + 0.018, 0.012, d + 0.018, basePaint, { surface: "metal" });
       }
     }
-    box(inside,ground+(head+sill)/2,z,.09,opening,.065,iron);
-    // The battered upper slats at two windows break the cool sidelight into
-    // oblique bands across the common-room floor and the stair treads.
-    if((x<0 && z===0 && ground===0) || x>0) {
-      const half=width*.5-.09, side=z===0?-1:1;
-      for(let i=0;i<5;i++) {
-        const y=ground+head-.14-i*(opening*.115);
-        box(inside+inward*.072,y,z+side*width*.25,.112,.030,half,doorPaint,
-          {rz:inward*(i===3?.67:.39),rx:i===3?.036:0,surface:"metal"});
+  }
+
+  function aperture(wall, openingRect, mat = wallPaint) {
+    const { x, y, z, d, w, h } = wall,
+      ground = y - h / 2;
+    const { width } = openingRect,
+      sill = openingRect.bottom - ground,
+      head = openingRect.top - ground;
+    const inward = x < 0 ? 1 : -1;
+    const side = (d - width) / 2;
+    if (side > 0.02) {
+      for (const sign of [-1, 1]) wallSegment(x, y, z + sign * (width + side) / 2, w, h, side, mat);
+    }
+    if (sill > 0.02) wallSegment(x, ground + sill / 2, z, w, sill, width, mat);
+    if (h - head > 0.02) wallSegment(x, ground + (h + head) / 2, z, w, h - head, width, mat);
+    const inside = x + inward * (w / 2 + 0.035),
+      opening = head - sill;
+    box(inside, ground + sill - 0.025, z, 0.28, 0.08, width + 0.14, ceramic);
+    for (const end of [-1, 1]) box(inside, ground + (head + sill) / 2, z + (end * width) / 2, 0.09, opening, 0.075, iron);
+    for (const l of [sill, (sill + head) / 2, head]) box(inside, ground + l, z, 0.08, 0.05, width, iron);
+    for (const sign of [-1, 1]) {
+      const wz = z + (width * sign) / 4;
+      for (const v of [sill + opening * 0.25, sill + opening * 0.75]) {
+        ruin.panel(x, ground + v, wz, width / 2 - 0.06, opening / 2 - 0.06, glass, false);
       }
-      for(const k of [-1,1])
-        box(inside+inward*.025,ground+head-opening*.30,z+side*width*.25+k*(half*.5-.045),
-          .022,opening*.58,.020,iron,{surface:"metal"});
     }
-    placard(x-inward*.54,ground+(sill+head)/2,z,width+1.9,opening+1.1,inward*Math.PI/2,outside);
+    box(inside, ground + (head + sill) / 2, z, 0.085, opening, 0.06, iron);
+    // Battered upper window slats break cool exterior moonlight into sharp oblique bars
+    const half = width * 0.5 - 0.08,
+      slatSide = x < 0 ? -1 : 1;
+    for (let i = 0; i < 5; i++) {
+      const sy = ground + head - 0.14 - i * (opening * 0.115);
+      box(inside + inward * 0.068, sy, z + slatSide * width * 0.24, 0.11, 0.028, half, doorPaint, {
+        rz: inward * (i === 3 ? 0.67 : 0.39),
+        rx: i === 3 ? 0.036 : 0,
+        surface: "metal",
+      });
+    }
+    placard(x - inward * 0.54, ground + (sill + head) / 2, z, width + 1.8, opening + 1.1, (inward * Math.PI) / 2, outside);
   }
-  function wallSegment(x,y,z,w,h,d) {
-    const bottom=y-h/2;
-    box(x,y,z,w,h,d,wallPaint);
-    for(const ground of [0,house.RISE]) if(Math.abs(bottom-ground)<.02 || (ground>bottom && ground+.12<bottom+h)) {
-      box(x,ground+.057,z,w+.018,.114,d+.018,doorPaint,{surface:"metal"});
-      box(x,ground+.114,z,w+.02,.013,d+.02,basePaint,{surface:"metal"});
+
+  // Build architectural walls — cast concrete in stairwell, weathered institutional dado plaster in corridor/room
+  for (const wall of house.WALLS) {
+    const isStairWall =
+      wall.id === "stair-spine" ||
+      wall.id === "stair-north-seal" ||
+      wall.id === "landing-rail" ||
+      wall.id === "landing-end";
+    if (wall.id === "facade-west") {
+      // Lower Side Room window (z=0.25) + upper gallery window (z=-0.35)
+      const wLow = sliceWindows[0],
+        wHigh = sliceWindows[1];
+      aperture({ ...wall, y: house.RISE / 2, z: wLow.z, d: 3.6, h: house.RISE }, wLow, wallPaint);
+      wallSegment(wall.x, house.RISE / 2, (-6.05 + (wLow.z - 1.8)) / 2, wall.w, house.RISE, wLow.z - 1.8 + 6.05, wallPaint);
+      wallSegment(wall.x, house.RISE / 2, (wLow.z + 1.8 + 5.3) / 2, wall.w, house.RISE, 5.3 - (wLow.z + 1.8), wallPaint);
+
+      aperture({ ...wall, y: house.RISE * 1.5, z: wHigh.z, d: 3.6, h: house.RISE }, wHigh, wallPaint);
+      wallSegment(wall.x, house.RISE * 1.5, (-6.05 + (wHigh.z - 1.8)) / 2, wall.w, house.RISE, wHigh.z - 1.8 + 6.05, wallPaint);
+      wallSegment(wall.x, house.RISE * 1.5, (wHigh.z + 1.8 + 5.3) / 2, wall.w, house.RISE, 5.3 - (wHigh.z + 1.8), wallPaint);
+    } else if (wall.id === "facade-east") {
+      const wEast = sliceWindows[2];
+      aperture({ ...wall, z: wEast.z, d: 3.8 }, wEast, stairConcreteWall);
+      for (const [a, b] of [
+        [-6.05, wEast.z - 1.9],
+        [wEast.z + 1.9, 5.3],
+      ]) {
+        wallSegment(wall.x, wall.y, (a + b) / 2, wall.w, wall.h, b - a, stairConcreteWall);
+      }
+    } else {
+      wallSegment(wall.x, wall.y, wall.z, wall.w, wall.h, wall.d, isStairWall ? stairConcreteWall : wallPaint);
     }
   }
-  for(const wall of house.WALLS) {
-    if(wall.id==="facade-west") {
-      for(const w of windows.filter(w=>w.x<0))
-        aperture({...wall,y:w.bottom-.92+house.RISE/2,z:w.z,d:5,h:house.RISE}, w);
-    } else if(wall.id==="facade-east") {
-      const w=windows.find(w=>w.x>0);
-      // Centre a four-metre wall section on the opening and retain the rest
-      // of the original envelope on both sides of the stair.
-      aperture({...wall,z:w.z,d:4},w);
-      for(const [a,b] of [[-7.5,w.z-2],[w.z+2,7.5]])
-        wallSegment(wall.x,wall.y,(a+b)/2,wall.w,wall.h,b-a);
-    } else wallSegment(wall.x,wall.y,wall.z,wall.w,wall.h,wall.d);
+
+  // Interior corridor-to-side-room wired-glass observation window frame & breakable pane
+  const sw = house.SIDE_ROOM_WINDOW;
+  box(sw.x, sw.sill + 0.025, sw.z, 0.19, 0.05, sw.d + 0.08, iron, { surface: "metal" });
+  box(sw.x, sw.head - 0.025, sw.z, 0.19, 0.05, sw.d + 0.08, iron, { surface: "metal" });
+  for (const dz of [-sw.d / 2, 0, sw.d / 2]) {
+    box(sw.x, sw.y, sw.z + dz, 0.18, sw.h, 0.04, iron, { surface: "metal" });
   }
-  for(const slab of house.FLOORS) {
-    box(slab.x,slab.y,slab.z,slab.w,slab.h,slab.d,slab.y>0 ? ceiling : tile,{tile:slab.y>0?4.8:2.0});
-    if(slab.kind==="floor" && slab.y>0)
-      piece(new T.PlaneGeometry(slab.w,slab.d),timber,slab.x,slab.y+slab.h/2+.002,slab.z,
-        {rx:-Math.PI/2,tile:2.35,surface:"wood"});
+  ruin.panel(sw.x, sw.y, sw.z, sw.d - 0.06, sw.h - 0.08, glass, false);
+
+  // Build floors & ceilings (distinct linoleum corridor, tiled side room, concrete stairwell, plank 2F gallery)
+  for (const slab of house.FLOORS) {
+    box(slab.x, slab.y, slab.z, slab.w, slab.h, slab.d, slab.y > 0 ? ceiling : tile, {
+      tile: slab.y > 0 ? 4.4 : 2.1,
+      surface: slab.surface ?? "concrete",
+    });
+    if (slab.kind === "floor" && slab.y > 0) {
+      piece(new T.PlaneGeometry(slab.w, slab.d), slab.id === "upper-west" ? timber : concrete, slab.x, slab.y + slab.h / 2 + 0.002, slab.z, {
+        rx: -Math.PI / 2,
+        tile: 2.25,
+        surface: slab.surface ?? "wood",
+      });
+    }
   }
-  const st=house.STAIRS, stepDepth=(st.near-st.far)/st.steps;
-  for(let i=0;i<st.steps;i++) {
-    const top=st.rise*(i+1)/st.steps;
-    const z=st.near-(i+.5)*stepDepth;
-    box((st.minX+st.maxX)/2,top/2,z,st.maxX-st.minX,top,stepDepth+.004,floor);
-    box((st.minX+st.maxX)/2,top-.015,z+stepDepth*.48,st.maxX-st.minX-.03,.034,.044,iron);
-  }
-  rod([st.maxX-.1,.87,st.near],[st.maxX-.1,st.rise+.87,st.far],.036,wood);
-  for(let i=1;i<st.steps;i+=4) {
-    const z=st.near-i*stepDepth, y=i*st.rise/st.steps+.8;
-    rod([st.maxX-.11,y,z],[st.maxX+.01,y-.1,z],.018,iron);
-  }
-  const W=house.HURDLE;
-  const pipePaint=standard(0x808376,{map:metal,normalMap:metalNormal,roughness:.73,metalness:.24});
-  heatingPipework({box,rod,piece},{pipe:pipePaint,brass,iron});
-  const water = leakingFloor(scene,dampMap,floorNormal);
-  plasterFlakes(scene,debris,debrisNormal);
-  // The scanned parcel bench has a broken back and fits the existing jump clearance.
-  furnish("parcel-bench",W.x,0,W.z,0,1,"wood");
+  // Dedicated scuffed institutional linoleum runner over the 1F Main Corridor & North Vestibule
+  piece(new T.PlaneGeometry(2.12, 6.95), linoleum, 0.94, 0.0025, 1.85, {
+    rx: -Math.PI / 2,
+    tile: 2.15,
+    collide: false,
+    surface: "linoleum",
+  });
+  piece(new T.PlaneGeometry(4.4, 4.45), concrete, 0.95, 0.0025, -3.82, {
+    rx: -Math.PI / 2,
+    tile: 2.4,
+    collide: false,
+    surface: "concrete",
+  });
+  piece(new T.PlaneGeometry(1.16, 6.9), concrete, 2.57, 0.0025, 1.85, {
+    rx: -Math.PI / 2,
+    tile: 2.2,
+    collide: false,
+    surface: "concrete",
+  });
 
   function solid(mesh) {
     colliders.push(mesh);
     clearance.add(mesh);
   }
-  function furnish(name, x, y, z, yaw, scale, surface="metal") {
-    const parent=name==="steel-cot" ? bedroomFurnishings : name==="switch-cabinet" ? scene : lowerFurnishings;
-    return mountFurnishing(furnishingModels,name,parent,x,y,z,yaw,scale,surface,solid);
+  function furnish(name, x, y, z, yaw, s, surface = "metal") {
+    const parent = y >= house.RISE - 0.1 ? upperFurnishings : lowerFurnishings;
+    return mountFurnishing(furnishingModels, name, parent, x, y, z, yaw, s, surface, solid);
   }
-  const areaSign=label("STAFF QUARTERS", "EAST WING  /  RESIDENTS ONLY");
-  const stairSign=label("EAST STAIR", "LEVEL 2  /  DUTY OFFICE");
-  const dutySign=label("DUTY OFFICE", "NIGHT DESK  /  RADIO");
-  const doorSign=label("FIRE DOOR","KEEP SHUT","#704338");
-  placard(-.36,1.82,-1.522,1.12,.28,0,areaSign);
-  placard(.32,1.89,3.878,.88,.22,0,label("NIGHT ENTRANCE","STAFF ACCESS AFTER 8 PM"));
-  placard(2.30,.63+house.RISE,3.128,.96,.24,0,dutySign);
-  placard(-2.66,1.66+house.RISE,2.972,1.03,.255,Math.PI,dutySign);
-  placard(4.29,1.74,7.421,1.22,.305,Math.PI,stairSign);
-  // The clock and residents' stamped cards make the threshold a former time station.
-  furnish("call-clock",-.02,1.13,3.973,0,1.0);
-  furnish("work-boots",.83,.004,4.25,-.17,1.04,"wood");
-  box(.59,1.315,3.90,.36,.42,.047,wood,{surface:"wood"});
-  placard(.59,1.316,3.927,.33,.391,0,standard(0xffffff,{map:paint(256,320,timeCards)}));
-  for(let row=0;row<3;row++) {
-    box(.59,1.143+row*.13,3.939,.345,.037,.035,iron,{surface:"metal"});
-    box(.59,1.159+row*.13,3.958,.35,.009,.012,brass,{collide:false});
+  function mountPart(name, x, y, z, opts = {}) {
+    const parent = opts.parent ?? (y >= house.RISE - 0.1 ? upperFurnishings : lowerFurnishings);
+    return mountReconstructedPart(reconstructedModels, name, parent, x, y, z, opts);
   }
-  rod([-.021,1.129,3.904],[-.021,.951,3.904],.009,iron);
-  rod([-.021,.951,3.904],[.267,.951,3.904],.009,iron);
-  furnish("folding-wheelchair",-1.92,.004,.69,.19,.92);
-  furnish("service-cart",-4.97,.004,-.50,Math.PI*.5,.994);
-  // The lower tray still carries folded work linen; the removable case sits on the upper tray.
-  piece(drapedCloth(.44,.45,.065,.7),wool,-4.91,.228,-.67,{tile:0,ry:.14,surface:"wood"});
-  furnish("switch-cabinet",5.29,.66,3.93,-Math.PI/2,.66);
-  for(const dz of [-.113,.095])rod([5.408,1.39,3.93+dz],[5.408,2.86,3.93+dz],.010,iron);
-  // Small mail, uneven beds, two-tone enamel and washware establish occupancy at body scale.
-  const optics = standard(0x23332e,{roughness:.3,metalness:.24});
-  const objectOptions={surface:"wood"};
-  function mug(x,y,z) {
-    piece(new T.CylinderGeometry(.043,.038,.093,16,1,true),ceramic,x,y+.049,z,{surface:"stone"});
-    piece(new T.CircleGeometry(.039,16),seal,x,y+.089,z,{rx:-Math.PI/2,collide:false});
-    piece(new T.TorusGeometry(.032,.008,6,12),ceramic,x+.048,y+.053,z,{collide:false});
-  }
-  function cabinet(f) {
-    const {x,y,z,w,h,d}=f, base=y-h/2;
-    const wide = w>=d, dir=wide ? (z>0?-1:1) : (x>0?-1:1);
-    const face=(wide?z:x)+dir*((wide?d:w)/2+.008);
-    const span=wide?w:d;
-    box(x,y,z,w,h,d,doorPaint,{surface:"metal"});
-    const n=Math.max(1,Math.round(span/.47)), tier=f.id==="post-cabinet"?4:1;
-    for(let j=0;j<tier;j++) for(let i=0;i<n;i++) {
-      const folio=(i+.5)*span/n-span/2;
-      const cy=base+.085+(h-.13)*(j+.5)/tier;
-      const fx=wide?x+folio:face, fz=wide?face:z+folio;
-      box(fx,cy,fz,wide?span/n-.021:.023,(h-.13)/tier-.018,wide?.023:span/n-.021,
-        j%2 ? basePaint:doorPaint,{surface:"metal"});
-      const pos=wide?[fx,cy,face+dir*.021]:[face+dir*.021,cy,fz];
-      box(...pos,wide?.1:.028,.023,wide?.028:.1,brass,{surface:"metal"});
-      if(tier===1) for(let k=0;k<4;k++) {
-        box(wide?fx:pos[0],base+h-.15-.027*k,wide?pos[2]:fz,wide?.21:.012,.008,wide?.012:.21,rubber,{collide:false});
-      }
-    }
-  }
-  for(const f of house.FURNITURE) {
-    const {x,y,z,w,h,d,kind}=f, base=y-h/2, top=base+h;
-    if(kind==="cabinet") {cabinet(f); continue;}
-    if(kind==="bed") {
-      const cotScale=Math.min((w-.04)/.905,(d-.025)/2.002);
-      furnish("steel-cot",x,base+.004,z,0,cotScale);
-      const deck=base+.406*cotScale, mattressWidth=Math.min(w-.07,.88*cotScale);
-      const mattressLength=Math.min(d-.10,1.91*cotScale);
-      soft(x,deck+.095,z,mattressWidth,.182,mattressLength,ticking);
-      piece(sleptPillow(mattressWidth*.83,d*.205,.145,z),ticking,x-.037,deck+.212,z-d*.307,
-        {tile:0,ry:-.045,surface:"wood"});
-      piece(drapedCloth(mattressWidth,mattressLength*.64,.20,Math.abs(z)*2),wool,x,deck+.192,z+d*.095,
-        {tile:0,ry:.008,surface:"wood"});
-      continue;
-    }
-    if(kind==="sofa") {
-      if(f.id==="common-sofa") continue; // Two scanned chairs fill this footprint.
-      const dir=z>3?-1:1;
-      box(x,base+.22,z,w-.12,.25,d-.10,wood,objectOptions);
-      soft(x,base+.51,z-dir*d*.33,w-.15,h-.28,.20,cushion);
-      for(const side of [-1,1]) {
-        soft(x+side*w*.214,base+.44,z+dir*.055,w*.415,.18,d*.72,cushion);
-        soft(x+side*(w*.5-.065),base+.49,z,.14,h*.60,d*.93,cushion);
-      }
-      continue;
-    }
-    if(kind==="counter") {
-      if(f.id==="common-counter") continue;
-      box(x,y-.025,z,w-.05,h-.06,d-.05,doorPaint,{surface:"metal"});
-      box(x,top-.03,z,w,.06,d,ceramic);
-      const alongZ = d>w, face=alongZ?Math.sign(-x):1;
-      for(const side of [-1,1]) {
-        const px=x+(alongZ?face*w*.505:side*w*.25), pz=z+(alongZ?side*d*.25:d*.505);
-        box(px,y,pz,alongZ?.024:w*.46,h*.75,alongZ?d*.46:.024,basePaint,{surface:"metal"});
-        box(px+(alongZ?face*.03:0),top-.21,pz+(alongZ?0:.03),alongZ?.044:.19,.024,alongZ?.17:.044,brass,{surface:"metal"});
-      }
-      box(x,top+.021,z,w*.53,.036,d*.42,iron);
-      box(x,top+.043,z,w*.44,.025,d*.33,rubber);
-      rod([x-w*.33,top,z],[x-w*.33,top+.30,z],.017,brass);
-      rod([x-w*.33,top+.30,z],[x-w*.12,top+.30,z],.017,brass);
-      continue;
-    }
-    box(x,top-.043,z,w,.085,d,wood,objectOptions);
-    for(const side of [-1,1]) for(const end of [-1,1])
-      box(x+side*(w/2-.047),base+h*.46,z+end*(d/2-.047),.056,h*.92,.056,iron,{surface:"metal"});
-    mug(x+w*.23,top,z-d*.32);
-  }
-  // A grounded shortwave console on the duty desk; no free-standing marker sprite.
-  const radio=house.RADIO, ry=radio.y+.83;
-  box(radio.x-.12,ry+.15,radio.z,.30,.30,.53,iron,{surface:"metal"});
-  box(radio.x+.035,ry+.14,radio.z,.021,.245,.46,optics,{surface:"metal"});
-  const radioDial = standard(0xa4ab7c,{emissive:0x8b9765,emissiveIntensity:.8});
-  box(radio.x+.05,ry+.19,radio.z-.03,.014,.06,.29,radioDial,{surface:"metal"});
-  placard(radio.x+.048,ry+.245,radio.z,.30,.050,Math.PI/2,label("DUTY RADIO","DISPATCH LINE","#43483c"));
-  for(let k=0;k<7;k++) box(radio.x+.05,ry+.071+k*.012,radio.z-.07,.012,.005,.23,rubber,{collide:false});
-  for(const offset of [-.10,.10])
-    piece(new T.CylinderGeometry(.028,.029,.03,16),brass,radio.x+.065,ry+.083,radio.z+.08+offset*.4,{rz:Math.PI/2,surface:"metal"});
-  rod([radio.x-.21,ry+.3,radio.z+.2],[radio.x-.29,ry+.84,radio.z+.13],.007,brass);
-  placard(-5.418,ry+.69,6.97,.69,.18,Math.PI/2,dutySign);
-  const medkit={x:-4.78,y:0,z:-.45}, tin=new T.Group();
-  tin.position.set(-4.946,.904,-.51);
-  tin.rotation.y=.14;
-  function childBox(group,mat,x,y,z,w,h,d) {
-    const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),mat);
-    mesh.position.set(x,y,z);
-    mesh.castShadow=mesh.receiveShadow=true;
-    group.add(mesh);
-    return mesh;
-  }
-  mountFurnishing(furnishingModels,"first-aid-case",tin,0,0,0,Math.PI/2,.94,"metal");
-  lowerFurnishings.add(tin);
 
-  const door=house.DOOR;
-  const leaf=new T.Group();
-  leaf.position.set(door.x+door.w/2,0,door.z);
-  const doorMesh=childBox(leaf,doorPaint,-door.w/2,door.h/2,0,door.w-.025,door.h-.026,door.d);
-  doorMesh.userData.surface="metal";
-  for(const sign of [-1,1]) {
-    childBox(leaf,iron,-door.w/2,.19,sign*(door.d/2+.003),door.w-.08,.30,.014);
-    if(sign<0) {
-      childBox(leaf,brass,-door.w+.095,1.06,sign*(door.d/2+.022),.072,.22,.035);
-      childBox(leaf,iron,-door.w+.16,1.09,sign*(door.d/2+.053),.20,.03,.048);
-    }
-    const signMesh=new T.Mesh(new T.PlaneGeometry(.88,.22),doorSign);
-    signMesh.position.set(-door.w/2,1.68,sign*(door.d/2+.011));
-    signMesh.rotation.y=sign>0?0:Math.PI;
-    leaf.add(signMesh);
-  }
-  dressFireDoor(leaf,door,brass,iron,rubber);
-  scene.add(leaf);
-  leaf.traverse(mesh=>{if(mesh.isMesh) mesh.layers.enable(1);});
-  colliders.push(doorMesh);
-  for(const side of [-1,1]) box(door.x+side*door.w/2,door.h/2,door.z,.044,door.h,.18,iron,{surface:"metal"});
-  box(door.x,door.h-.005,door.z,door.w+.04,.058,.18,iron,{surface:"metal"});
-
-  const presence=paint(768,512,dutyBoard);
-  box(-2.62,1.68,3.893,1.14,.72,.041,wood,objectOptions);
-  placard(-2.62,1.68,3.918,1.09,.67,0,standard(0xffffff,{map:presence}));
-  // Discarded slips and sooty traffic marks collect at the foot of thresholds.
-  const slips=seededRandom(22361);
-  const dutySlip=standard(0xe0d6be,{map:paint(192,256,handoverSlip),roughness:1});
-  box(W.x+.18,.371,W.z-.01,.174,.003,.127,dutySlip,{ry:.17,tile:0,collide:false});
-  for(const [cx,cz,gy] of [[-1.45,4.4,0],[1.5,-1.36,0],[4.1,-3.95,house.RISE],[-1.65,3.5,house.RISE]]) {
-    for(let i=0;i<8;i++) {
-      const dx=(slips()-.5)*1.2,dz=(slips()-.5)*.82;
-      box(cx+dx,gy+.006+i*.0008,cz+dz,.10+slips()*.12,.002,.075+slips()*.10,
-        i%3===0?seal:dutySlip,{ry:slips()*2,tile:0,collide:false});
-    }
-  }
-  const points=[], innerShade=standard(0xd2c9b4,{side:T.BackSide,roughness:.48,emissive:0x302718,emissiveIntensity:.22});
-  function pendant({x,ground,z,color,power,aim,angle,penumbra,flutters=false}) {
-    const roof = ground===0 ? house.RISE-.2 : ground+house.RISE;
-    const pivot=new T.Vector3(x,roof-.31,z);
-    const target=new T.Vector3(aim[0],ground+aim[1],aim[2]);
-    const axis=target.clone().sub(pivot).normalize();
-    const housing=new T.Group();
-    housing.position.copy(pivot);
-    housing.quaternion.setFromUnitVectors(new T.Vector3(0,-1,0),axis);
-    scene.add(housing);
-    const id="residence-"+points.length;
-    const shadeRadius=.20;
-    const shade = new T.Mesh(new T.ConeGeometry(shadeRadius,.15,32,1,true),iron);
-    shade.position.y=-.075;
-    const inner=new T.Mesh(new T.ConeGeometry(shadeRadius-.006,.146,32,1,true),innerShade);
-    inner.position.y=-.078;
-    housing.add(shade,inner);
-    piece(new T.CylinderGeometry(.075,.063,.042,20),ceramic,x+.025,roof-.018,z+.015,{surface:"metal"});
-    piece(new T.SphereGeometry(.037,12,8),brass,x,pivot.y,z,{surface:"metal"});
-    const lip=pivot.clone().addScaledVector(axis,.15), rotation=housing.rotation;
-    const rim=new T.TorusGeometry(shadeRadius,.006,6,32).rotateX(Math.PI/2);
-    piece(rim,iron,lip.x,lip.y,lip.z,{rx:rotation.x,ry:rotation.y,rz:rotation.z,surface:"metal"});
-    const glowing=standard(0xaaa391,{emissive:color,emissiveIntensity:2.8,roughness:.35});
-    const lens=new T.Mesh(new T.SphereGeometry(.064,12,8),glowing);
-    lens.position.y=-.164;
-    lens.scale.y=.69;
-    housing.add(lens);
-    const light=new T.SpotLight(color,power,7.4,angle,penumbra,2);
-    light.position.copy(pivot).addScaledVector(axis,.227);
-    light.target.position.copy(target);
-    cacheFixtureCone(light);
-    scene.add(light,light.target);
-    const bounds=new T.Box3().setFromObject(housing);
-    ruin.electric.lamp(id,light,bounds,glowing,flutters);
-    ruin.electric.bulb(id,glowing,bounds,[shade,inner,lens]);
-    ruin.electric.addWire([[x+.025,roof-.035,z+.015],[x+.018,roof-.097,z+.012],[x-.008,pivot.y+.058,z+.003],[x,pivot.y,z]],.0115,rubber,true,[id]);
-    points.push(light);
-  }
-  for(const spec of quartersFixtures) pendant(spec);
-  points[1].userData.quartersReturn=true;
-  // The common-room shade and stair window cast local shadows. The stair
-  // source lives outside the shell, so its light passes through the real bars.
-  const stairSky=new T.SpotLight(0xadcae7,132,14,.72,.62,2);
-  stairSky.position.set(7.65,5.22,-.34);
-  stairSky.target.position.set(3.55,1.54,-1.65);
-  scene.add(stairSky,stairSky.target);
-  const fixedShadows=points.filter(s=>s!==points[1]);
-  for(const s of [...points,stairSky]) {
-    s.castShadow=true;
-    const fixed=fixedShadows.includes(s), size=fixed?384:512;
-    // Cached maps see only the shell, props and door. Residents cast into
-    // the moving shadows without leaving a frozen outline in another room.
-    if(fixed)s.shadow.camera.layers.set(1);
-    s.shadow.mapSize.set(size,size);
-    s.shadow.camera.near=.12; s.shadow.bias=-.00032; s.shadow.normalBias=.009;
-    s.shadow.autoUpdate=false; s.shadow.needsUpdate=true;
-  }
-  const hemi=quartersAmbient(bounceLevels[1]);
-  scene.add(hemi);
-  const moon=new T.DirectionalLight(0xb1cce7,2.13);
-  moon.position.set(-14,7.7,3.75);moon.target.position.set(0,1.18,-.35);
-  moon.castShadow=true; moon.shadow.autoUpdate=false; moon.shadow.needsUpdate=true;
-  moon.shadow.camera.layers.set(1);
-  Object.assign(moon.shadow.camera,{left:-11,right:11,top:9,bottom:-9,near:.5,far:37});
-  moon.shadow.camera.updateProjectionMatrix();
-  moon.shadow.mapSize.set(2048,2048);
-  moon.shadow.bias=-.00012;
-  moon.shadow.normalBias=.012;
-  scene.add(moon,moon.target);
-  for(const {geos,mat,collide,surface,upper} of batches.values()) {
-    const geom=mergeGeometries(geos);
-    const mesh=new T.Mesh(geom,mat);
-    mesh.castShadow=collide;
-    if(collide)mesh.layers.enable(1);
-    mesh.receiveShadow=true;
-    mesh.userData.surface=surface;
-    const parent=upper && (mat===wool || mat===ticking) ? bedroomFurnishings : scene;
-    parent.add(mesh);
-    if(collide) {colliders.push(mesh);clearance.addArchitecture(mesh,geos);}
-    for(const g of geos) g.dispose();
-  }
-  const props=[
-    ["mid_century_lounge_chair",-2.84,.0,.51,.91,.28,.91,.79,-1.02],
-    ["fishermans_hat",-.25,.785,1.98,.115,.61],
-    ["metal_toolbox",-.28,0,1.94,.25,-.24,.50,.37],
-    ["cardboard_box_01",-3.28,1.505,6.96,.26,-.05],
-    ["cardboard_box_01",-.95,1.755,-7.02,.28,.02],
-    ["old_gas_mask",-4.65,house.RISE+.58,1.28,.235,-.18],
-  ];
-  const names=[...new Set(props.map(p=>p[0]))];
-  const models=await Promise.all(names.map(name=>gltf.loadAsync("assets/props/"+name+"/"+name+".gltf")));
-  for(const [name,x,y,z,h,angle,maxW=Infinity,maxD=Infinity,fallen=0] of props) {
-    const model=models[names.indexOf(name)].scene.clone(true);
-    const bounds=new T.Box3().setFromObject(model), size=bounds.getSize(new T.Vector3()), center=bounds.getCenter(new T.Vector3());
-    const k=Math.min(h/size.y,maxW/size.x,maxD/size.z);
-    const mount=new T.Group();
-    model.scale.setScalar(k); model.position.set(-center.x*k,-bounds.min.y*k,-center.z*k);
-    mount.position.set(x,y,z); mount.rotation.y=angle; mount.add(model); scene.add(mount);
-    if(fallen) {
-      mount.rotation.x=fallen;
-      const rest=new T.Box3().setFromObject(mount,true), mid=rest.getCenter(new T.Vector3());
-      mount.position.add(new T.Vector3(x-mid.x,y-rest.min.y,z-mid.z));
-    }
-    mount.updateWorldMatrix(true,true);
-    mount.traverse(mesh=>{
-      if(!mesh.isMesh) return;
-      mesh.castShadow=mesh.receiveShadow=true;
-      mesh.layers.enable(1);
-      mesh.userData.surface="wood";
-      colliders.push(mesh);clearance.add(mesh);
+  // =========================================================================
+  // SPACE 2: CONCRETE/METAL STAIRCASE (18 concrete treads + Blender nosings + dual handrails)
+  // =========================================================================
+  const st = house.STAIRS,
+    stepDepth = (st.near - st.far) / st.steps;
+  const stairCenterX = (st.minX + st.maxX) / 2;
+  const stairWidth = st.maxX - st.minX;
+  for (let i = 0; i < st.steps; i++) {
+    const top = (st.rise * (i + 1)) / st.steps;
+    const z = st.near - (i + 0.5) * stepDepth;
+    box(stairCenterX, top / 2, z, stairWidth, top, stepDepth + 0.004, concrete, { surface: "concrete" });
+    // Real Blender 5.2 grooved anti-slip metal tread nosing on every tread edge
+    mountPart("StairTreadNosing", stairCenterX, top - 0.001, z + stepDepth * 0.45, {
+      parent: scene,
+      sx: (stairWidth - 0.04) / 2.06,
+      surface: "metal",
+      castShadow: false,
     });
   }
-  let open=false, previous=null, lastShadow=-Infinity, lastLeafShadow=Infinity;
-  function updateShadows(time,force=false,viewer) {
-    const dt=previous==null?0:Math.max(0,Math.min(time-previous,.12));
-    previous=time;
-    // The west wing is separated by a full slab. Both sets remain visible on
-    // the middle flight; the stair cabinet and its window are visible at all heights.
-    const showBed=!viewer || viewer.y>1.03, showLower=!viewer || viewer.y<house.RISE-.28;
-    if(bedroomFurnishings.visible!==showBed || lowerFurnishings.visible!==showLower) {
-      bedroomFurnishings.visible=showBed;
-      lowerFurnishings.visible=showLower;
-      for(const light of fixedShadows) light.shadow.needsUpdate=true;
-      moon.shadow.needsUpdate=true;
-    }
-    const target=open?-Math.PI*.51:0;
-    leaf.rotation.y=force?target:T.MathUtils.damp(leaf.rotation.y,target,7.8,dt);
-    leaf.updateWorldMatrix(true,true);
-    water.sheet.visible=!viewer || viewer.y<house.RISE-.14;
-    for(let i=0;i<points.length;i++) bounceLevels[i].value=points[i].intensity/quartersFixtures[i].power;
-    if(force || time-lastShadow>=1/14) {
-      if(force || Math.abs(lastLeafShadow-leaf.rotation.y)>.015) {
-        for(const s of fixedShadows) s.shadow.needsUpdate=true;
-        moon.shadow.needsUpdate=true;
-        lastLeafShadow=leaf.rotation.y;
+  // Dual continuous brushed stainless tubular handrails (Blender 5.2) along BOTH stairwell walls
+  const stairSlope = Math.atan2(st.rise, st.near - st.far);
+  const flightLen = Math.hypot(st.near - st.far, st.rise);
+  for (const seg of [0, 1, 2]) {
+    const t = (seg + 0.5) / 3;
+    const hz = st.near - t * (st.near - st.far);
+    const hy = t * st.rise + 0.92;
+    const sx = (flightLen / 3) / 1.98;
+    // East outer concrete stairwell wall handrail
+    mountPart("StairHandrailSection", st.maxX + 0.02, hy, hz, {
+      parent: scene,
+      ry: -Math.PI / 2,
+      rz: -stairSlope,
+      sx,
+      surface: "metal",
+    });
+    // West stair-spine concrete wall handrail
+    mountPart("StairHandrailSection", st.minX + 0.08, hy, hz, {
+      parent: scene,
+      ry: Math.PI / 2,
+      rz: stairSlope,
+      sx,
+      surface: "metal",
+    });
+  }
+
+  // =========================================================================
+  // SPACE 1: CORRIDOR ARCHITECTURAL TRIM (Blender 5.2 wall-guard rails, baseboards, ceiling pipes)
+  // =========================================================================
+  // 85cm cart-scrape WallGuardRail & ScuffedBaseboard along East corridor wall (x = 1.92)
+  for (const gz of [4.15, 2.15, 0.15, -0.95]) {
+    const lenScale = gz < -0.5 ? 0.62 : 0.98;
+    mountPart("WallGuardRail", 1.92, 0.85, gz, { ry: -Math.PI / 2, sx: lenScale, surface: "metal", castShadow: false });
+    mountPart("ScuffedBaseboard", 1.92, 0.0, gz, { ry: -Math.PI / 2, sx: lenScale, surface: "metal", castShadow: false });
+  }
+  // West corridor wall south of Side Room doorway (z in [1.10, 5.20])
+  for (const gz of [4.15, 2.15]) {
+    mountPart("WallGuardRail", -0.03, 0.85, gz, { ry: Math.PI / 2, sx: 0.98, surface: "metal", castShadow: false });
+    mountPart("ScuffedBaseboard", -0.03, 0.0, gz, { ry: Math.PI / 2, sx: 0.98, surface: "metal", castShadow: false });
+  }
+  // Stairwell return passage wall-guard rail (east side of return-wall at x = 2.11)
+  for (const gz of [3.95, 1.95, -0.05]) {
+    mountPart("WallGuardRail", 2.11, 0.85, gz, { ry: Math.PI / 2, sx: 0.98, surface: "metal", castShadow: false });
+  }
+  // Continuous OverheadPipeRack running down the 2.71m corridor ceiling & North Vestibule
+  for (const pz of [3.85, 1.85, -0.15, -2.75, -4.75]) {
+    mountPart("OverheadPipeRack", 0.42, house.CLEAR_HEIGHT, pz, { ry: Math.PI / 2, surface: "metal" });
+  }
+  // Overhead utility pipes inside Side Room
+  mountPart("OverheadPipeRack", -2.55, house.CLEAR_HEIGHT, -0.85, { ry: 0, sx: 1.65, surface: "metal" });
+
+  // =========================================================================
+  // HERO BLENDER 5.2 PROPS: FIRE DOORS, UTILITY CART, BREAKER PANEL
+  // =========================================================================
+  // 1. Interactive Heavy Steel Fire Door (DOOR at x=1.37, z=-1.60)
+  const door = house.DOOR;
+  mountPart("FireDoorFrame", door.x, 0, door.z, { parent: scene, surface: "metal", onSolid: solid });
+  const leaf = new T.Group();
+  leaf.position.set(door.x + door.w / 2, 0, door.z);
+  const fireLeafModel = mountPart("FireDoorLeaf", 0, 0, 0, { parent: leaf, surface: "metal" });
+  // Dedicated thin invisible-or-solid collider proxy mesh matching door leaf for solidSurfaces() raycasts
+  const doorCollider = new T.Mesh(
+    new T.BoxGeometry(door.w - 0.04, door.h - 0.03, door.d),
+    new T.MeshBasicMaterial({ visible: false }),
+  );
+  doorCollider.position.set(-door.w / 2, door.h / 2, 0);
+  doorCollider.userData.surface = "metal";
+  leaf.add(doorCollider);
+  const doorSign = label("FIRE DOOR", "KEEP SHUT", "#6e3d33");
+  for (const sign of [-1, 1]) {
+    const signMesh = new T.Mesh(new T.PlaneGeometry(0.52, 0.135), doorSign);
+    signMesh.position.set(-0.36, 1.66, sign * 0.034);
+    signMesh.rotation.y = sign > 0 ? 0 : Math.PI;
+    leaf.add(signMesh);
+  }
+  scene.add(leaf);
+  leaf.traverse((m) => {
+    if (m.isMesh) m.layers.enable(1);
+  });
+  colliders.push(doorCollider);
+  fireLeafModel.traverse((m) => {
+    if (m.isMesh) colliders.push(m);
+  });
+
+  // 2. Ajar Heavy Steel Door into the Side Room (SIDE_ROOM_DOOR at x=-0.10, z=0.48)
+  const sd = house.SIDE_ROOM_DOOR;
+  mountPart("FireDoorFrame", sd.x, 0, sd.z, { ry: Math.PI / 2, surface: "metal", onSolid: solid });
+  // Hinge at north jamb (z = sd.z - sd.w/2), swung ajar into the Side Room (-X)
+  mountPart("FireDoorLeaf", sd.x, 0, sd.z - sd.w / 2, {
+    ry: Math.PI / 2 - sd.openAngle,
+    surface: "metal",
+    onSolid: solid,
+  });
+
+  // 3. Locked Upper Heavy Steel Fire Door sealing off unused 2F wing (proud of wall face, zero z-fighting)
+  const ld = house.LOCKED_UPPER_DOOR;
+  mountPart("FireDoorFrame", ld.x - 0.06, ld.y, ld.z, { ry: -Math.PI / 2, surface: "metal", onSolid: solid });
+  mountPart("FireDoorLeaf", ld.x - 0.08, ld.y, ld.z + ld.w / 2, { ry: -Math.PI / 2, surface: "metal", onSolid: solid });
+
+  // 4. Battered Stainless Utility Cart in the Main Corridor (Blender 5.2 hero prop)
+  const cc = house.CORRIDOR_CART;
+  mountPart("UtilityCart", cc.x, 0, cc.z, {
+    ry: Math.PI / 2 + cc.yaw,
+    surface: "metal",
+    onSolid: solid,
+  });
+  piece(drapedCloth(0.38, 0.42, 0.06, 0.7), wool, cc.x - 0.02, 0.255, cc.z - 0.08, {
+    tile: 0,
+    ry: 0.22,
+    collide: false,
+    surface: "wood",
+  });
+
+  // 5. Rusted Electrical Breaker Panel in the Side Room (Blender 5.2 hero prop + crimson pilot glow)
+  const bp = house.BREAKER_PANEL;
+  mountPart("BreakerPanel", bp.x, bp.y, bp.z, { ry: bp.yaw, surface: "metal", onSolid: solid });
+  const breakerLedLight = new T.PointLight(0xff381c, 0.42, 1.4, 2);
+  breakerLedLight.position.set(bp.x + 0.135, bp.y + 0.195, bp.z + 0.26);
+  lowerFurnishings.add(breakerLedLight);
+
+  // Secondary hallway electrical junction cabinet on stairwell return wall
+  mountPart("BreakerPanel", 3.08, 1.48, 2.15, { ry: -Math.PI / 2, sx: 0.85, sy: 0.85, sz: 0.85, surface: "metal" });
+
+  // Wall-mounted caged amber BulkheadLamp beside the Fire Door (visual hero cue!)
+  mountPart("BulkheadLamp", 0.56, 2.02, -1.52, { ry: 0, surface: "metal" });
+  const fireDoorAmberGlow = new T.PointLight(0xffa44c, 1.85, 3.6, 2);
+  fireDoorAmberGlow.position.set(0.56, 2.02, -1.36);
+  scene.add(fireDoorAmberGlow);
+
+  // =========================================================================
+  // HEATING PIPEWORK, WET LEAKING FLOOR, PLASTER FLAKES & SIDE ROOM FLOOR CABLES
+  // =========================================================================
+  const W = house.HURDLE;
+  const pipePaint = standard(0x7a7e72, { map: metal, normalMap: metalNormal, roughness: 0.72, metalness: 0.28 });
+  heatingPipework({ box, rod, piece }, { pipe: pipePaint, brass, iron });
+  sideRoomFloorCables({ rod }, rubber);
+  const water = leakingFloor(scene, dampMap, floorNormal);
+  plasterFlakes(scene, debris, debrisNormal);
+  // Jumpable parcel bench at corridor entry (exact HURDLE dimensions)
+  furnish("parcel-bench", W.x, 0, W.z, 0, 1, "wood");
+
+  // =========================================================================
+  // SIGNAGE, TIME STATION & GROUNDED OCCUPANCY PROPS
+  // =========================================================================
+  const areaSign = label("NIGHT DUTY ROOM", "CONTROL  /  BREAKER ACCESS");
+  const stairSign = label("EAST STAIR", "LEVEL 2  /  UPPER LANDING");
+  const dutySign = label("DUTY RADIO", "2F GALLERY  /  DISPATCH");
+  const restrictedSign = label("UPPER WING", "SEALED  /  NO ACCESS", "#6c3930");
+  placard(-0.025, 2.38, 0.48, 0.92, 0.23, Math.PI / 2, areaSign);
+  placard(1.915, 1.92, 4.15, 0.86, 0.215, -Math.PI / 2, label("CORRIDOR B", "NIGHT SHIFT ACCESS ONLY"));
+  placard(4.25, 1.78, 5.22, 1.15, 0.28, Math.PI, stairSign);
+  placard(-2.195, 1.68 + house.RISE, -2.15, 0.82, 0.205, -Math.PI / 2, restrictedSign);
+  placard(-5.12, 1.66 + house.RISE, 4.65, 0.78, 0.195, Math.PI / 2, dutySign);
+
+  // Corridor entry time-clock & stamped card rack mounted cleanly on east corridor wall face (x=1.92)
+  furnish("call-clock", 1.84, 1.24, 3.65, -Math.PI / 2, 1.0);
+  furnish("work-boots", 1.66, 0.004, 4.25, -0.45, 1.04, "wood");
+  box(1.895, 1.32, 4.35, 0.045, 0.42, 0.36, wood, { surface: "wood" });
+  placard(1.87, 1.32, 4.35, 0.33, 0.39, -Math.PI / 2, standard(0xffffff, { map: paint(256, 320, timeCards) }));
+  // Notice board on west corridor wall right inside entry
+  const presence = paint(768, 512, dutyBoard);
+  box(-0.015, 1.64, 3.85, 0.04, 0.72, 1.14, wood, { surface: "wood" });
+  placard(0.01, 1.64, 3.85, 1.09, 0.67, Math.PI / 2, standard(0xffffff, { map: presence }));
+
+  // Side Room furnishings (Night-Duty Control & Records Room)
+  furnish("folding-wheelchair", -1.42, 0.004, 1.48, -0.62, 0.92);
+  furnish("service-cart", -4.78, 0.004, -0.45, Math.PI * 0.5, 0.96);
+  piece(drapedCloth(0.42, 0.44, 0.06, 0.4), wool, -4.72, 0.225, -0.62, { tile: 0, ry: 0.14, surface: "wood" });
+  furnish("switch-cabinet", 5.38, 0.72, 3.95, -Math.PI / 2, 0.66);
+
+  const optics = standard(0x23332e, { roughness: 0.3, metalness: 0.24 });
+  const objectOptions = { surface: "wood" };
+  function mug(x, y, z) {
+    piece(new T.CylinderGeometry(0.043, 0.038, 0.093, 16, 1, true), ceramic, x, y + 0.049, z, { surface: "concrete" });
+    piece(new T.CircleGeometry(0.039, 16), seal, x, y + 0.089, z, { rx: -Math.PI / 2, collide: false });
+    piece(new T.TorusGeometry(0.032, 0.008, 6, 12), ceramic, x + 0.048, y + 0.053, z, { collide: false });
+  }
+  function cabinet(f) {
+    const { x, y, z, w, h, d } = f,
+      base = y - h / 2;
+    const wide = w >= d,
+      dir = wide ? (z > 0 ? -1 : 1) : x > 0 ? -1 : 1;
+    const face = (wide ? z : x) + dir * ((wide ? d : w) / 2 + 0.008);
+    const span = wide ? w : d;
+    box(x, y, z, w, h, d, doorPaint, { surface: "metal" });
+    const n = Math.max(1, Math.round(span / 0.47));
+    for (let i = 0; i < n; i++) {
+      const folio = ((i + 0.5) * span) / n - span / 2;
+      const cy = base + 0.085 + (h - 0.13) * 0.5;
+      const fx = wide ? x + folio : face,
+        fz = wide ? face : z + folio;
+      box(fx, cy, fz, wide ? span / n - 0.021 : 0.023, h - 0.148, wide ? 0.023 : span / n - 0.021, doorPaint, {
+        surface: "metal",
+      });
+      const pos = wide ? [fx, cy, face + dir * 0.021] : [face + dir * 0.021, cy, fz];
+      box(...pos, wide ? 0.1 : 0.028, 0.023, wide ? 0.028 : 0.1, brass, { surface: "metal" });
+      for (let k = 0; k < 4; k++) {
+        box(wide ? fx : pos[0], base + h - 0.15 - 0.027 * k, wide ? pos[2] : fz, wide ? 0.21 : 0.012, 0.008, wide ? 0.012 : 0.21, rubber, {
+          collide: false,
+        });
       }
-      const low=!viewer || viewer.y<1.3, high=!viewer || viewer.x>2.2 || viewer.y>1.1;
-      if(force || low) points[1].shadow.needsUpdate=true;
-      if(force || high) stairSky.shadow.needsUpdate=true;
-      lastShadow=time;
     }
   }
+  for (const f of house.FURNITURE) {
+    const { x, y, z, w, h, d, kind } = f,
+      base = y - h / 2,
+      top = base + h;
+    if (kind === "cart" || kind === "rack" || f.id === "duty-west-counter") continue; // Rendered via Blender/glTF hero meshes
+    if (kind === "cabinet") {
+      cabinet(f);
+      continue;
+    }
+    // Tables / records desk
+    box(x, top - 0.043, z, w, 0.085, d, wood, objectOptions);
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        box(x + side * (w / 2 - 0.047), base + h * 0.46, z + end * (d / 2 - 0.047), 0.056, h * 0.92, 0.056, iron, {
+          surface: "metal",
+        });
+      }
+    }
+    mug(x + w * 0.24, top, z - d * 0.26);
+  }
+
+  // Grounded shortwave Duty Radio console on the 2F desk
+  const radio = house.RADIO,
+    ry = radio.y + 0.83;
+  box(radio.x - 0.12, ry + 0.15, radio.z - 0.25, 0.3, 0.3, 0.53, iron, { surface: "metal" });
+  box(radio.x + 0.035, ry + 0.14, radio.z - 0.25, 0.021, 0.245, 0.46, optics, { surface: "metal" });
+  const radioDial = standard(0xa4ab7c, { emissive: 0x8b9765, emissiveIntensity: 0.85 });
+  box(radio.x + 0.05, ry + 0.19, radio.z - 0.28, 0.014, 0.06, 0.29, radioDial, { surface: "metal" });
+  placard(radio.x + 0.048, ry + 0.245, radio.z - 0.25, 0.3, 0.05, Math.PI / 2, label("DUTY RADIO", "DISPATCH LINE", "#43483c"));
+  for (let k = 0; k < 7; k++) box(radio.x + 0.05, ry + 0.071 + k * 0.012, radio.z - 0.32, 0.012, 0.005, 0.23, rubber, { collide: false });
+  for (const offset of [-0.1, 0.1]) {
+    piece(new T.CylinderGeometry(0.028, 0.029, 0.03, 16), brass, radio.x + 0.065, ry + 0.083, radio.z - 0.17 + offset * 0.4, {
+      rz: Math.PI / 2,
+      surface: "metal",
+    });
+  }
+  rod([radio.x - 0.21, ry + 0.3, radio.z - 0.05], [radio.x - 0.29, ry + 0.84, radio.z - 0.12], 0.007, brass);
+
+  // Removable First-Aid Kit on Side Room west counter
+  const medkit = { x: -4.78, y: 0, z: -0.45 },
+    tin = new T.Group();
+  tin.position.set(-4.76, 0.904, -0.48);
+  tin.rotation.y = 0.18;
+  mountFurnishing(furnishingModels, "first-aid-case", tin, 0, 0, 0, Math.PI / 2, 0.94, "metal");
+  lowerFurnishings.add(tin);
+
+  // Scattered shift handover slips on desk, corridor bench & thresholds
+  const slips = seededRandom(22361);
+  const dutySlip = standard(0xe0d6be, { map: paint(192, 256, handoverSlip), roughness: 1 });
+  box(W.x + 0.18, 0.371, W.z - 0.01, 0.174, 0.003, 0.127, dutySlip, { ry: 0.17, tile: 0, collide: false });
+  box(-2.45, 0.785, 0.72, 0.21, 0.003, 0.15, dutySlip, { ry: -0.24, tile: 0, collide: false });
+  for (const [cx, cz, gy] of [
+    [0.85, 3.85, 0],
+    [1.35, -1.25, 0],
+    [-2.15, 0.15, 0],
+    [4.1, -3.95, house.RISE],
+    [-3.35, 3.65, house.RISE],
+  ]) {
+    for (let i = 0; i < 7; i++) {
+      const dx = (slips() - 0.5) * 1.05,
+        dz = (slips() - 0.5) * 0.75;
+      box(cx + dx, gy + 0.006 + i * 0.0008, cz + dz, 0.1 + slips() * 0.12, 0.002, 0.075 + slips() * 0.1, i % 3 === 0 ? seal : dutySlip, {
+        ry: slips() * 2,
+        tile: 0,
+        collide: false,
+      });
+    }
+  }
+
+  // =========================================================================
+  // REAL BLENDER 5.2 LIGHTING FIXTURES (FluorescentTroffer & BulkheadLamp)
+  // =========================================================================
+  const points = [];
+  for (const spec of sliceFixtures) {
+    const id = "residence-" + points.length;
+    const roof = spec.ground === 0 ? house.CLEAR_HEIGHT : spec.ground + house.CLEAR_HEIGHT;
+    let fixtureGroup, lightPos;
+    if (spec.kind === "troffer") {
+      fixtureGroup = mountPart("FluorescentTroffer", spec.x, roof, spec.z, {
+        parent: scene,
+        ry: spec.ry ?? 0,
+        surface: "metal",
+        castShadow: false,
+        cloneMaterials: true,
+      });
+      lightPos = new T.Vector3(spec.x, roof - 0.14, spec.z);
+    } else {
+      fixtureGroup = mountPart("BulkheadLamp", spec.x, spec.y, spec.z, {
+        parent: scene,
+        ry: spec.ry ?? 0,
+        surface: "metal",
+        castShadow: false,
+        cloneMaterials: true,
+      });
+      lightPos = new T.Vector3(spec.x + Math.sin(spec.ry ?? 0) * 0.16, spec.y, spec.z + Math.cos(spec.ry ?? 0) * 0.16);
+    }
+    const target = new T.Vector3(spec.aim[0], spec.ground + spec.aim[1], spec.aim[2]);
+    const light = new T.SpotLight(spec.color, spec.power, 8.2, spec.angle, spec.penumbra, 2);
+    light.position.copy(lightPos);
+    light.target.position.copy(target);
+    cacheFixtureCone(light);
+    scene.add(light, light.target);
+
+    // Bind emissive glass/tube material into ruin.electric so shooting/flickering works organically
+    let emissiveMat = null;
+    const bulbMeshes = [];
+    fixtureGroup.traverse((m) => {
+      if (!m.isMesh) return;
+      bulbMeshes.push(m);
+      if (m.material?.emissiveMap || (m.material?.emissiveIntensity ?? 0) > 0.1) {
+        emissiveMat = m.material;
+      }
+    });
+    const bounds = new T.Box3().setFromObject(fixtureGroup);
+    ruin.electric.lamp(id, light, bounds, emissiveMat ?? standard(0xffffff, { emissive: spec.color }), Boolean(spec.flutters));
+    if (emissiveMat) ruin.electric.bulb(id, emissiveMat, bounds, bulbMeshes);
+    points.push(light);
+  }
+  if (points[1]) points[1].userData.quartersReturn = true;
+
+  // Cool moonlight exterior skylight pouring through the stairwell window bars
+  const stairSky = new T.SpotLight(0xa4c4e4, 128, 14, 0.72, 0.62, 2);
+  stairSky.position.set(7.65, 5.1, -0.34);
+  stairSky.target.position.set(3.55, 1.45, -1.55);
+  scene.add(stairSky, stairSky.target);
+
+  // Keep shadow-casting SpotLights within WebGPU's 16-sampled-textures-per-stage default limit:
+  // 5 key fixture shadow casters + stairSky + moon + shoulder lamp stay safely <= 15 fragment samplers!
+  const shadowCasterIndices = new Set([1, 2, 3, 4, 6]);
+  const fixedShadows = points.filter((s, idx) => idx !== 1 && shadowCasterIndices.has(idx));
+  for (const [idx, s] of points.entries()) {
+    if (!shadowCasterIndices.has(idx)) {
+      s.castShadow = false;
+      continue;
+    }
+    s.castShadow = true;
+    const fixed = fixedShadows.includes(s),
+      size = fixed ? 384 : 512;
+    if (fixed) s.shadow.camera.layers.set(1);
+    s.shadow.mapSize.set(size, size);
+    s.shadow.camera.near = 0.12;
+    s.shadow.bias = -0.00032;
+    s.shadow.normalBias = 0.009;
+    s.shadow.autoUpdate = false;
+    s.shadow.needsUpdate = true;
+  }
+  stairSky.castShadow = true;
+  stairSky.shadow.mapSize.set(512, 512);
+  stairSky.shadow.camera.near = 0.12;
+  stairSky.shadow.bias = -0.00032;
+  stairSky.shadow.normalBias = 0.009;
+  stairSky.shadow.autoUpdate = false;
+  stairSky.shadow.needsUpdate = true;
+
+  const hemi = quartersAmbient(bounceLevels[1]);
+  scene.add(hemi);
+
+  const moon = new T.DirectionalLight(0xa9c7e4, 2.05);
+  moon.position.set(-14, 7.5, 3.6);
+  moon.target.position.set(0, 1.1, -0.3);
+  moon.castShadow = true;
+  moon.shadow.autoUpdate = false;
+  moon.shadow.needsUpdate = true;
+  moon.shadow.camera.layers.set(1);
+  Object.assign(moon.shadow.camera, { left: -9, right: 9, top: 8, bottom: -8, near: 0.5, far: 35 });
+  moon.shadow.camera.updateProjectionMatrix();
+  moon.shadow.mapSize.set(2048, 2048);
+  moon.shadow.bias = -0.00012;
+  moon.shadow.normalBias = 0.012;
+  scene.add(moon, moon.target);
+
+  // Merge batched structural geometry
+  for (const { geos, mat, collide, surface, upper } of batches.values()) {
+    const geom = mergeGeometries(geos);
+    const mesh = new T.Mesh(geom, mat);
+    mesh.castShadow = collide;
+    if (collide) mesh.layers.enable(1);
+    mesh.receiveShadow = true;
+    mesh.userData.surface = surface;
+    mesh.userData.friction = house.SURFACE_MATERIALS[surface]?.friction ?? 0.8;
+    const parent = upper && mat === wool ? upperFurnishings : scene;
+    parent.add(mesh);
+    if (collide) {
+      colliders.push(mesh);
+      clearance.addArchitecture(mesh, geos);
+    }
+    for (const g of geos) g.dispose();
+  }
+
+  // Hyper-detailed Side Room & Corridor secondary scanned props (metal shelving, overturned chair, crates, boxes)
+  const props = [
+    // South wall metal storage shelving inside Side Room (exact match with FURNITURE racks)
+    ["worn_metal_rack", -3.85, 0.0, 2.48, 1.88, Math.PI, 1.5, 0.5],
+    ["worn_metal_rack", -1.65, 0.0, 2.48, 1.88, Math.PI, 1.45, 0.5],
+    // Overturned mid-century chair beside Side Room records desk
+    ["mid_century_lounge_chair", -2.55, 0.0, 1.62, 0.88, 0.48, 0.88, 0.78, -1.04],
+    // Desk & shelving clutter inside Side Room
+    ["metal_toolbox", -2.1, 0.785, 0.78, 0.24, -0.32, 0.48, 0.36],
+    ["cardboard_box_01", -3.95, 0.92, 2.46, 0.28, 0.08],
+    ["cardboard_box_01", -1.52, 0.92, 2.46, 0.26, -0.14],
+    ["cardboard_box_01", -4.45, 0.0, 1.85, 0.32, 0.28],
+    ["old_gas_mask", -3.65, 1.42, 2.45, 0.22, -0.25],
+    ["fishermans_hat", -2.62, 0.785, 0.68, 0.11, 0.68],
+    // Grounded crate debris in North Fire Vestibule
+    ["wooden_crate_01", -0.82, 0.0, -2.95, 0.46, 0.18, 0.72, 0.55],
+  ];
+  const names = [...new Set(props.map((p) => p[0]))];
+  const models = await Promise.all(names.map((name) => gltf.loadAsync("assets/props/" + name + "/" + name + ".gltf")));
+  for (const [name, x, y, z, h, angle, maxW = Infinity, maxD = Infinity, fallen = 0] of props) {
+    const model = models[names.indexOf(name)].scene.clone(true);
+    const bounds = new T.Box3().setFromObject(model),
+      size = bounds.getSize(new T.Vector3()),
+      center = bounds.getCenter(new T.Vector3());
+    const k = Math.min(h / size.y, maxW / size.x, maxD / size.z);
+    const mount = new T.Group();
+    model.scale.setScalar(k);
+    model.position.set(-center.x * k, -bounds.min.y * k, -center.z * k);
+    mount.position.set(x, y, z);
+    mount.rotation.y = angle;
+    mount.add(model);
+    scene.add(mount);
+    if (fallen) {
+      mount.rotation.x = fallen;
+      const rest = new T.Box3().setFromObject(mount, true),
+        mid = rest.getCenter(new T.Vector3());
+      mount.position.add(new T.Vector3(x - mid.x, y - rest.min.y, z - mid.z));
+    }
+    mount.updateWorldMatrix(true, true);
+    const propSurface = name.includes("metal") ? "metal" : "wood";
+    mount.traverse((mesh) => {
+      if (!mesh.isMesh) return;
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.layers.enable(1);
+      mesh.userData.surface = propSurface;
+      mesh.userData.friction = house.SURFACE_MATERIALS[propSurface].friction;
+      colliders.push(mesh);
+      clearance.add(mesh);
+    });
+  }
+
+  let open = false,
+    previous = null,
+    lastShadow = -Infinity,
+    lastLeafShadow = Infinity;
+
+  function updateShadows(time, force = false, viewer) {
+    const dt = previous == null ? 0 : Math.max(0, Math.min(time - previous, 0.12));
+    previous = time;
+    const showUpper = !viewer || viewer.y > 0.98,
+      showLower = !viewer || viewer.y < house.RISE - 0.25;
+    if (upperFurnishings.visible !== showUpper || lowerFurnishings.visible !== showLower) {
+      upperFurnishings.visible = showUpper;
+      lowerFurnishings.visible = showLower;
+      for (const light of fixedShadows) light.shadow.needsUpdate = true;
+      moon.shadow.needsUpdate = true;
+    }
+    const target = open ? -Math.PI * 0.52 : 0;
+    leaf.rotation.y = force ? target : T.MathUtils.damp(leaf.rotation.y, target, 7.8, dt);
+    leaf.updateWorldMatrix(true, true);
+    water.sheet.visible = !viewer || viewer.y < house.RISE - 0.14;
+    for (let i = 0; i < points.length; i++) bounceLevels[i].value = points[i].intensity / sliceFixtures[i].power;
+    if (force || time - lastShadow >= 1 / 14) {
+      if (force || Math.abs(lastLeafShadow - leaf.rotation.y) > 0.015) {
+        for (const s of fixedShadows) s.shadow.needsUpdate = true;
+        moon.shadow.needsUpdate = true;
+        lastLeafShadow = leaf.rotation.y;
+      }
+      const low = !viewer || viewer.y < 1.3,
+        high = !viewer || viewer.x > 2.0 || viewer.y > 1.1;
+      if (force || low) points[1].shadow.needsUpdate = true;
+      if (force || high) stairSky.shadow.needsUpdate = true;
+      lastShadow = time;
+    }
+  }
+
   function solidSurfaces(ray) {
-    const result=clearance.nearby(ray);
-    result.push(doorMesh);
+    const result = clearance.nearby(ray);
+    result.push(doorCollider);
     return result;
   }
+
   return {
-    ruin,colliders,medkit,
-    takeMedkit(taken){
-      if(tin.visible===!taken) return;
-      tin.visible=!taken;
-      for(const light of fixedShadows) light.shadow.needsUpdate=true;
-      moon.shadow.needsUpdate=true;
+    ruin,
+    colliders,
+    medkit,
+    // Rich spatial metadata exposed for Audio, Infected, and Gameplay modules
+    zones: house.ROOM_ZONES,
+    portals: house.DOORWAY_PORTALS,
+    upstairsThreatZone: house.UPSTAIRS_THREAT_ZONE,
+    surfaceAt: house.surfaceAt,
+    frictionAt: house.frictionAt,
+    roomZoneAt: house.roomZoneAt,
+    portalState: (id) => house.portalState(id, open),
+    isUnderUpstairsThreat: house.isUnderUpstairsThreat,
+    takeMedkit(taken) {
+      if (tin.visible === !taken) return;
+      tin.visible = !taken;
+      for (const light of fixedShadows) light.shadow.needsUpdate = true;
+      moon.shadow.needsUpdate = true;
     },
-    setDoor(value){
-      open=value;
-      if(!value){leaf.rotation.y=0;leaf.updateWorldMatrix(true,true);}
+    setDoor(value) {
+      open = value;
+      if (!value) {
+        leaf.rotation.y = 0;
+        leaf.updateWorldMatrix(true, true);
+      }
     },
-    nearbyWalls(ray){
-      const result=solidSurfaces(ray);
-      ruin.addSolidPanes(ray,result);
+    nearbyWalls(ray) {
+      const result = solidSurfaces(ray);
+      ruin.addSolidPanes(ray, result);
       return result;
     },
     solidSurfaces,
-    fillAt(position,yaw,pitch){
-      return quartersLight(position,yaw,pitch,points,open);
+    fillAt(position, yaw, pitch) {
+      return quartersLight(position, yaw, pitch, points, open);
     },
     updateShadows,
-    setPlanarReflection:water.setPlanarReflection,
-    setShadowSize(size){
-      size=Math.min(size/2,2048);
-      if(moon.shadow.mapSize.x===size)return;
-      moon.shadow.mapSize.set(size,size);moon.shadow.needsUpdate=true;
+    setPlanarReflection: water.setPlanarReflection,
+    setShadowSize(size) {
+      size = Math.min(size / 2, 2048);
+      if (moon.shadow.mapSize.x === size) return;
+      moon.shadow.mapSize.set(size, size);
+      moon.shadow.needsUpdate = true;
     },
   };
 }

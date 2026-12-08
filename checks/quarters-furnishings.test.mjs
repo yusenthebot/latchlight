@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from "three/webgpu";
-import { drapedCloth, mountFurnishing, sleptPillow } from "../src/quarters-furnishings.js";
+import { drapedCloth, mountFurnishing, sleptPillow, RECONSTRUCTED_MODELS } from "../src/quarters-furnishings.js";
 import { HURDLE } from "../src/solo-layout.js";
 
 const folder = new URL("../assets/quarters-furnishings/", import.meta.url);
+const reconstructedFolder = new URL("../assets/models/reconstructed/", import.meta.url);
 
 test("the photographed parcel bench fits the physical jump and the assets have no external texture requests", async () => {
   const models = (await readdir(folder)).filter(name => name.endsWith(".glb"));
@@ -55,4 +56,39 @@ test("static furniture shares art between mounts and a removable pickup never re
   assert.equal(solids[0].castShadow,true);
   b.visible=false;
   assert.equal(a.visible,true);
+});
+
+test("reconstructed Blender 5.2 worn props are self-contained WebP GLBs with real-scale hero nodes", async () => {
+  const files = (await readdir(reconstructedFolder)).filter((name) => name.endsWith(".glb"));
+  for (const name of RECONSTRUCTED_MODELS) {
+    assert.ok(files.includes(name + ".glb"), name);
+  }
+  const expectedNodes = {
+    "fire-door-assembly": ["FireDoorFrame", "FireDoorLeaf"],
+    "utility-cart": ["UtilityCart"],
+    "breaker-panel": ["BreakerPanel"],
+    "bulkhead-fixture": ["BulkheadLamp", "FluorescentTroffer"],
+    "corridor-trim-kit": [
+      "WallGuardRail",
+      "ScuffedBaseboard",
+      "OverheadPipeRack",
+      "StairHandrailSection",
+      "StairTreadNosing",
+    ],
+  };
+  let totalBytes = 0;
+  for (const name of RECONSTRUCTED_MODELS) {
+    const bytes = await readFile(new URL(name + ".glb", reconstructedFolder));
+    totalBytes += bytes.byteLength;
+    assert.equal(bytes.toString("ascii", 0, 4), "glTF");
+    const gltf = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)));
+    assert.ok(gltf.images.length > 0, name + " must embed PBR textures");
+    assert.ok(gltf.images.every((img) => !img.uri && Number.isInteger(img.bufferView)), name);
+    assert.ok(gltf.buffers.every((buf) => !buf.uri), name);
+    const nodeNames = (gltf.nodes ?? []).map((n) => n.name);
+    for (const hero of expectedNodes[name]) {
+      assert.ok(nodeNames.includes(hero), `${name}.glb missing node ${hero}`);
+    }
+  }
+  assert.ok(totalBytes < 4 * 1024 * 1024, `total reconstructed GLB size (${totalBytes}) must stay under 4 MB`);
 });

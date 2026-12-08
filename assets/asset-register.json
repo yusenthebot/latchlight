@@ -1509,5 +1509,24 @@
       "quarters-furnishings/linen-normal.webp": "d26cbcc334e84e72826cbd86d0c656f51cf628f523677aa5f7fa6a85e42ff49f",
       "quarters-furnishings/linen-rough.webp": "009021358ac0b88516e4a787aebb67528d296d7ff132631611ed970e45036d29"
     }
+  },
+  {
+    "title": "Reconstructed Institutional Props & Corridor Trim Kit (Blender 5.2)",
+    "titleZh": "重构夜班走廊、楼梯与值班室实尺度磨损资产（Blender 5.2）",
+    "creators": "Latchlight contributors (authored via tools/blender/)",
+    "origin": "authored-blender",
+    "license": "project-original",
+    "notes": "Original real-scale hard-surface geometry and procedural PBR wear textures (hand-grease smudges, boot scuffs, chipped paint, rust, trapped diffuser dust) authored reproducibly in Blender 5.2 LTS via tools/blender/build_all.py.",
+    "notesZh": "使用 tools/blender/build_all.py 在 Blender 5.2 LTS 中程序化建模并烘焙磨损 PBR 贴图（推杆油渍、踢脚胶痕、边缘掉漆、锈蚀与灯罩积灰）的原创资产。",
+    "source": [
+      "tools/blender/build_all.py"
+    ],
+    "files": {
+      "models/reconstructed/breaker-panel.glb": "1a0048c667debb9cccd1819a3bb56136d249e746d6d5e624fc90c1db8a091e75",
+      "models/reconstructed/bulkhead-fixture.glb": "2fac2b04a9172113315e51064012b40f3e38e0f9c7ada1fa9f527e269976a830",
+      "models/reconstructed/corridor-trim-kit.glb": "4c3b808f8596ba50d3545564de5754e8a834a7ee3f32472208e7f9e0bff59d2c",
+      "models/reconstructed/fire-door-assembly.glb": "d569ded504d5b615b90eed9f2d1fda3e19dae359916aab4c1fce7f380c255cf4",
+      "models/reconstructed/utility-cart.glb": "cb14dca566093b1f6216c2f1edba8aa8bcb68bb567292270ffa56b18890297d1"
+    }
   }
 ]
