@@ -1,5 +1,5 @@
 import { Box3, Matrix4, Quaternion, Vector3 } from "three/webgpu";
-import { CORRIDOR_CART, DOOR, FIRE_DOOR_ANGLES, WALLS, houseFloor, surfaceAt } from "./solo-layout.js";
+import { CORRIDOR_CART, DOOR, FIRE_DOOR_ANGLES, WALLS, houseFloor, shiftHouse, surfaceAt } from "./solo-layout.js";
 
 export const PHYSICS_STEP = 1 / 60;
 const gravity = 9.81;
@@ -86,6 +86,32 @@ export class DoorPhysics {
     return Math.hypot(Math.max(0, x, -this.layout.w - x),
       Math.max(0, Math.abs(z) - this.layout.d / 2)) < radius;
   }
+  makeRoomForPlayer(foot, next, { jump, units }) {
+    // Give the opening leaf enough shoulder clearance while respecting the
+    // current leaf, walls and other occupants. Closing still stops on contact.
+    const { x, z } = this.local(foot, next);
+    const edgeX = x - clamp(x, -this.layout.w, 0);
+    const edgeZ = z - clamp(z, -this.layout.d / 2, this.layout.d / 2);
+    const distance = Math.hypot(edgeX, edgeZ);
+    const localX = distance ? edgeX / distance : 0;
+    const localZ = distance ? edgeZ / distance : Math.sign(this.local(foot).z) || 1;
+    const offset = .222 - distance;
+    const sin = Math.sin(next), cos = Math.cos(next);
+    const normalX = cos * localX + sin * localZ, normalZ = -sin * localX + cos * localZ;
+    const options = { doorOpen: this.passable, doorAngle: this.angle, jump, units };
+    // If the shortest displacement meets a prop, try sliding along its edge.
+    for (const slide of [0, .012, -.012, .025, -.025, .048, -.048, .065, -.065]) {
+      const dx = offset * normalX - slide * normalZ;
+      const dz = offset * normalZ + slide * normalX;
+      if (Math.hypot(dx, dz) > .075) continue;
+      const candidate = { ...foot };
+      if (shiftHouse(candidate, dx, dz, options) && !this.overlaps(candidate, next)) {
+        Object.assign(foot, candidate);
+        return true;
+      }
+    }
+    return false;
+  }
   shoulder(foot, dx, dz, dt) {
     if (this.latched || !this.overlaps(pointAt(foot, dx, dz), this.angle, .27)) return;
     const edge = this.local(foot);
@@ -123,7 +149,7 @@ export class DoorPhysics {
       this.leaf.updateWorldMatrix(true, true);
     }
   }
-  step(dt, actors) {
+  step(dt, actors, playerMovement) {
     this.shudderVelocity += (-this.shudder * 520 - this.shudderVelocity * 13) * dt;
     this.shudder = clamp(this.shudder + this.shudderVelocity * dt, -.055, .055);
     if (Math.abs(this.shudder) + Math.abs(this.shudderVelocity) * .02 < .00025) {
@@ -138,7 +164,12 @@ export class DoorPhysics {
       const drag = (this.detent ? 5.6 : this.velocity > 0 ? 4.4 : 2.1);
       this.velocity = clamp(this.velocity + (torque / this.inertia - drag * this.velocity) * dt, -2.8, 2.1);
       const next = clamp(this.angle + this.velocity * dt, FIRE_DOOR_ANGLES.open, 0);
-      if (actors.some(actor => this.overlaps(actor, next) && (!this.overlaps(actor, this.angle) || this.velocity > 0))) {
+      const player = playerMovement?.foot;
+      const blocks = actor => this.overlaps(actor, next) && (!this.overlaps(actor, this.angle) || this.velocity > 0);
+      const blocked = actors.some(actor => actor !== player && blocks(actor)) ||
+        (player && blocks(player) &&
+          !(this.detent && next < this.angle && this.makeRoomForPlayer(player, next, playerMovement)));
+      if (blocked) {
         this.velocity *= -.15;
       } else {
         this.angle = next;
@@ -546,13 +577,13 @@ export function createWorldPhysics({ bus, leaf, walls = WALLS, floorAt = houseFl
       const z = cart.distance(pointAt(position, x, dz)) >= .22 ? dz : 0;
       return { x, z };
     },
-    update(dt, actors = []) {
+    update(dt, actors = [], playerMovement) {
       if (!(dt > 0) || !Number.isFinite(dt)) return;
       accumulator += Math.min(dt, .25);
       while (accumulator + 1e-9 >= PHYSICS_STEP) {
         accumulator -= PHYSICS_STEP;
         tick++;
-        door.step(PHYSICS_STEP, actors);
+        door.step(PHYSICS_STEP, actors, playerMovement);
         // The stationary jamb is already in WALLS. Add the rotating steel leaf
         // as short boxes so mobile props cannot roll through the closed portal.
         const walls = wallsAtDoor();

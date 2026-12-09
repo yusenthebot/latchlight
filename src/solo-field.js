@@ -86,6 +86,34 @@ export function canReachFixture(player,target) {
   return !WALLS.some(wall=>crosses(from,to,wall));
 }
 
+const clampTo = (n, min, max) => Math.min(max, Math.max(min, n));
+const fireDoorLeft = DOOR.x - DOOR.w / 2;
+const fireDoorRight = DOOR.x + DOOR.w / 2;
+
+export function fireDoorAimPoint(eye, look) {
+  // Aim anywhere across the steel panel, including the plate and push bar.
+  // Inset the sample from the jamb so a grazing ray can reach the leaf.
+  const depth = DOOR.z - eye.z;
+  if (depth * look.z <= 0) return null;
+  const along = depth / look.z;
+  return {
+    x: clampTo(eye.x + look.x * along, fireDoorLeft + .10, fireDoorRight - .10),
+    y: clampTo(eye.y + look.y * along, DOOR.y + .66, DOOR.y + 1.98),
+    z: DOOR.z,
+  };
+}
+
+export function canUseFireDoor(player, eye, look) {
+  if (Math.abs(player.y - DOOR.y) >= .62) return false;
+  const nearestX = clampTo(player.x, fireDoorLeft, fireDoorRight);
+  if (Math.hypot(player.x - nearestX, player.z - DOOR.z) > 2.2 + 1e-6) return false;
+  const panel = fireDoorAimPoint(eye, look);
+  if (!panel) return false;
+  const dx = panel.x - eye.x, dy = panel.y - eye.y, depth = panel.z - eye.z;
+  return dx * look.x + dy * look.y + depth * look.z >= .72 * Math.hypot(dx, dy, depth) &&
+    canReachFixture(player, { x: panel.x, y: DOOR.y, z: panel.z });
+}
+
 export class HouseAudio extends FieldAudio {
   doorOpen = false;
   takeBags = new Map();

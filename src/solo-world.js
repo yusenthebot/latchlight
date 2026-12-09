@@ -1615,7 +1615,7 @@ export async function buildSoloWorld(scene, renderer, interactions, options = {}
     get doorAngle() { return doorPhysics.angle; },
     get doorOpening() { return doorPhysics.opening; },
     get doorPassable() { return doorPhysics.passable; },
-    updateDoor(dt, actors) { physics.update(dt, actors); },
+    updateDoor(dt, actors, playerMovement) { physics.update(dt, actors, playerMovement); },
     nearbyWalls(ray) {
       const result = solidSurfaces(ray);
       ruin.addSolidPanes(ray, result);

@@ -369,7 +369,7 @@ try {
         pitch=Math.atan2(p.y-player.y-1.58,Math.hypot(player.x-p.x,player.z-p.z));
         freeAim.reset(yaw,pitch);
       };
-      window.readyAtDoor=()=>actionTarget()==="door" && clearDoorSwing(false);
+      window.readyAtDoor=()=>actionTarget()==="door";
       window.goToBreaker=()=>window.go({x:-1.62, y:0, z:-.34},world.breakerTarget);
       window.goToCorridor=()=>window.go({x:1.02, y:0, z:2.56},DOOR);
       window.trackActors=()=>{

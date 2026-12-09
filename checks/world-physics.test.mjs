@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, SpotLight, Vector3 } from "three/webgpu";
 import { createInteractionBus } from "../src/interaction-bus.js";
-import { CORRIDOR_CART, DOOR, FIRE_DOOR_ANGLES, FURNITURE, WALLS, moveHouse } from "../src/solo-layout.js";
+import { canUseFireDoor } from "../src/solo-field.js";
+import { CORRIDOR_CART, DOOR, FIRE_DOOR_ANGLES, FURNITURE, RISE, WALLS, moveHouse } from "../src/solo-layout.js";
 import { bindUtilityCart } from "../src/supply-cart.js";
 import { createWorldPhysics, PHYSICS_STEP, stepContact } from "../src/world-physics.js";
 
@@ -96,6 +97,55 @@ test("both fire-door detents come to exact rest", () => {
     assert.equal(door.velocity, 0);
     assert.equal(leaf.rotation.y, angle);
   }
+});
+
+test("both faces of the fire door accept close, distant and off-centre aim", () => {
+  const canUse = (x, y, z, yaw, pitch = -.24) => canUseFireDoor(
+    { x, y, z }, { x, y: y + 1.55, z },
+    { x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) },
+  );
+  for (const side of [-1, 1]) {
+    const facing = side === 1 ? 0 : Math.PI;
+    for (const distance of [.28, .4, 1.2, 2.2]) {
+      for (const yaw of [-.53, 0, .61]) {
+        assert(canUse(1.28, 0, DOOR.z + side * distance, facing + yaw),
+          `door at ${distance} m, side ${side}, yaw ${yaw}`);
+      }
+    }
+    assert(!canUse(1.28, 0, DOOR.z + side * 2.26, facing));
+    assert(!canUse(1.28, 0, DOOR.z + side, facing + Math.PI));
+    assert(!canUse(1.28, RISE, DOOR.z + side, facing));
+  }
+  assert(!canUse(-.50, 0, -1.10, Math.atan2(-1.87, .50)), "the Duty Records wall must occlude the door");
+});
+
+test("an opening detent gives a vestibule-side player room without clipping or moving other actors", () => {
+  const { physics } = rig();
+  const door = physics.door;
+  for (const x of [1.10, 1.36]) {
+    const start = { x, z: DOOR.z - .4, y: 0 };
+    const foot = { ...start };
+    const upstairs = { ...start, y: RISE };
+    door.setTarget(FIRE_DOOR_ANGLES.open);
+    for (let i = 0; i < 600; i++) {
+      physics.update(PHYSICS_STEP, [foot, upstairs], { foot, jump: 0, units: [] });
+      assert(!door.overlaps(foot, door.angle), "the moving leaf penetrated the player");
+    }
+    assert.equal(door.angle, FIRE_DOOR_ANGLES.open);
+    assert.equal(door.velocity, 0);
+    assert(foot.z < start.z);
+    assert.deepEqual(upstairs, { ...start, y: RISE });
+    physics.reset();
+  }
+
+  const blocker = { x: 1.32, z: DOOR.z + .1, y: 0 };
+  door.setTarget(FIRE_DOOR_ANGLES.open, true);
+  door.setTarget(0);
+  for (let i = 0; i < 350; i++) {
+    physics.update(PHYSICS_STEP, [blocker], { foot: blocker, jump: 0, units: [] });
+  }
+  assert(!door.latched, "the leaf should not latch through a closing obstruction");
+  assert.deepEqual(blocker, { x: 1.32, z: DOOR.z + .1, y: 0 });
 });
 
 test("cart blocks a shoulder step, rolls, slews and scrapes along the real vestibule wall", () => {

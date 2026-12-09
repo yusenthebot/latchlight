@@ -12,11 +12,11 @@ import * as T from "three/webgpu";
 import { buildSoloWorld } from "./solo-world.js";
 import { createLevelGI } from "./level-gi.js";
 import { createRainExterior } from "./rain-exterior.js";
-import { START, DOOR, RADIO, BREAKER_PANEL, HURDLE, RISE, jumpClearance, onHurdle, moveHouse, nearHouse, prepareHouseRoutes } from "./solo-layout.js";
+import { START, DOOR, RADIO, BREAKER_PANEL, LOCKED_UPPER_DOOR, HURDLE, RISE, jumpClearance, onHurdle, moveHouse, nearHouse, prepareHouseRoutes } from "./solo-layout.js";
 import { createViewModel } from "./viewmodel.js";
 import { createEncounter } from "./encounter.js";
 import { createSoloActs } from "./solo-director-acts.js";
-import { HouseAudio, canReachFixture } from "./solo-field.js";
+import { HouseAudio, canReachFixture, canUseFireDoor, fireDoorAimPoint } from "./solo-field.js";
 import { LOADOUT } from "./loadout.js";
 import { drawHouseMap } from "./solo-map.js";
 import { strideLength } from "./audio.js";
@@ -57,6 +57,7 @@ const player = { ...START },
   chestAnchor = new T.Vector3(),
   bodyEye = new T.Vector3();
 const moveOptions = {doorOpen:false,jump:0,units:null};
+const doorPlayer = { foot: player, jump: 0, units: null };
 const paceOptions = {crouch:false,aim:false,sprint:false,retreat:false,listening:false};
 const springs = [shoulderSpring,chestSpring,rollSpring];
 const clockHud = $("#clock"), transitionHud = $("#transition"), damageHud = $("#damage"),
@@ -152,7 +153,7 @@ let radioReachBlend = 0;
 let height = 0, lift = 0, grounded = true;
 let actualLean = 0, eInteracting = false, nextHUD = 0;
 let magUntil = 0, exertion = 0;
-let cracked = false;
+let cracked = false, doorGesturePending = false;
 const interactions = createInteractionBus({ route: (ear, event) => audio.indoorRoute(ear, event) });
 const captionOption = $("#caption-option"), captionToggle = captionOption.querySelector("input");
 const captionHud = $("#creature-caption");
@@ -168,7 +169,9 @@ captionToggle.addEventListener("change", () => {
 });
 const closeDoorCopy = ["[E] 合上防火门", "[E] PULL FIRE DOOR SHUT"];
 const crackDoorCopy = ["[I + E] 推开门缝 / 合上", "[I + E] CRACK / SHUT FIRE DOOR"];
-const openCrackedCopy = ["[E] 推开防火门", "[E] PUSH FIRE DOOR OPEN"];
+const openDoorCopy = ["[E] 打开防火门", "[E] OPEN FIRE DOOR"];
+const lockedDoorCopy = ["[E] 防火门锁定 · 请在值班档案室恢复供电", "[E] FIRE DOOR LOCKED · RESTORE POWER IN DUTY RECORDS"];
+const upperDoorFace = { ...LOCKED_UPPER_DOOR, x: LOCKED_UPPER_DOOR.x - .10 };
 const inspectCopy = {
   door:["防火门 · 还能从两侧拉合","Fire door · Can be pulled shut from either side"],
   "close-door":["防火门 · 门闩已松开","Fire door · Latch released"],
@@ -226,23 +229,24 @@ function closeTo(target, aimY, aperture = .82) {
 }
 function actionTarget() {
   if (closeTo(world?.breakerTarget, world?.breakerTarget.aimY, .91)) return "breaker";
-  if (acts.act >= 2 && !doorOpen && closeTo(DOOR)) return "door";
+  const atDoor = canUseFireDoor(player, camera.position, camera.getWorldDirection(eyeForward));
+  if (atDoor && acts.act === 1) return "locked-door";
+  if (atDoor && !doorOpen && !doorGesturePending) return "door";
   if (doorUnbolted && acts.act >= 2 && (acts.radio === "idle" || radioHeld) &&
       Math.hypot(player.x - world.radioTunePoint.x, player.z - world.radioTunePoint.z) < .69 &&
       closeTo(RADIO, RADIO.y + 1.05, .77)) return "radio";
   if (!medTaken && closeTo(world?.medkit)) return "kit";
-  if (doorOpen && closeTo(DOOR) && clearDoorSwing()) return "close-door";
+  if (atDoor && doorOpen && world.doorOpening > .96 && !doorGesturePending && clearDoorSwing()) return "close-door";
+  if (closeTo(upperDoorFace)) return "sealed-door";
   return "";
 }
-function clearDoorSwing(closing = true) {
-  if (Math.abs(player.z-DOOR.z) < DOOR.d/2+.28) return false;
-  if (!closing) return true;
-  for (const unit of combat.units) {
-    const p = unit.root.position;
-    if (unit.hp && Math.abs(p.y-DOOR.y) < .75 && Math.abs(p.z-DOOR.z) < DOOR.d/2+.28 &&
-        Math.abs(p.x-DOOR.x) < DOOR.w/2+.23) return false;
-  }
-  return true;
+function inFireDoorThreshold(point) {
+  return Math.abs(point.y - DOOR.y) < .75 && Math.abs(point.z - DOOR.z) < DOOR.d / 2 + .28 &&
+    Math.abs(point.x - DOOR.x) < DOOR.w / 2 + .23;
+}
+function clearDoorSwing() {
+  return !inFireDoorThreshold(player) &&
+    !combat.units.some(unit => unit.hp && inFireDoorThreshold(unit.root.position));
 }
 function interact(target) {
   if (target === "breaker") {
@@ -250,8 +254,8 @@ function interact(target) {
     rig.triggerInteraction("breaker", point => lever.localToWorld(point.set(.055, .155, .062)),
       () => world.setPowerState(!world.powerOn), world.powerOn ? -1 : 1);
   } else if (target === "door") {
-    if (!clearDoorSwing(false)) return;
-    swingDoor(keys.has("KeyI") ? "crack" : "open");
+    const action = keys.has("KeyI") ? "crack" : "open";
+    if (action !== "crack" || !cracked || clearDoorSwing()) swingDoor(action);
   } else if (target === "close-door") {
     swingDoor("close");
   } else if (target === "kit" && armor < 100) {
@@ -272,10 +276,15 @@ function interact(target) {
   }
 }
 function swingDoor(action) {
+  doorGesturePending = true;
   const toward = Math.sign(player.z - DOOR.z) || 1;
   const hinge = scene.getObjectByName("Fire door hinge");
-  rig.triggerInteraction("door", point => hinge.localToWorld(point.set(-.81, 1.08, toward * DOOR.d * .5)), () => {
-    if (!clearDoorSwing(action === "close" || action === "crack" && cracked)) return;
+  const panel = !world.doorPassable && fireDoorAimPoint(camera.position, camera.getWorldDirection(eyeForward));
+  const reachX = panel ? panel.x - hinge.position.x : -.81;
+  const reachY = panel ? T.MathUtils.clamp(panel.y - DOOR.y, 1.03, 1.48) : 1.08;
+  rig.triggerInteraction("door", point => hinge.localToWorld(point.set(reachX, reachY, toward * DOOR.d * .5)), () => {
+    doorGesturePending = false;
+    if ((action === "close" || action === "crack" && cracked) && !clearDoorSwing()) return;
     if (action === "crack") {
       cracked = !cracked;
       if (cracked) {
@@ -363,7 +372,7 @@ function reset() {
   radioLean.set(0, 0, 0);
   grounded = true;
   medTaken = radioHeld = radioContacted = doorUnbolted = doorOpen = audio.doorOpen = eInteracting = false;
-  cracked = false;
+  cracked = doorGesturePending = false;
   ballastLevel = 0;
   world?.setDoor(false, true);
   world?.ruin.reset();
@@ -909,6 +918,7 @@ async function run() {
   });
   rig.setEnvironment(world.colliders, camera, world.nearbyWalls);
   moveOptions.units = combat.units;
+  doorPlayer.units = combat.units;
   startupStage = "graphics";
   const lens = createLens(renderer, scene, camera, rig, true, {
     architecture: world.archRoot,
@@ -1028,7 +1038,8 @@ async function run() {
       for (const unit of combat.units) {
         if (unit.hp > 0 && unit.root.visible) doorActors.push(unit.root.position);
       }
-      world.updateDoor(dt, doorActors);
+      doorPlayer.jump = height;
+      world.updateDoor(dt, doorActors, doorPlayer);
       if (cracked && world.physics.door.latched) {
         cracked = false;
         combat.closeDoor();
@@ -1151,11 +1162,12 @@ async function run() {
           copy(radioHud, ...status);
           const target = actionTarget();
           const prompt = target === "breaker" ? ["[E] 扳动总闸", "[E] THROW MAIN BREAKER"] :
+            target === "locked-door" ? lockedDoorCopy :
+            target === "sealed-door" ? ["上层翼楼 · 已封闭", "UPPER WING · SEALED"] :
             keys.has("KeyI") && target === "door" ? crackDoorCopy :
             keys.has("KeyI") && inspectCopy[target] ? inspectCopy[target] :
-            target === "close-door" ? closeDoorCopy : target === "door" && cracked ? openCrackedCopy :
-              target === "door" ? ["[E] 拉开防火门门闩", "[E] UNBOLT FIRE DOOR"] :
-              quartersPrompt(target, armor);
+            target === "close-door" ? closeDoorCopy :
+            target === "door" ? openDoorCopy : quartersPrompt(target, armor);
           copy(promptHud,...prompt);
           if (mapOpen) drawHouseMap($("#plan"), player, yaw, doorOpen, english());
         }

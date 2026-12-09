@@ -566,6 +566,12 @@ export function moveHouse(pos, dx, dz, options = {}) {
   return pos;
 }
 
+// A physics contact supplies an already resolved direction and short distance.
+// Preserve it instead of treating the two axes as independent input.
+export function shiftHouse(pos, dx, dz, options) {
+  return advance(pos, pos.x + dx, pos.z + dz, options);
+}
+
 // Reuse a small reverse flow field for everyone chasing the same doorway.
 const spacing = 0.4;
 const graphs = new Map();
